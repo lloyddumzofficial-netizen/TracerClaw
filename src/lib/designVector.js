@@ -34,9 +34,12 @@ function primitive(tag,a){
 }
 
 // Produce one bounded representation for SVG rendering and Photoshop shapes.
-export function normalizeVector(svg, { width, height, inputWidth = width, inputHeight = height, contentWidth = inputWidth, contentHeight = inputHeight }) {
+export function normalizeVector(svg, { width, height, inputWidth = width, inputHeight = height, contentWidth = inputWidth, contentHeight = inputHeight, allowLinearGradients = false, useDocumentShapeBudget = false }) {
   if(svg.length>8*1024*1024)invalid('file too large');
+  const maxPaths = useDocumentShapeBudget ? VECTOR_LIMITS.documentPaths : VECTOR_LIMITS.paths;
+  const maxKnots = useDocumentShapeBudget ? VECTOR_LIMITS.documentKnots : VECTOR_LIMITS.knots;
   const shapes=[],stack=[];let root=false,knots=0;
+  const gradients = new Map();
   const parser=new SaxesParser({xmlns:false});
   parser.on('doctype',()=>invalid('DOCTYPE is prohibited'));
   parser.on('processinginstruction',({target})=>{if(target!=='xml')invalid('processing instructions are prohibited');});
@@ -55,24 +58,68 @@ export function normalizeVector(svg, { width, height, inputWidth = width, inputH
     }
     if(!stack.length)invalid('missing SVG root');
     const parent=stack.at(-1),state={...parent,inDefinitions:parent.inDefinitions||tag==='defs',matrix:multiply(parent.matrix,matrix(a.transform)),fill:a.fill??parent.fill,opacity:parent.opacity*number(a.opacity,1),fillOpacity:number(a['fill-opacity'],parent.fillOpacity),rule:a['fill-rule']==='evenodd'?'even-odd':a['fill-rule']==='nonzero'?'non-zero':parent.rule};
+    if (allowLinearGradients && state.inDefinitions) {
+      if (tag === 'linearGradient' && a.id) {
+        state.gradient = { attributes: a, stops: [] };
+        gradients.set(a.id, state.gradient);
+      } else if (tag === 'stop' && parent.gradient) {
+        const position = gradientFraction(a.offset ?? '0');
+        const opacity = gradientFraction(a['stop-opacity'] ?? '1');
+        parent.gradient.stops.push({ position: Math.max(parent.gradient.stops.at(-1)?.position ?? 0, position), opacity, color: color(a['stop-color'] ?? 'black') });
+      }
+    }
     if(state.inDefinitions){stack.push(state);return;}
     if(a.stroke&&a.stroke!=='none'||a['clip-path']||a.mask||a.filter||a.style)invalid('strokes, effects and styles must be expanded before shape export');
     stack.push(state);
     if(tag==='g'||tag==='title'||tag==='desc')return;
-    const fill=color(state.fill);if(!fill)return;
+    const gradientId = allowLinearGradients && /^url\(#([^\s)]+)\)$/.exec(state.fill)?.[1];
+    const fill = gradientId ? null : color(state.fill);
+    if(!fill && !gradientId)return;
     const pathData=primitive(tag,a);if(pathData.length>2*1024*1024)invalid('path complexity exceeds safe limits');
     const path=svgpath(pathData).abs().unshort().unarc().matrix(state.matrix).abs();
     if(path.err)invalid('invalid path');
-    const segments=[];path.iterate(s=>{if(s.slice(1).some(n=>!Number.isFinite(n)||Math.abs(n)>1e8))invalid('invalid coordinates');segments.push(s);if(segments.length>VECTOR_LIMITS.knots)invalid('path complexity exceeds safe limits');});
+    const segments=[];path.iterate(s=>{if(s.slice(1).some(n=>!Number.isFinite(n)||Math.abs(n)>1e8))invalid('invalid coordinates');segments.push(s);if(segments.length>maxKnots)invalid('path complexity exceeds safe limits');});
     const paths=bezierPaths(segments,state.rule);knots+=paths.reduce((sum,p)=>sum+p.knots.length,0);
     const opacity=state.opacity*state.fillOpacity;if(!Number.isFinite(opacity)||opacity<0||opacity>1)invalid('invalid opacity');
-    shapes.push({fill,opacity,paths,d:path.toString()});
-    if(shapes.length>VECTOR_LIMITS.paths||knots>VECTOR_LIMITS.knots)invalid('shape complexity exceeds export limits');
+    shapes.push({fill,opacity,paths,d:path.toString(), ...(gradientId ? { gradientId, matrix: state.matrix } : {})});
+    if(shapes.length>maxPaths||knots>maxKnots)invalid('shape complexity exceeds export limits');
   });
   parser.on('closetag',()=>stack.pop());
   parser.write(svg).close();
   if(!root||!shapes.length)invalid('no supported filled shapes');
+  for (const shape of shapes) {
+    if (!shape.gradientId) continue;
+    shape.gradient = photoshopLinearGradient(gradients.get(shape.gradientId), shape.matrix);
+  }
   return {version:1,width,height,shapes,pathCount:shapes.length,knotCount:knots};
+}
+
+function gradientFraction(value) {
+  const result = value.endsWith('%') ? Number(value.slice(0, -1)) / 100 : Number(value);
+  if (!Number.isFinite(result) || result < 0 || result > 1) invalid('gradient values must be between 0 and 1');
+  return result;
+}
+
+function photoshopLinearGradient(gradient, transform) {
+  if (!gradient?.stops.length) invalid('missing inline linear gradient stops');
+  const { attributes: a, stops } = gradient;
+  if ((a.gradientUnits && a.gradientUnits !== 'objectBoundingBox') || a.gradientTransform ||
+      (a.spreadMethod && a.spreadMethod !== 'pad') || transform[0] <= 0 || transform[3] <= 0 || transform[1] || transform[2]) {
+    invalid('unsupported linear gradient geometry');
+  }
+  const x1 = gradientFraction(a.x1 ?? '0'), y1 = gradientFraction(a.y1 ?? '0');
+  const x2 = gradientFraction(a.x2 ?? '1'), y2 = gradientFraction(a.y2 ?? '0');
+  const horizontal = y1 === y2 && Math.abs(x2 - x1) === 1;
+  const vertical = x1 === x2 && Math.abs(y2 - y1) === 1;
+  if (!horizontal && !vertical) invalid('only full-width or full-height linear gradients are supported');
+  const reverse = horizontal ? x2 < x1 : y2 < y1;
+  return {
+    type: 'solid', style: 'linear', name: a.id, smoothness: 1, align: true,
+    angle: horizontal ? (reverse ? 180 : 0) : (reverse ? 90 : -90), scale: 1,
+    colorStops: stops.map(({ position: location, color }) => ({ location, color, midpoint: .5 })),
+    opacityStops: stops.map(({ position: location, opacity }) => ({ location, opacity, midpoint: .5 })),
+    horizontal, reverse,
+  };
 }
 
 function bezierPaths(segments,fillRule){
@@ -98,5 +145,5 @@ function bezierPaths(segments,fillRule){
 }
 export function vectorSvg(doc){return `<svg xmlns="http://www.w3.org/2000/svg" width="${doc.width}" height="${doc.height}" viewBox="0 0 ${doc.width} ${doc.height}">${doc.shapes.map(s=>`<path fill="rgb(${s.fill.r},${s.fill.g},${s.fill.b})" opacity="${s.opacity}" fill-rule="${s.paths[0]?.fillRule==='even-odd'?'evenodd':'nonzero'}" d="${s.d}"/>`).join('')}</svg>`;}
 export function vectorPsdChildren(doc, placement, name){
-  return doc.shapes.map((shape,index)=>({name:`${name} · Shape ${index+1}`,opacity:shape.opacity,vectorFill:{type:'color',color:shape.fill},vectorMask:{paths:shape.paths.map(path=>({...path,knots:path.knots.map(k=>({...k,points:k.points.map((value,i)=>value*placement.scale+(i%2?placement.y:placement.x))}))}))}}));
+  return doc.shapes.map((shape,index)=>({name:`${name} · Shape ${index+1}`,opacity:shape.opacity,vectorFill:shape.gradient ?? {type:'color',color:shape.fill},vectorMask:{paths:shape.paths.map(path=>({...path,knots:path.knots.map(k=>({...k,points:k.points.map((value,i)=>value*placement.scale+(i%2?placement.y:placement.x))}))}))}}));
 }

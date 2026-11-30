@@ -135,7 +135,7 @@ function MobileUploadContent() {
                 justifyContent: "center",
                 gap: "16px",
                 margin: "0 auto",
-                cursor: "pointer",
+                cursor: "var(--dc-cursor-pointer, pointer)",
                 color: "#e0e0e0",
                 position: "relative"
               }}
@@ -167,7 +167,7 @@ function MobileUploadContent() {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "8px",
-                  cursor: "pointer",
+                  cursor: "var(--dc-cursor-pointer, pointer)",
                   textTransform: "uppercase",
                   letterSpacing: "1px",
                   fontWeight: "bold"

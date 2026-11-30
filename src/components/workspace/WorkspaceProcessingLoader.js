@@ -2,7 +2,6 @@
 
 import { CheckCircleIcon as CheckCircle2 } from "@phosphor-icons/react/ssr";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
-import LogoLoader from "@/components/ui/LogoLoader";
 import { ArtworkProgressOverlay } from "@/features/design-extract/ExtractionProgress";
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
 import { estimateProcessingProgress } from "@/lib/processingProgress";
@@ -27,8 +26,7 @@ export default function WorkspaceProcessingLoader({
       <div className={styles.scanner}>
         <div className={styles.scannerFrame} style={scannerSize}>
           {previewUrl && <img src={previewUrl} alt="" referrerPolicy="no-referrer" decoding="async" />}
-          <ArtworkProgressOverlay title={`${label}…`} detail={detail} elapsed={elapsed} label={`${label} progress`}
-            outlineLogo={<LogoLoader size={80} color="#F4F4F1" decorative animated={false} sweep />} />
+          <ArtworkProgressOverlay title={`${label}…`} detail={detail} elapsed={elapsed} label={`${label} progress`} outline />
         </div>
       </div>
     );

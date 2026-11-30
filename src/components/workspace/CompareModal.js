@@ -19,7 +19,7 @@ import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
  *    every mousemove.
  *
  * Mouse events, not pointer events, are used deliberately. The workspace is
- * desktop-only (DesktopRequiredNotice gates it), so pointer events would add no
+ * desktop-only, so pointer events would add no
  * users while changing the input path of a modal that now opens automatically
  * after every generation.
  */

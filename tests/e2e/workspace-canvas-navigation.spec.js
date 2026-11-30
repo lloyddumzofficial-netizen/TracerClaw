@@ -1,4 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { readPsd } from "ag-psd";
+import { loadEnvConfig } from "@next/env";
+
+loadEnvConfig(process.cwd());
 
 const portraitSvg = `
   <svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200" viewBox="0 0 600 1200">
@@ -68,6 +73,26 @@ test("Pattern Workspace keeps the shared production tools with pattern-specific 
 
 test("zoomed portrait artwork pans without resizing either canvas pane", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1000 });
+  const user = { id: "garment-export-user", email: "garment-export@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const expires = Math.floor(Date.now() / 1000) + 3600;
+  const session = { access_token: `${encode({ alg: "HS256" })}.${encode({ sub: user.id, exp: expires })}.test`, refresh_token: "test", token_type: "bearer", expires_at: expires, user };
+  const ref = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
+  await page.addInitScript(({ key, data }) => {
+    document.cookie = `${key}=base64-${data}; path=/; SameSite=Lax`;
+  }, { key: `sb-${ref}-auth-token`, data: encode(session) });
+  await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
+  let handoffs = 0;
+  let releaseHandoff;
+  const handoffResponse = new Promise(resolve => { releaseHandoff = resolve; });
+  await page.route("**/api/design-extract?scope=access", route => route.fulfill({ json: { enabled: true } }));
+  let linkedDesignId = null;
+  await page.route("**/api/design-extract?scope=garment&*", route => route.fulfill({ json: { projectId: linkedDesignId } }));
+  await page.route(url => url.pathname === "/api/design-extract" && !url.search, async route => {
+    handoffs++;
+    await handoffResponse;
+    return route.fulfill({ status: 400, json: { error: "Test handoff intercepted" } });
+  });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 0 });
     const nativeMatchMedia = window.matchMedia.bind(window);
@@ -143,6 +168,94 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
   expect(Math.abs(result.scrollLeft[0] - result.scrollLeft[1])).toBeLessThanOrEqual(1);
   expect(Math.abs(result.scrollTop[0] - result.scrollTop[1])).toBeLessThanOrEqual(1);
   expect(result.horizontalMargins.every((margin) => margin >= 47 && margin <= 49)).toBe(true);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export as PSD", exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.psd$/);
+  const psd = readPsd(await readFile(await file.path()), {
+    skipCompositeImageData: true, skipLayerImageData: true, skipThumbnail: true,
+  });
+  expect(psd).toMatchObject({ width: 600, height: 1200, children: [{ name: "Garment artwork" }] });
+  const shapes = psd.children[0].children;
+  expect(shapes).toHaveLength(3);
+  expect(shapes.every(shape => shape.vectorMask?.paths.length > 0)).toBe(true);
+
+  const denseSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200">${'<rect width="8" height="8" fill="#123"/>'.repeat(2001)}</svg>`;
+  const outputProxy = url => url.pathname === "/api/proxy" && url.searchParams.get("url") === "https://assets.test/output.svg";
+  await page.route(outputProxy, route => route.fulfill({ contentType: "image/svg+xml", body: denseSvg }), { times: 1 });
+  const psdButton = page.getByRole("button", { name: "Export as PSD", exact: true });
+  const denseDownload = page.waitForEvent("download");
+  await psdButton.click();
+  const densePsd = readPsd(await readFile(await (await denseDownload).path()), {
+    skipCompositeImageData: true, skipLayerImageData: true, skipThumbnail: true,
+  });
+  expect(densePsd.children[0].children).toHaveLength(2001);
+  expect(densePsd.children[0].children.every(layer => layer.vectorMask && !layer.placedLayer)).toBe(true);
+
+  const gradientSvg = portraitSvg.replace("<rect", '<defs><linearGradient id="paint"><stop stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient></defs><rect').replace('fill="#b50018"', 'fill="url(#paint)"');
+  await page.route(outputProxy, route => route.fulfill({ contentType: "image/svg+xml", body: gradientSvg }), { times: 1 });
+  const gradientDownload = page.waitForEvent("download");
+  await psdButton.click();
+  const gradientPsd = readPsd(await readFile(await (await gradientDownload).path()), {
+    skipCompositeImageData: true, skipLayerImageData: true, skipThumbnail: true,
+  });
+  expect(gradientPsd.children[0].children[0].vectorFill).toMatchObject({
+    type: "solid", style: "linear",
+    colorStops: [{ color: { r: 255, g: 0, b: 0 } }, { color: { r: 0, g: 0, b: 255 } }],
+  });
+  expect(gradientPsd.children[0].children[0].vectorMask.paths).toHaveLength(1);
+
+  const radialSvg = gradientSvg.replaceAll("linearGradient", "radialGradient");
+  await page.route(outputProxy, route => route.fulfill({ contentType: "image/svg+xml", body: radialSvg }), { times: 1 });
+  await psdButton.click();
+  await expect(page.getByRole("alert").filter({ hasText: "missing inline linear gradient stops" })).toBeVisible();
+
+  await page.route(outputProxy, route => route.fulfill({ status: 502 }), { times: 1 });
+  await psdButton.click();
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load the SVG for Photoshop export." });
+  await expect(alert).toBeVisible();
+  const panel = await page.locator(".workspace-properties-panel").boundingBox();
+  const callout = await alert.boundingBox();
+  expect(callout.x + callout.width).toBeLessThan(panel.x);
+  await page.getByRole("button", { name: "Dismiss message" }).click();
+  await expect(alert).toHaveCount(0);
+  const settings = page.locator(".workspace-properties-panel .pp-scroll-region");
+  for (const height of [1000, 760, 680, 600]) {
+    await page.setViewportSize({ width: 1440, height });
+    await expect(settings).toHaveCSS("overflow-y", "clip");
+    await expect.poll(() => settings.evaluate(region => region.scrollHeight - region.clientHeight), {
+      message: `Garment settings fit at ${height}px`,
+    }).toBeLessThanOrEqual(1);
+  }
+  const extract = page.getByRole("button", { name: "Extract design elements", exact: true });
+  await expect(extract.getByText("New", { exact: true })).toBeVisible();
+  await extract.click();
+  const confirmation = page.getByRole("dialog", { name: "Open Design Extract?" });
+  await expect(confirmation).toBeVisible();
+  expect(handoffs).toBe(0);
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(extract).toBeFocused();
+  expect(handoffs).toBe(0);
+  await extract.click();
+  await confirmation.getByRole("button", { name: "Continue" }).click();
+  const opening = page.getByRole("dialog", { name: "Opening Design Extract" });
+  try {
+    await expect(opening).toBeVisible();
+    await expect(opening).toBeInViewport({ ratio: 1 });
+    await expect(opening.getByRole("status")).toContainText("Preparing your artwork");
+    await expect.poll(() => opening.locator("svg").evaluate(svg => getComputedStyle(svg.parentElement, "::before").animationName)).not.toBe("none");
+    await expect.poll(() => handoffs).toBe(1);
+  } finally {
+    releaseHandoff();
+  }
+  await expect(opening).toHaveCount(0);
+  linkedDesignId = "linked-design";
+  await page.reload();
+  await expect(extract).toHaveCount(0);
+  await page.getByRole("button", { name: "Already in Design Extract" }).click();
+  await expect(page).toHaveURL(/\/design-extract\/linked-design$/);
+  expect(handoffs).toBe(1);
 });
 
 test("stage switch keeps the outline loader visible until the preview is decoded", async ({ page }) => {
@@ -169,17 +282,22 @@ test("stage switch keeps the outline loader visible until the preview is decoded
   });
 
   await page.route("**/api/proxy?*", async (route) => {
-    if (route.request().url().includes("upscaled.svg")) {
-      await new Promise((resolve) => setTimeout(resolve, 360));
+    if (route.request().url().includes("output.svg")) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
     }
     await route.fulfill({ status: 200, contentType: "image/svg+xml", body: portraitSvg });
   });
 
   await page.goto("/workspace/preview-transition-test");
-  await page.getByRole("button", { name: "2. HD UPSCALE" }).click();
+  await expect(page.locator(".garment-canvas-pane.is-output .workspace-output-raster > img")).toHaveCSS("opacity", "1");
+  await page.getByRole("button", { name: "3. VECTOR SVG" }).click();
 
   const transition = page.locator(".workspace-output-transition");
   await expect(transition).toBeVisible();
+  const backdrop = page.locator(".workspace-preview-backdrop");
+  await expect(backdrop).toBeVisible();
+  await expect(backdrop).toHaveAttribute("src", /upscaled\.svg/);
+  await expect(backdrop).toHaveCSS("filter", "blur(4px)");
   const animatedMark = transition.locator(".workspace-output-mark");
   await expect(animatedMark.locator("svg")).toBeVisible();
   await expect(transition).toContainText("Preparing preview");
@@ -191,5 +309,5 @@ test("stage switch keeps the outline loader visible until the preview is decoded
   expect(orbitAfter).not.toBe(orbitBefore);
 
   await expect(transition).toHaveCount(0, { timeout: 2500 });
-  await expect(page.locator(".garment-canvas-pane.is-output .workspace-output-raster > img")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".garment-canvas-pane.is-output .workspace-canvas-artwork svg")).toBeVisible();
 });

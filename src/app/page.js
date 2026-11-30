@@ -36,6 +36,7 @@ import WorkspaceToolThumbnail from "@/components/marketing/WorkspaceToolThumbnai
 import toolsShelfStyles from "@/components/marketing/DesktopToolsShelf.module.css";
 import OnboardingModal from "@/components/marketing/OnboardingModal";
 import RecentProjects from "@/components/marketing/RecentProjects";
+import { HOME_VIEW_HINT_KEY } from "@/lib/homeViewHint";
 import OrbitAnnouncement from "@/components/marketing/OrbitAnnouncement";
 import EduSection from "@/components/marketing/EduSection";
 import BeforeAfterSlider from "@/components/marketing/BeforeAfterSlider";
@@ -59,6 +60,7 @@ const QRCode = dynamic(() => import("react-qr-code"), { ssr: false });
 const PUBLIC_STATS_CACHE_KEY = "desaynclaw-public-stats-v2";
 // Keep only a presentation hint across client-side workspace navigation.
 let lastHomeViewWasMember = false;
+let homeDashboardSnapshot = null;
 
 async function uploadFileToPresignedUrl(uploadUrl, file) {
   let lastError;
@@ -533,13 +535,28 @@ export default function StartScreen() {
   const [returningToDashboard] = useState(() => lastHomeViewWasMember);
   const showDashboardPlaceholder = returningToDashboard && !user && isLoadingProjects;
   useEffect(() => {
-    if (user || !isLoadingProjects) lastHomeViewWasMember = Boolean(user);
+    if (!user && isLoadingProjects) return;
+    lastHomeViewWasMember = Boolean(user);
+    delete document.documentElement.dataset.memberHomePending;
+    try {
+      if (user) localStorage.setItem(HOME_VIEW_HINT_KEY, "1");
+      else localStorage.removeItem(HOME_VIEW_HINT_KEY);
+    } catch {}
   }, [user, isLoadingProjects]);
   const [designExtractAccess, setDesignExtractAccess] = useState(null);
   const publicDesignExtractAvailable = usePublicDesignExtractAvailability();
   const designExtractEnabled = designExtractAccess ?? publicDesignExtractAvailable;
   const [designRefined, setDesignRefined] = useState(false);
-  const [credits, setCredits] = useState(0);
+  const [credits, setCredits] = useState(null);
+  useEffect(() => {
+    if (!user || projectLoadRef.current.owner !== user.id) return;
+    const previous = homeDashboardSnapshot?.owner === user.id ? homeDashboardSnapshot : null;
+    homeDashboardSnapshot = {
+      owner: user.id,
+      projects: isLoadingProjects ? previous?.projects ?? null : recentProjects,
+      credits,
+    };
+  }, [user, recentProjects, isLoadingProjects, credits]);
 
   // ─── UI State ───────────────────────────────────────────────────────────────
   const [isUploading, setIsUploading] = useState(false);
@@ -659,11 +676,19 @@ export default function StartScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!live || generation !== projectLoadRef.current.generation) return;
       if (session) {
+        const snapshot = homeDashboardSnapshot?.owner === session.user.id ? homeDashboardSnapshot : null;
+        if (snapshot) {
+          const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
+          setRecentProjects(snapshot.projects?.filter(project => Date.parse(project.created_at) >= cutoff) ?? []);
+          setCredits(snapshot.credits);
+          if (snapshot.projects) setIsLoadingProjects(false);
+        }
         setUser(session.user);
         analytics.authSession(session.user, { source: "home" });
         fetchRecentProjects(session.user.id);
         fetchCredits(session.user.id);
       } else {
+        homeDashboardSnapshot = null;
         setIsLoadingProjects(false);
       }
     };
@@ -672,7 +697,8 @@ export default function StartScreen() {
       const owner = projectLoadRef.current.owner;
       if (event === 'SIGNED_OUT' || owner && session?.user?.id !== owner) {
         projectLoadRef.current = { generation: projectLoadRef.current.generation + 1, owner: null };
-        clearDesignProjects(); setRecentProjects([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false); setCredits(0); setUser(null);
+        homeDashboardSnapshot = null;
+        clearDesignProjects(); setRecentProjects([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false); setCredits(null); setUser(null);
       }
     });
 
@@ -974,7 +1000,7 @@ export default function StartScreen() {
     if (!userId) return;
     const generation = ++projectLoadRef.current.generation;
     projectLoadRef.current.owner = userId;
-    setIsLoadingProjects(true);
+    setIsLoadingProjects(homeDashboardSnapshot?.owner !== userId || homeDashboardSnapshot.projects === null);
     const isCurrent = () => generation === projectLoadRef.current.generation;
 
     const loadDesignProjects = async () => {
@@ -1020,6 +1046,7 @@ export default function StartScreen() {
 
     const loadStandardProjects = async () => {
       const projects = [];
+      const signal = AbortSignal.timeout(20000);
       for (let offset = 0; isCurrent(); offset += 50) {
         const { data, error } = await supabase
           .from("projects")
@@ -1028,14 +1055,18 @@ export default function StartScreen() {
           .gte("created_at", threeDaysAgo.toISOString())
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
-          .range(offset, offset + 49);
+          .range(offset, offset + 49)
+          .abortSignal(signal);
         if (error || !data) return null;
         projects.push(...data);
         if (data.length < 50) return projects;
       }
       return null;
     };
-    const [data, designProjects] = await Promise.all([loadStandardProjects(), loadingDesign]);
+    const [data, designProjects] = await Promise.all([
+      loadStandardProjects().catch(() => null),
+      loadingDesign,
+    ]);
     const { data: { session: currentSession } } = await supabase.auth.getSession();
     if (!isCurrent() || currentSession?.user?.id !== userId) return;
     setRecentProjects(previous => {
@@ -1056,6 +1087,7 @@ export default function StartScreen() {
 
   const handleLogout = async () => {
     projectLoadRef.current = { generation: projectLoadRef.current.generation + 1, owner: null };
+    homeDashboardSnapshot = null;
     setRecentProjects([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false);
     clearDesignProjects();
     await supabase.auth.signOut();
@@ -1305,10 +1337,10 @@ export default function StartScreen() {
                   className="home-credit-pill"
                   type="button"
                   onClick={() => { setTopUpInitialTab("plans"); setShowTopUpModal(true); }}
-                  aria-label={`${credits} Claws available${unreadReferralRewards > 0 ? `. ${unreadReferralRewards} new referral reward${unreadReferralRewards > 1 ? "s" : ""}` : ". Add more Claws"}`}
+                  aria-label={`${credits === null ? "Claw balance unavailable" : `${credits} Claws available`}${unreadReferralRewards > 0 ? `. ${unreadReferralRewards} new referral reward${unreadReferralRewards > 1 ? "s" : ""}` : ". Add more Claws"}`}
                 >
                   <img src="/Claws/Claws.webp" alt="Claws" style={{ width: "14px", height: "14px", objectFit: "contain" }} />
-                  <span className="home-credit-count">{credits}</span>
+                  <span className="home-credit-count">{credits ?? "—"}</span>
                   <span className="home-credit-label">Claws</span>
                   {unreadReferralRewards > 0 && (
                     <span className="home-credit-reward-badge" aria-hidden="true">
@@ -1459,7 +1491,7 @@ export default function StartScreen() {
               >
                 <div style={{ marginBottom: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
                   <input type="checkbox" id="aiEnhance" defaultChecked style={{ width: "16px", height: "16px", accentColor: "#FFD700" }} />
-                  <label htmlFor="aiEnhance" style={{ fontSize: "14px", color: "#ccc", cursor: "pointer" }}><strong>Enhance image with AI</strong> (Removes noise)</label>
+                  <label htmlFor="aiEnhance" style={{ fontSize: "14px", color: "#ccc", cursor: "var(--dc-cursor-pointer, pointer)" }}><strong>Enhance image with AI</strong> (Removes noise)</label>
                 </div>
 
                 <button className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } fileInputRef.current.click(); }} disabled={isUploading} style={{ background: "transparent", color: "#e0e0e0", border: "1px solid #444", borderRadius: "0", fontSize: "16px", padding: "16px 24px", width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", fontWeight: "500", transition: "all 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "#333"} onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}>
@@ -1934,7 +1966,7 @@ export default function StartScreen() {
                 Are you sure you want to delete <strong>"{projectToDelete.name}"</strong>? This will permanently remove the project and its files from the cloud. This action cannot be undone.
               </p>
               <div className="modal-actions" style={{ justifyContent: "center" }}>
-                <button className="btn-secondary" onClick={() => setProjectToDelete(null)}>Cancel</button>
+                <button className="ui-cancel btn-secondary" onClick={() => setProjectToDelete(null)}>Cancel</button>
                 <button className="btn-primary bg-danger" style={{ backgroundColor: "#ff4444", color: "#fff" }} onClick={deleteProject}>Delete Forever</button>
               </div>
             </div>
@@ -1957,7 +1989,7 @@ export default function StartScreen() {
                   background: "none",
                   border: "none",
                   color: "#666",
-                  cursor: "pointer",
+                  cursor: "var(--dc-cursor-pointer, pointer)",
                   padding: "4px",
                   display: "flex",
                   alignItems: "center",

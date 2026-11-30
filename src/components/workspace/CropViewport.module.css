@@ -1,6 +1,6 @@
 .toolbar.toolbar { flex-wrap: wrap; gap: 8px; }
 .toolbar .tools { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #363636; border-radius: 7px; background: #181818; }
-.toolbar .tools button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 4px; color: #aaa; background: transparent; cursor: pointer; }
+.toolbar .tools button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 4px; color: #aaa; background: transparent; cursor: var(--dc-cursor-pointer, pointer); }
 .toolbar .tools button[aria-pressed="true"] { color: #fff; background: #353535; box-shadow: inset 0 1px 0 #484848; }
 .toolbar .controls { height: 34px !important; background: #181818 !important; border-color: #363636 !important; border-radius: 7px !important; }
 .toolbar .controls button { height: 32px !important; width: 32px !important; color: #ccc !important; }
@@ -26,3 +26,19 @@
   background-size: 24px 24px !important;
   background-position: 0 0 !important;
 }
+
+/* Keep layout-sized artwork (and constant-size crop handles), with generous
+   scroll space rather than CSS-transforming ReactCrop's pointer coordinates. */
+.stage.stage { padding: 0 !important; scrollbar-width: none; scrollbar-gutter: auto; touch-action: none; }
+.stage.stage::-webkit-scrollbar { display: none; }
+.scrollPlane { position: relative; flex: none; }
+.imageSurface.imageSurface { position: absolute; margin: 0; }
+.toolbar .controls { height: 38px !important; border: 2px solid var(--dc-border, #333) !important; background: var(--dc-input, #111315) !important; border-radius: 8px !important; }
+.toolbar .controls button { width: 36px !important; height: 34px !important; color: var(--dc-text, #f4f4f1) !important; }
+.toolbar .controls button:disabled { opacity: .32; }
+.toolbar .controls .percentage { width: 68px !important; }
+.toolbar .controls .fit { width: 62px !important; }
+.toolbar .tools { border-width: 2px; background: var(--dc-input, #111315); }
+.toolbar .tools button { width: 32px; height: 30px; }
+:global(.is-logo-workspace) .stage.stage,
+:global(.is-garment-workspace) .stage.stage { background-color: var(--dc-bg, #0b0b0b) !important; }

@@ -70,7 +70,7 @@
   border-radius: 50%;
   background: transparent;
   color: #777a77;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .close:hover {
@@ -168,7 +168,7 @@
   border-radius: 7px;
   background: #202121;
   color: #e9e9e5;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .spinner {
@@ -333,7 +333,7 @@
   background: #eeeeea;
   color: #111212;
   font: 750 10px/1 var(--font-manrope), sans-serif;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .createBox button {

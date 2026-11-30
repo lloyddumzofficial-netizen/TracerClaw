@@ -34,5 +34,5 @@
 .footer { display: grid; gap: 11px; padding: 4px 16px 12px; }
 .status { display: flex; justify-content: center; align-items: center; gap: 6px; color: #929591; font-size: 12px; }
 .status svg { flex-shrink: 0; }
-.continue { width: 100%; cursor: pointer; }
+.continue { width: 100%; cursor: var(--dc-cursor-pointer, pointer); }
 .continue:disabled { background: #1A1C1E; border-color: #333333; color: #929591; cursor: not-allowed; }

@@ -396,7 +396,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
               aria-selected={activeTab === 'plans'}
               onClick={() => { setActiveTab('plans'); setStep(1); setQrphPayment(null); }}
               className="top-up-tab-button"
-              style={{ padding: '16px 20px', background: 'none', border: 'none', borderBottom: activeTab === 'plans' ? '2px solid #FFD700' : '2px solid transparent', color: activeTab === 'plans' ? '#FFD700' : '#888', fontWeight: '600', fontSize: '14px', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '8px' }}
+              style={{ padding: '16px 20px', background: 'none', border: 'none', borderBottom: activeTab === 'plans' ? '2px solid #FFD700' : '2px solid transparent', color: activeTab === 'plans' ? '#FFD700' : '#888', fontWeight: '600', fontSize: '14px', cursor: 'var(--dc-cursor-pointer, pointer)', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '8px' }}
             >
               <Package size={15} /> Plans
             </button>
@@ -406,12 +406,12 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
               aria-selected={activeTab === 'history'}
               onClick={() => { setActiveTab('history'); setStep(1); setQrphPayment(null); }}
               className="top-up-tab-button"
-              style={{ padding: '16px 20px', background: 'none', border: 'none', borderBottom: activeTab === 'history' ? '2px solid #FFD700' : '2px solid transparent', color: activeTab === 'history' ? '#FFD700' : '#888', fontWeight: '600', fontSize: '14px', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '8px' }}
+              style={{ padding: '16px 20px', background: 'none', border: 'none', borderBottom: activeTab === 'history' ? '2px solid #FFD700' : '2px solid transparent', color: activeTab === 'history' ? '#FFD700' : '#888', fontWeight: '600', fontSize: '14px', cursor: 'var(--dc-cursor-pointer, pointer)', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '8px' }}
             >
               <History size={15} /> Activity
             </button>
           </div>
-          <button className="top-up-modal-close" aria-label="Close top-up plans" onClick={handleClose} style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', padding: '4px' }}><X size={16} /></button>
+          <button className="top-up-modal-close" aria-label="Close top-up plans" onClick={handleClose} style={{ background: 'none', border: 'none', color: '#888', cursor: 'var(--dc-cursor-pointer, pointer)', padding: '4px' }}><X size={16} /></button>
         </div>
 
         <div className={`top-up-modal-body${activeTab === 'plans' && step === 1 ? ' top-up-modal-body-plans' : ''}${activeTab === 'plans' && step !== 1 ? ' top-up-modal-body-payment' : ''}`} style={{ background: '#262626', padding: '24px', overflowY: 'auto', minHeight: 0 }}>
@@ -564,7 +564,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                   className="top-up-payment-option top-up-payment-option-featured"
                   onClick={handleStartPayMongoCheckout}
                   disabled={isStartingPayMongo || isStartingDodo}
-                  style={{ cursor: (isStartingPayMongo || isStartingDodo) ? 'not-allowed' : 'pointer', opacity: (isStartingPayMongo || isStartingDodo) ? 0.65 : 1 }}
+                  style={{ cursor: (isStartingPayMongo || isStartingDodo) ? 'not-allowed' : 'var(--dc-cursor-pointer, pointer)', opacity: (isStartingPayMongo || isStartingDodo) ? 0.65 : 1 }}
                 >
                   <span className="top-up-payment-option-head">
                     <PaymentBrandStrip />
@@ -591,7 +591,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                   className={`top-up-payment-option${showQrPh ? '' : ' top-up-payment-option-featured'}`}
                   onClick={handleStartDodoCheckout}
                   disabled={isStartingDodo || isStartingPayMongo || form.plan === 'tingi'}
-                  style={{ cursor: (isStartingDodo || isStartingPayMongo || form.plan === 'tingi') ? 'not-allowed' : 'pointer', opacity: (isStartingDodo || isStartingPayMongo || form.plan === 'tingi') ? 0.58 : 1 }}
+                  style={{ cursor: (isStartingDodo || isStartingPayMongo || form.plan === 'tingi') ? 'not-allowed' : 'var(--dc-cursor-pointer, pointer)', opacity: (isStartingDodo || isStartingPayMongo || form.plan === 'tingi') ? 0.58 : 1 }}
                 >
                   <span className="top-up-payment-option-head">
                     <span className="top-up-payment-logo-tile">
@@ -621,7 +621,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
               </div>
 
               <div className="top-up-payment-nav">
-                <button className="top-up-secondary-button" onClick={() => setStep(1)} disabled={isStartingPayMongo || isStartingDodo} style={{ padding: '12px 24px', background: 'transparent', color: '#d5d5d5', border: '1px solid #555', borderRadius: '6px', cursor: (isStartingPayMongo || isStartingDodo) ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: '500' }}>← Back to plans</button>
+                <button className="top-up-secondary-button" onClick={() => setStep(1)} disabled={isStartingPayMongo || isStartingDodo} style={{ padding: '12px 24px', background: 'transparent', color: '#d5d5d5', border: '1px solid #555', borderRadius: '6px', cursor: (isStartingPayMongo || isStartingDodo) ? 'not-allowed' : 'var(--dc-cursor-pointer, pointer)', fontSize: '14px', fontWeight: '500' }}>← Back to plans</button>
               </div>
             </>
           ) : step === "qrph" ? (

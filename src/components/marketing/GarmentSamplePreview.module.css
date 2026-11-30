@@ -18,7 +18,7 @@
   background: #101112;
   color: #929591;
   font: 500 11px/1.4 var(--font-manrope), "Segoe UI", Arial, sans-serif;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .choices button:hover {

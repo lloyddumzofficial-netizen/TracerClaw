@@ -13,7 +13,7 @@ async function setup(page,count,review=false,status=null){
   await page.route("https://editor-assets.test/**", route => route.fulfill({ contentType: "image/svg+xml", body: artwork }));
   let project = { id: "editor-tools", revision: 0, source_url: source, manifest: { version: 1, width: 800, height: 1200, layers: ["Team mark", "Print pattern"].map((name, index) => ({ id: `layer-${index}`, name, url: source, width: 100, height: 140, visible: !index, locked: false, layout: { x: 300 + index * 300, y: 0, scale: 1 }, composition: { x: index * 100, y: 0, scale: 1 } })) } };
   project.manifest.layers = Array.from({length:count},(_,i)=>({id:'layer-'+i,name:'Layer '+(i+1),url:source,width:480,height:832,visible:true,locked:false,layout:{x:300+i%4*260,y:Math.floor(i/4)*300,scale:.3},composition:{x:0,y:0,scale:1.6}}));
-  const job = status ? {id:"state-job",status,kind:"split",layer_id:"layer-0",request_id:status==="submitting"?null:"existing-request",error:status==="failed"?"The provider could not complete this extraction. Your original artwork is unchanged.":null} : review ? {id:'layout-review',status:'ready',kind:'split',result:{layers:project.manifest.layers,warnings:['The AI output has a different aspect ratio from your source. Layers are centered without stretching. Check their alignment before accepting.']}} : null;
+  const job = status ? {id:"state-job",status,kind:count ? "split" : "extract",layer_id:count ? "layer-0" : null,request_id:status==="submitting"?null:"existing-request",error:status==="failed"?"The provider could not complete this extraction. Your original artwork is unchanged.":null} : review ? {id:'layout-review',status:'ready',kind:'split',result:{layers:project.manifest.layers,warnings:['The AI output has a different aspect ratio from your source. Layers are centered without stretching. Check their alignment before accepting.']}} : null;
   if(status === "saving") job.result = { enhancement: { version: 1, items: [{status:"done"},{status:"done"},{status:"queued"},{status:"pending"}] } };
   if(review) project.manifest.layers=[];
   let saves = 0, generations = 0;
@@ -81,7 +81,19 @@ test('extraction review fits without sidebar scrolling',async({page})=>{
  expect(seen.size).toBe(4);
 });
 
-for(const status of ['processing','submitting','failed'])test('sidebar recovery controls fit during '+status,async({page})=>{
+test("generating source fits above the toolbar with Layers closed", async ({ page }) => {
+  await setup(page, 0, false, "queued");
+  await page.setViewportSize({ width: 1440, height: 650 });
+  await page.goto("/design-extract/editor-tools");
+  await expect(page.getByRole("progressbar", { name: "Waiting for AI" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Layers", exact: true })).toHaveAttribute("aria-expanded", "false");
+  const artwork = await page.getByRole("img", { name: "Original flat design" }).boundingBox();
+  const toolbar = await page.getByRole("toolbar", { name: "Design editing tools" }).boundingBox();
+  expect(artwork.y + artwork.height).toBeLessThan(toolbar.y);
+  expect(Math.abs(artwork.x + artwork.width / 2 - 720)).toBeLessThan(10);
+});
+
+for(const status of ['submitting','failed'])test('sidebar recovery controls fit during '+status,async({page})=>{
  await setup(page,4,false,status);await page.setViewportSize({width:1440,height:600});await page.goto('/design-extract/editor-tools');
  const sidebar=page.locator('aside').filter({has:page.getByRole('heading',{name:'Layers',exact:true})});await expect(sidebar).toBeVisible();await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(150);
  const bounds=await sidebar.evaluate(e=>({client:e.clientHeight,scroll:e.scrollHeight}));console.log(status,bounds);expect(bounds.scroll).toBeLessThanOrEqual(bounds.client+1);
@@ -99,8 +111,7 @@ test('automatic enhancement shows progress inside the target artwork and keeps e
  await expect(page.getByRole('status').filter({hasText:'Enhancing your layers'}).first()).toBeVisible();
  await expect(page.getByText('2 of 4 layers finished.',{exact:false})).toBeVisible();
  await expect(page.getByRole('button',{name:'Quick export PSD',exact:true})).toBeDisabled();
- const sidebar=page.locator('aside').filter({has:page.getByRole('heading',{name:'Layers',exact:true})});
- await expect.poll(()=>sidebar.evaluate(e=>e.scrollHeight<=e.clientHeight+1)).toBe(true);
+ await expect(page.getByRole("button", { name: "Layers", exact: true })).toHaveAttribute("aria-expanded", "false");
  await page.reload();await expect(page.getByText('2 of 4 layers finished.',{exact:false})).toBeVisible();expect(fixture.generations).toBe(0);
  await page.screenshot({path:'output/design-extract-enhancing.png'});
 });

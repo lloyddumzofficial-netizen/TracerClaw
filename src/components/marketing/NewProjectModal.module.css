@@ -15,7 +15,7 @@
   background: #111315;
   color: #f4f4f1;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   box-shadow: 0 0 0 rgba(0, 0, 0, 0);
   transition: transform 380ms var(--card-ease), box-shadow 380ms var(--card-ease), border-color 220ms ease, background-color 220ms ease;
 }

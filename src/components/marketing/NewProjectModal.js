@@ -45,7 +45,7 @@ function TraceOptionCard({ value, current, onChange, title, description, badge, 
         display: "flex", alignItems: "flex-start", gap: "13px",
         padding: "13px 16px",
         border: active ? "1.5px solid rgba(255,255,255,0.5)" : "1.5px solid #2e2e2e",
-        borderRadius: "10px", cursor: "pointer",
+        borderRadius: "10px", cursor: "var(--dc-cursor-pointer, pointer)",
         background: active
           ? "linear-gradient(135deg, rgba(255,255,255,0.075), rgba(255,255,255,0.018))"
           : "rgba(255,255,255,0.02)",
@@ -231,7 +231,7 @@ const NewProjectModal = memo(function NewProjectModal({
           style={{
             position: "absolute", top: 14, right: 14,
             background: "none", border: "1.5px solid transparent",
-            color: "#505050", cursor: "pointer",
+            color: "#505050", cursor: "var(--dc-cursor-pointer, pointer)",
             display: "flex", borderRadius: "8px", padding: 5,
             transition: "all 0.2s ease",
           }}
@@ -299,7 +299,7 @@ const NewProjectModal = memo(function NewProjectModal({
             <button
               onClick={handleBack}
               style={{
-                background: "none", border: "none", color: "#555", cursor: "pointer",
+                background: "none", border: "none", color: "#555", cursor: "var(--dc-cursor-pointer, pointer)",
                 fontSize: "11px", padding: "0 0 18px 0",
                 display: "flex", alignItems: "center", gap: 5,
                 textTransform: "uppercase", letterSpacing: "0.8px", fontWeight: 700,
@@ -418,7 +418,7 @@ const NewProjectModal = memo(function NewProjectModal({
             )}
 
             <div className="modal-actions">
-              <button className="btn-cancel" onClick={handleClose}>Cancel</button>
+              <button className="ui-cancel btn-cancel" onClick={handleClose}>Cancel</button>
               <button className="btn-primary" onClick={onSelectImage} disabled={isUploading}>
                 {isUploading ? "Uploading…" : "Select Image & Create →"}
               </button>

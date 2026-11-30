@@ -1,7 +1,7 @@
 import { designJson } from "@/server/designExtract/request";
 import { designResponse } from "@/server/designExtract/response";
 import { requireDesignUser, designError } from "@/server/designExtract/access";
-import { createProject } from "@/server/designExtract/service";
+import { createProject, linkedGarmentDesign } from "@/server/designExtract/service";
 import { adminSupabase as db } from "@/lib/supabase";
 import { designRefineAvailable, isRefinementProject } from "@/server/designExtract/refinement";
 import { designBillingMode } from "@/server/designExtract/billing";
@@ -19,6 +19,12 @@ export async function GET(request) {
     if (scope === "access") {
       const refinement = await designRefineAvailable();
       return await designResponse(refinement ? { enabled: true, refinement } : { enabled: true });
+    }
+    if (scope === "garment") {
+      const sourceProjectId = params.get("sourceProjectId");
+      if (!sourceProjectId) return Response.json({ error: "Garment project required" }, { status: 400 });
+      const project = await linkedGarmentDesign(user.id, sourceProjectId);
+      return Response.json({ projectId: project?.id ?? null }, { headers: { "Cache-Control": "no-store" } });
     }
     const offset = Number(params.get("offset") ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > Number.MAX_SAFE_INTEGER - 49) {

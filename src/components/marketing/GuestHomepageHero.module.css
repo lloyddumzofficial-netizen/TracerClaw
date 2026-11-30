@@ -72,14 +72,6 @@
   line-height: 24px;
 }
 
-.featureBadge > span {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: #ffe600;
-  color: #080808;
-  font-size: 13px;
-}
-
 .titleLine + .titleLine {
   margin-top: .1em;
 }

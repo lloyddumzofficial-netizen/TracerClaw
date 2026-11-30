@@ -21,6 +21,7 @@ import { isCompleteDesignProject, isGarmentProject } from "@/lib/artworkEdits";
 // ─── Components ───────────────────────────────────────────────────────────────
 import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";
 import PropertiesPanel from "@/components/workspace/PropertiesPanel";
+import { exportGarmentPsd } from "@/components/workspace/exportGarmentPsd";
 import CropModal from "@/components/workspace/CropModal";
 import CompareModal from "@/components/workspace/CompareModal";
 import PalettePreviewModal from "@/components/workspace/PalettePreviewModal";
@@ -29,9 +30,8 @@ import ImageToolSettingsToggle from "@/components/image-tools/ImageToolSettingsT
 import useSettingsPanel from "@/hooks/useSettingsPanel";
 import ShortcutsModal from "@/components/workspace/ShortcutsModal";
 import WorkspaceCommandBar from "@/components/workspace/WorkspaceCommandBar";
-import DesktopRequiredNotice from "@/components/shared/DesktopRequiredNotice";
+import DesktopWorkspaceRedirect from "@/components/shared/DesktopWorkspaceRedirect";
 import StudioShell from "@/components/shared/StudioShell";
-import DesignExtractEntry from "@/components/marketing/DesignExtractEntry";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { saveProjectToGoogleDrive } from "@/lib/integrations/clientApi";
@@ -179,6 +179,8 @@ export default function Workspace() {
     await forceDownload(proxyUrl, `DesaynClaw_${project.name}_Vector.svg`);
     analytics.downloadSvg({ project_id: project.id, trace_type: project.trace_type, source: "workspace" });
   }, [project, forceDownload]);
+
+  const handleDownloadPsd = () => exportGarmentPsd(project.svg_url, project.name);
 
   const handleApplyEditedSvg = useCallback(async (svgText) => {
     if (!project?.id || !svgText) return;
@@ -426,7 +428,7 @@ export default function Workspace() {
   ) : null;
 
   if (isMobileDevice !== false) {
-    return <DesktopRequiredNotice />;
+    return <DesktopWorkspaceRedirect isMobileDevice={isMobileDevice} />;
   }
 
   return (
@@ -434,7 +436,6 @@ export default function Workspace() {
       <StudioShell
         className="garment-workspace-ui"
         title={workspaceTitle}
-        extraTopActions={<DesignExtractEntry sourceProjectId={projectId} hasResult={Boolean(isGarmentProject(project) && project?.generated_image_url && project.generated_image_url !== "REFUNDED")} />}
         credits={userCredits}
         onHome={() => router.push("/")}
         onCreditsClick={() => setShowTopUpModal(true)}
@@ -493,6 +494,7 @@ export default function Workspace() {
           consoleRef={consoleRef}
           onExecuteTrace={onExecuteTrace}
           onDownloadSvg={handleDownloadSvg}
+          onDownloadPsd={isGarmentProject(project) ? handleDownloadPsd : undefined}
           onSaveToDrive={handleSaveToDrive}
           onDownloadAll={handleDownloadAll}
           onOpenCompare={() => setShowCompare(true)}

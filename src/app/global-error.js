@@ -27,7 +27,7 @@ export default function GlobalError({ error, reset }) {
             </p>
             <button
               onClick={() => reset()}
-              style={{ padding: "12px 24px", border: "none", borderRadius: "6px", background: "#FFD700", color: "#000", fontWeight: 600, fontSize: "15px", cursor: "pointer" }}
+              style={{ padding: "12px 24px", border: "none", borderRadius: "6px", background: "#FFD700", color: "#000", fontWeight: 600, fontSize: "15px", cursor: "var(--dc-cursor-pointer, pointer)" }}
             >
               Try again
             </button>

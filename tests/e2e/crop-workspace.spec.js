@@ -54,7 +54,9 @@ async function drawCrop(page) {
   await page.mouse.down();
   await page.mouse.move(source.x + source.width * .7, source.y + source.height * .75, { steps: 16 });
   await page.mouse.up();
-  return page.locator(".designer-crop .ReactCrop__crop-selection");
+  const selection = page.locator(".designer-crop .ReactCrop__crop-selection");
+  await expect(selection).toBeVisible();
+  return selection;
 }
 
 test("crop reminder requires five seconds and appears again on every crop", async ({ page }) => {
@@ -114,14 +116,13 @@ test("logo crop guide stays fixed with both examples visible", async ({ page }) 
 });
 
 async function selectionInSourcePixels(page) {
-  const source = await page.getByAltText("Crop source", { exact: true }).boundingBox();
-  const selection = await page.locator(".designer-crop .ReactCrop__crop-selection").boundingBox();
-  return {
-    x: (selection.x - source.x) / source.width * sourceWidth,
-    y: (selection.y - source.y) / source.height * sourceHeight,
-    width: selection.width / source.width * sourceWidth,
-    height: selection.height / source.height * sourceHeight,
-  };
+  // Read image and crop in one browser frame while smooth zoom is animating.
+  return page.locator(".designer-crop").evaluate((root, size) => {
+    const source = root.querySelector("img").getBoundingClientRect();
+    const selection = root.querySelector(".ReactCrop__crop-selection").getBoundingClientRect();
+    return { x: (selection.x-source.x)/source.width*size.width, y: (selection.y-source.y)/source.height*size.height,
+      width: selection.width/source.width*size.width, height: selection.height/source.height*size.height };
+  }, { width: sourceWidth, height: sourceHeight });
 }
 
 for (const mode of ["mockup", "logo", "pattern"]) {
@@ -133,6 +134,7 @@ for (const mode of ["mockup", "logo", "pattern"]) {
     const stage = page.locator(".crop-canvas-stage");
     await modal.getByRole("button", { name: "Actual size, 100 percent" }).click();
     await expect(modal.locator(".crop-zoom-controls strong")).toHaveText("100%");
+    await expect(stage).not.toHaveAttribute("data-zooming", "true");
     const bounds = await stage.boundingBox();
     const point = { x: bounds.x + bounds.width * .5, y: bounds.y + bounds.height * .45 };
     const sourcePoint = async () => {
@@ -143,6 +145,7 @@ for (const mode of ["mockup", "logo", "pattern"]) {
     await page.mouse.move(point.x, point.y);
     await page.mouse.wheel(0, -160);
     await expect.poll(async () => (await sourcePoint()).width).toBeGreaterThan(before.width * 1.2);
+    await expect(stage).not.toHaveAttribute("data-zooming", "true");
     const after = await sourcePoint();
     expect(Math.abs(before.x - after.x) * sourceWidth).toBeLessThan(3);
     expect(Math.abs(before.y - after.y) * sourceHeight).toBeLessThan(3);
@@ -164,6 +167,7 @@ for (const mode of ["mockup", "logo", "pattern"]) {
     await page.keyboard.up("Space");
     await expect(stage).toHaveAttribute("data-tool", "crop");
     await page.keyboard.press("0");
+    await expect(stage).not.toHaveAttribute("data-zooming", "true");
     const fitted = await page.getByAltText("Crop source", { exact: true }).boundingBox();
     expect(fitted.width).toBeLessThan(bounds.width);
     expect(fitted.height).toBeLessThan(bounds.height);
@@ -181,6 +185,7 @@ for (const mode of ["standard", "logo", "pattern"]) {
       const box = await page.getByAltText("Crop source", { exact: true }).boundingBox();
       return page.locator(".crop-zoom-controls strong").textContent().then(text => text === `${Math.round(box.width / sourceWidth * 100)}%`);
     }).toBe(true);
+    await expect(page.locator(".crop-canvas-stage")).not.toHaveAttribute("data-zooming", "true");
     const zoomed = await selectionInSourcePixels(page);
     for (const key of ["x", "y", "width", "height"]) expect(Math.abs(zoomed[key] - initial[key])).toBeLessThan(1);
 
@@ -212,6 +217,7 @@ for (const mode of ["standard", "logo", "pattern"]) {
     await drawCrop(page);
     await page.getByRole("button", { name: "Reset", exact: true }).click();
     await expect(selection).toHaveCount(0);
+    await expect(page.locator(".crop-canvas-stage")).not.toHaveAttribute("data-zooming", "true");
     const resetSource = await page.getByAltText("Crop source", { exact: true }).boundingBox();
     await expect(page.locator(".crop-zoom-controls strong")).toHaveText(`${Math.round(resetSource.width / sourceWidth * 100)}%`);
   });
@@ -252,4 +258,85 @@ test("applying a crop after zoom exports the selected source pixels with the exi
   expect(topLeft[1]).toBeLessThan(60);
   expect(bottomRight[0]).toBeLessThan(60);
   expect(bottomRight[2]).toBeGreaterThan(180);
+});
+
+for (const mode of ["mockup", "logo"]) {
+  test(`${mode} crop zoom stays pinned at edges and fits a panned selection`, async ({page}) => {
+    await setupCrop(page, mode);
+    const modal=page.locator(".crop-workspace-modal"), stage=page.locator(".crop-canvas-stage"), image=page.getByAltText("Crop source",{exact:true});
+    const selection=await drawCrop(page);const crop=await selectionInSourcePixels(page);
+    const bounds=await stage.boundingBox();const point={x:bounds.x+bounds.width*.2,y:bounds.y+bounds.height*.2};
+    const atPoint=async()=>{const r=await image.boundingBox();return {x:(point.x-r.x)/r.width*sourceWidth,y:(point.y-r.y)/r.height*sourceHeight,width:r.width}};
+    const before=await atPoint();await page.mouse.move(point.x,point.y);await page.mouse.wheel(0,240);await expect(stage).not.toHaveAttribute("data-zooming","true");
+    await expect.poll(async()=> (await atPoint()).width).toBeLessThan(before.width*.9);
+    await expect(stage).not.toHaveAttribute("data-zooming","true");const out=await atPoint();expect(Math.abs(out.x-before.x)).toBeLessThan(3);expect(Math.abs(out.y-before.y)).toBeLessThan(3);
+    await page.mouse.wheel(0,-240);await expect.poll(async()=> (await atPoint()).width).toBeGreaterThan(out.width*1.15);await expect(stage).not.toHaveAttribute("data-zooming","true");
+    const back=await atPoint();expect(Math.abs(back.x-before.x)).toBeLessThan(3);expect(Math.abs(back.y-before.y)).toBeLessThan(3);
+    await modal.getByRole("button",{name:"Pan tool",exact:true}).click();const old=await image.boundingBox();
+    await page.mouse.move(point.x,point.y);await page.mouse.down();await page.mouse.move(point.x+70,point.y+50,{steps:8});await page.mouse.up();
+    const moved=await image.boundingBox();expect(moved.x-old.x).toBeCloseTo(70,0);expect(moved.y-old.y).toBeCloseTo(50,0);
+    await modal.getByRole("button",{name:"Zoom to selection",exact:true}).click();await expect(stage).not.toHaveAttribute("data-zooming","true");
+    const focused=await selection.boundingBox();expect(Math.abs(focused.x+focused.width/2-(bounds.x+bounds.width/2))).toBeLessThan(3);expect(Math.abs(focused.y+focused.height/2-(bounds.y+bounds.height/2))).toBeLessThan(3);
+    const finalCrop=await selectionInSourcePixels(page);for(const key of ["x","y","width","height"])expect(Math.abs(finalCrop[key]-crop[key])).toBeLessThan(1);
+    await modal.getByRole("button",{name:"Fit image",exact:true}).click();await expect(stage).not.toHaveAttribute("data-zooming","true");
+    const fitted=await image.boundingBox();expect(Math.abs(fitted.x+fitted.width/2-(bounds.x+bounds.width/2))).toBeLessThan(3);expect(Math.abs(fitted.y+fitted.height/2-(bounds.y+bounds.height/2))).toBeLessThan(3);
+    await page.screenshot({path:`output/crop-smooth-zoom-${mode}.png`});
+  });
+}
+
+test("crop reduced-motion zoom responds immediately and keeps source pixels",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});await setupCrop(page,"logo");await drawCrop(page);const crop=await selectionInSourcePixels(page);
+  const stage=page.locator(".crop-canvas-stage");await page.locator(".crop-workspace-modal").getByRole("button",{name:"Zoom in",exact:true}).click();await expect(stage).not.toHaveAttribute("data-zooming","true");
+  const after=await selectionInSourcePixels(page);for(const key of ["x","y","width","height"])expect(Math.abs(after[key]-crop[key])).toBeLessThan(1);
+});
+
+test("crop wheel animates continuously and reverses without shifting source selection",async({page})=>{
+  await setupCrop(page,"mockup");await drawCrop(page);const crop=await selectionInSourcePixels(page);
+  const stage=page.locator(".crop-canvas-stage"), image=page.getByAltText("Crop source",{exact:true});const bounds=await stage.boundingBox();
+  await page.evaluate(({crop,width,height})=>{
+    window.cropZoomSamples=[];window.sampleCropZoom=true;
+    const sample=()=>{
+      if(!window.sampleCropZoom)return;
+      const root=document.querySelector('.designer-crop'),image=root.querySelector('img').getBoundingClientRect(),selection=root.querySelector('.ReactCrop__crop-selection').getBoundingClientRect();
+      const current={x:(selection.x-image.x)/image.width*width,y:(selection.y-image.y)/image.height*height,width:selection.width/image.width*width,height:selection.height/image.height*height};
+      window.cropZoomSamples.push({width:image.width,error:Math.max(...Object.keys(crop).map(key=>Math.abs(crop[key]-current[key])))});requestAnimationFrame(sample);
+    };requestAnimationFrame(sample);
+  },{crop,width:sourceWidth,height:sourceHeight});
+  const before=await image.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.wheel(0,-120);
+  await expect.poll(async()=> (await image.boundingBox()).width).toBeGreaterThan(before.width*1.05);
+  const turning=await image.boundingBox();await page.mouse.wheel(0,120);
+  await expect.poll(async()=> (await image.boundingBox()).width).toBeLessThan(turning.width*.99);
+  await expect(stage).not.toHaveAttribute("data-zooming","true");
+  const samples=await page.evaluate(()=>{window.sampleCropZoom=false;return window.cropZoomSamples});
+  expect(new Set(samples.map(sample=>sample.width.toFixed(2))).size).toBeGreaterThan(3);
+  expect(Math.max(...samples.map(sample=>sample.error))).toBeLessThan(1);
+  const base=await image.boundingBox();await page.keyboard.down("Control");await page.mouse.wheel(0,-8);await page.keyboard.up("Control");
+  await expect.poll(async()=> (await image.boundingBox()).width).toBeGreaterThan(base.width*1.02);await expect(stage).not.toHaveAttribute("data-zooming","true");
+  // Move the mouse to a different part of the artwork during active zoom.
+  // Sample the same artwork point on every animation frame, not just at rest.
+  const drift = await stage.evaluate(async stageElement => {
+    const image = stageElement.querySelector("img");
+    const bounds = stageElement.getBoundingClientRect();
+    const wheelAt = (x, y, deltaY) => stageElement.dispatchEvent(new WheelEvent("wheel", {
+      clientX: x, clientY: y, deltaY, bubbles: true, cancelable: true,
+    }));
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    wheelAt(bounds.left + bounds.width * .32, bounds.top + bounds.height * .34, -120);
+    await frame();
+    await frame();
+    const point = { x: Math.round(bounds.left + bounds.width * .71), y: Math.round(bounds.top + bounds.height * .66) };
+    const before = image.getBoundingClientRect();
+    const source = { x: (point.x - before.left) / before.width, y: (point.y - before.top) / before.height };
+    wheelAt(point.x, point.y, 120);
+    let maxDrift = 0;
+    for (let i = 0; i < 20; i++) {
+      await frame();
+      const rect = image.getBoundingClientRect();
+      maxDrift = Math.max(maxDrift, Math.abs(rect.left + source.x * rect.width - point.x),
+        Math.abs(rect.top + source.y * rect.height - point.y));
+    }
+    return maxDrift;
+  });
+  expect(drift).toBeLessThan(.2);
+  await page.screenshot({path:"output/crop-smooth-zoom-ui.png"});
 });

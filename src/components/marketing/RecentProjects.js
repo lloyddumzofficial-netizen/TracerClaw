@@ -54,25 +54,8 @@ const RecentProjects = memo(function RecentProjects({
     onNavigate(proj);
   };
 
-  if (isLoadingProjects) {
-    return (
-      <div className="recent-projects">
-        <h3>Recent Projects</h3>
-        <div className="recent-grid">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="recent-card skeleton-card">
-              <div className="skeleton-thumb"></div>
-              <div className="skeleton-info">
-                <div className="skeleton-text"></div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (recentProjects.length > 0) {
+  if (isLoadingProjects || recentProjects.length > 0) {
+    const loading = isLoadingProjects && recentProjects.length === 0;
     const query = searchQuery.trim().toLowerCase();
     const filteredProjects = recentProjects.filter(p => (p.name || "Untitled Design").toLowerCase().includes(query));
     const recentMatches = query ? filteredProjects : filteredProjects.slice(0, 6);
@@ -84,6 +67,7 @@ const RecentProjects = memo(function RecentProjects({
           aria-label={label}
           placeholder="Search projects..."
           value={searchQuery}
+          disabled={loading}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
       </div>
@@ -169,7 +153,7 @@ const RecentProjects = memo(function RecentProjects({
     );
 
     return (
-      <div className="recent-projects">
+      <div className="recent-projects" aria-busy={loading}>
         <div className="recent-projects-head">
           <div className="recent-projects-title">
             <h3>Recent Projects</h3>
@@ -187,12 +171,13 @@ const RecentProjects = memo(function RecentProjects({
           </div>
         </div>
         <div className="recent-projects-view-controls">
-          <span>{filteredProjects.length} {filteredProjects.length === 1 ? "project" : "projects"}</span>
+          <span>{loading ? "Loading projects…" : `${filteredProjects.length} ${filteredProjects.length === 1 ? "project" : "projects"}`}</span>
           <button
             type="button"
             className="recent-projects-view-button"
             aria-haspopup="dialog"
             aria-controls="all-projects-dialog"
+            disabled={loading}
             onClick={() => {
               setOpenMenuId(null);
               projectsDialog.current.showModal();
@@ -202,7 +187,21 @@ const RecentProjects = memo(function RecentProjects({
             View all projects <Maximize2 size={13} aria-hidden="true" />
           </button>
         </div>
-        {renderGrid(recentMatches)}
+        {loading ? (
+          <div className="recent-grid" aria-hidden="true">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="recent-card skeleton-card">
+                <div className="recent-thumb skeleton-thumb" />
+                <div className="recent-info">
+                  <div className="recent-project-copy">
+                    <span className="skeleton-text" />
+                    <span className="skeleton-text" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : renderGrid(recentMatches)}
         <dialog
           id="all-projects-dialog"
           ref={projectsDialog}

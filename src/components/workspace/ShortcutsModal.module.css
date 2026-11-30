@@ -87,7 +87,7 @@
   background: transparent;
   border: 0;
   border-radius: 9px;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   transition: color 160ms ease, background 160ms ease;
 }
 
@@ -227,7 +227,7 @@
   line-height: 1;
   letter-spacing: 0.055em;
   text-transform: uppercase;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   transition: transform 170ms ease, filter 170ms ease, box-shadow 170ms ease;
 }
 

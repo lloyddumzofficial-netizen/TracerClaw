@@ -5,7 +5,7 @@ import useLayerPagination from "./useLayerPagination";
 import LayerPagination from "./LayerPagination";
 import styles from "./designExtract.module.css";
 
-export default function ExtractionReview({ job, selectedId, busy, versions = {}, onVersion, onPreview, onAccept, onDiscard, background, onBackground, onRefine, onReset, onGroup, onWand, onRegroup, onRestoreSuggestions, replaceSavedLayers }) {
+export default function ExtractionReview({ job, selectedId, busy, versions = {}, onVersion, onPreview, onAccept, onDiscard, background, onBackground, onRefine, onReset, onGroup, onRegroup, onRestoreSuggestions, replaceSavedLayers }) {
   const layers = job.result?.layers || [];
   const [grouping, setGrouping] = useState(false);
   const [checked, setChecked] = useState([]);
@@ -37,10 +37,9 @@ export default function ExtractionReview({ job, selectedId, busy, versions = {},
       </div>
       {grouping ? <div>
         <button type="button" disabled={busy || checked.length < 2} onClick={async () => { if (await onGroup(checked)) { setChecked([]); setGrouping(false); } }}>Group selected</button>
-        <button type="button" disabled={busy} onClick={() => { setChecked([]); setGrouping(false); }}>Cancel</button>
+        <button className="ui-cancel" type="button" disabled={busy} onClick={() => { setChecked([]); setGrouping(false); }}>Cancel</button>
       </div> : <div>
         <button type="button" disabled={busy || !selected} onClick={() => onRefine(selected)}>Refine mask</button>
-        <button type="button" disabled={busy} onClick={onWand}>Color Wand</button>
         <button type="button" disabled={busy || layers.filter(layer => !layer.remainder).length < 2} onClick={() => setGrouping(true)}>Group fragments</button>
         {onRegroup && <button type="button" disabled={busy} onClick={onRegroup}>Group by color</button>}
         {onRestoreSuggestions && <button type="button" disabled={busy} onClick={onRestoreSuggestions}>Restore original cutouts</button>}

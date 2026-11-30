@@ -37,7 +37,7 @@
   border-radius: 8px;
   background: #111315;
   color: #F4F4F1;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .close:hover { background: #1A1C1E; }

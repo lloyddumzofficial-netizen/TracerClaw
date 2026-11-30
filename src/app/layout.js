@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { ToastContainer } from "@/components/ui/Toast";
-import MobileWarning from "@/components/shared/MobileWarning";
 import CookieConsent from "@/components/shared/CookieConsent";
 import AnalyticsProvider from "@/components/AnalyticsProvider";
 import NavigationFeedback from "@/components/shared/NavigationFeedback";
@@ -147,11 +146,13 @@ export const metadata = {
 };
 
 import GlobalMobileSync from "@/components/shared/GlobalMobileSync";
+import { homeViewBootstrap } from "@/lib/homeViewHint";
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: homeViewBootstrap }} />
         {/* JSON-LD Structured Data */}
         <script
           type="application/ld+json"
@@ -165,7 +166,7 @@ export default function RootLayout({ children }) {
           <NavigationFeedback />
         </Suspense>
         <AnalyticsProvider />
-        <MobileWarning />
+
         <GlobalMobileSync />
         {children}
         <CookieConsent />

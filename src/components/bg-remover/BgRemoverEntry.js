@@ -6,7 +6,7 @@ import ImageToolEntryScreen from "@/components/image-tools/ImageToolEntryScreen"
 import { BG_REMOVER_TOOL } from "@/components/image-tools/toolPresets";
 import styles from "@/components/image-tools/image-tool.module.css";
 import StudioShell from "@/components/shared/StudioShell";
-import DesktopRequiredNotice from "@/components/shared/DesktopRequiredNotice";
+import DesktopWorkspaceRedirect from "@/components/shared/DesktopWorkspaceRedirect";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { useAppRouter } from "@/hooks/useAppRouter";
 import useBgRemoverUpload from "@/hooks/useBgRemoverUpload";
@@ -51,7 +51,7 @@ export default function BgRemoverEntry() {
     return () => { active = false; subscription.unsubscribe(); };
   }, [isMobileDevice, retryPendingUpload]);
 
-  if (isMobileDevice !== false) return <DesktopRequiredNotice />;
+  if (isMobileDevice !== false) return <DesktopWorkspaceRedirect isMobileDevice={isMobileDevice} />;
 
   return (
     <>

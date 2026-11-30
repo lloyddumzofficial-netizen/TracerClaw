@@ -23,6 +23,184 @@ async function session(page) {
 const layer = { id: "element", url: "https://improvements.test/layer.png", name: "Artwork", width: 40, height: 60, visible: true, locked: false, composition: { x: 10, y: 20, scale: 1 }, layout: { x: 300, y: 0, scale: 2 } };
 const document = layers => ({ id: "improvements", revision: 0, source_url: "https://improvements.test/source.png", manifest: { version: 1, width: 400, height: 600, layers } });
 
+test("Design Extract guide loops and only the toolbar submits extraction", async ({ page }) => {
+  await session(page);
+  const project = document([]);
+  const billing = { mode: "paid", balance: 4, priceVersion: "design-extract-v1", prices: { extract: 2 } };
+  let submissions = 0;
+  await page.route("**/api/design-extract/improvements", route => {
+    if (route.request().method() === "POST") {
+      submissions++;
+      expect(route.request().postDataJSON().acknowledgedClaws).toBe(2);
+      return route.fulfill({ json: { job: null } });
+    }
+    return route.fulfill({ json: { project, job: null, billing } });
+  });
+  await page.goto("/design-extract/improvements");
+  const intro = page.getByRole("dialog", { name: "Design Extract" });
+  const video = intro.locator("video");
+  await expect.poll(() => video.evaluate(element => element.loop && element.muted && element.currentTime > 0)).toBe(true);
+  const fitError = await video.evaluate(element => {
+    const { width, height } = element.getBoundingClientRect();
+    return Math.abs(height * element.videoWidth / element.videoHeight - width);
+  });
+  expect(fitError).toBeLessThan(1);
+  await intro.getByRole("button", { name: "Got it" }).click();
+  await expect(intro).toBeHidden();
+  expect(submissions).toBe(0);
+  await page.reload();
+  await intro.getByRole("button", { name: "Got it" }).click();
+  expect(submissions).toBe(0);
+  await page.getByRole("toolbar").getByRole("button", { name: "Extract elements · 2 Claws" }).click();
+  await expect.poll(() => submissions).toBe(1);
+  await expect(intro).toBeHidden();
+});
+
+test("PNG color controls persist and export the adjusted appearance", async ({ page }) => {
+  const png = await session(page);
+  let project = document([layer]);
+  await page.route("**/api/design-extract/improvements**", route => {
+    if (route.request().url().includes("/asset")) return route.fulfill({ body: png, contentType: "image/png" });
+    if (route.request().method() === "PATCH") {
+      project = { ...project, revision: project.revision + 1, manifest: { ...project.manifest, layers: route.request().postDataJSON().layers } };
+    }
+    return route.fulfill({ json: { project, job: null } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const artwork = page.getByRole("button", { name: "Select Artwork", exact: true });
+  await artwork.click();
+  const properties = page.getByRole("complementary", { name: "Layer properties" });
+  const { width } = await properties.boundingBox();
+  await page.getByRole("button", { name: "Adjust colors" }).click();
+  const picker = page.getByRole("complementary", { name: "Adjust colors" });
+  await expect(properties).toBeHidden();
+  expect((await picker.boundingBox()).width).toBe(width);
+  await picker.getByRole("button", { name: "Violet" }).click();
+  await expect(artwork.getByRole("img")).toHaveCSS("filter", /hue-rotate\(-90deg\)/);
+  await picker.getByRole("slider", { name: "Hue" }).press("ArrowRight");
+  await expect(artwork.getByRole("img")).toHaveCSS("filter", /hue-rotate\(-89deg\)/);
+  await picker.getByRole("slider", { name: "Brightness" }).press("End");
+  await expect(artwork.getByRole("img")).toHaveCSS("filter", /brightness\(2\)/);
+  await picker.getByRole("button", { name: "Back to layer properties" }).click();
+  await properties.getByRole("button", { name: "Adjust colors" }).click();
+  await expect(picker.getByRole("slider", { name: "Hue" })).toHaveValue("-89");
+  await picker.getByRole("button", { name: "Reset" }).click();
+  await expect(artwork.getByRole("img")).toHaveCSS("filter", "none");
+  await page.getByRole("slider", { name: "Saturation" }).press("Home");
+  await expect(picker.getByRole("img", { name: "Color adjustment preview" })).toHaveCount(0);
+  await expect(artwork.getByRole("img")).toHaveCSS("filter", /saturate\(0\)/);
+  await expect(picker.getByRole("button", { name: "Apply colors" })).toHaveCount(0);
+  await picker.getByRole("button", { name: "Back to layer properties" }).click();
+  await expect(properties).toBeVisible();
+  await expect(artwork.getByRole("img")).toHaveCSS("filter", /saturate\(0\)/);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download PNG", exact: true }).click();
+  const bytes = await readFile(await (await download).path());
+  const [r, g, b, alpha] = await sharp(bytes).ensureAlpha().raw().toBuffer();
+  expect(r).toBe(g);
+  expect(g).toBe(b);
+  expect(alpha).toBeLessThan(255);
+  expect(alpha).toBeGreaterThan(0);
+  await page.reload();
+  await expect(artwork.getByRole("img")).toHaveCSS("filter", /saturate\(0\)/);
+});
+
+test("returning home keeps projects and the balance visible during refresh", async ({ page }) => {
+  await session(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
+    localStorage.setItem("ai_disclaimer_seen", "true");
+  });
+  const project = { ...document([layer]), name: "Returning artwork", trace_type: "design_extract", created_at: new Date().toISOString(), original_image_url: "https://improvements.test/source.png" };
+  let returning = false;
+  let releaseRefresh;
+  const refresh = new Promise(resolve => { releaseRefresh = resolve; });
+  await page.route("**/rest/v1/profiles*", async route => {
+    if (returning) await refresh;
+    await route.fulfill({ json: { credits: returning ? 41 : 42 } });
+  });
+  await page.route("**/api/design-extract?**", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("scope")) return route.fulfill({ json: { enabled: true } });
+    if (returning) await refresh;
+    return route.fulfill({ json: { projects: [project] } });
+  });
+  await page.route("**/api/design-extract/improvements", route => route.fulfill({ json: { project, job: null } }));
+
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: /42 Claws available/ })).toBeVisible();
+    await page.getByRole("button", { name: /Returning artwork/ }).click();
+    await expect(page).toHaveURL(/\/design-extract\/improvements$/);
+    await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+    returning = true;
+    await page.getByRole("button", { name: "Go to Home" }).click();
+    await expect(page.getByRole("button", { name: /Returning artwork/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /42 Claws available/ })).toBeVisible();
+    await expect(page.locator(".recent-projects .skeleton-card")).toHaveCount(0);
+  } finally {
+    releaseRefresh();
+  }
+  await expect(page.getByRole("button", { name: /41 Claws available/ })).toBeVisible();
+});
+
+test("reloading home keeps the recent projects grid aligned while requests are pending", async ({ page }) => {
+  await session(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
+  });
+  const projects = Array.from({ length: 6 }, (_, index) => ({
+    id: `refresh-${index}`, name: `Project ${index}`, trace_type: "design_extract",
+    created_at: new Date().toISOString(), original_image_url: "https://improvements.test/source.png",
+  }));
+  let pause = false;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/design-extract?**", async route => {
+    if (new URL(route.request().url()).searchParams.has("scope")) return route.fulfill({ json: { enabled: true } });
+    if (pause) await pending;
+    return route.fulfill({ json: { projects } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Project 0/ })).toBeVisible();
+  pause = true;
+  let releaseScripts;
+  const scripts = new Promise(resolve => { releaseScripts = resolve; });
+  await page.route("**/_next/**/*.js*", async route => {
+    if (route.request().resourceType() === "script") await scripts;
+    return route.continue();
+  });
+  try {
+    await page.reload({ waitUntil: "commit" });
+    await expect(page.locator("html")).toHaveAttribute("data-member-home-pending", "true");
+    await expect(page.locator(".has-guest-home")).toBeAttached();
+    await expect(page.locator(".has-guest-home")).toBeHidden();
+  } finally {
+    releaseScripts();
+  }
+  const loadingCards = page.locator(".recent-projects > .recent-grid .skeleton-card");
+  const measureThumbnails = () => page.locator(".recent-projects > .recent-grid .recent-thumb").evaluateAll(thumbs => {
+    const panel = thumbs[0].closest(".recent-projects").getBoundingClientRect();
+    return thumbs.map(thumb => {
+      const { x, y, width, height } = thumb.getBoundingClientRect();
+      return { x: x - panel.x, y: y - panel.y, width, height };
+    });
+  });
+  let loadingBounds;
+  try {
+    await expect(loadingCards).toHaveCount(6);
+    await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toBeDisabled();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    loadingBounds = await measureThumbnails();
+  } finally {
+    release();
+  }
+  const projectCard = page.getByRole("button", { name: /Project 0/ });
+  await expect(projectCard).toBeVisible();
+  expect(await measureThumbnails()).toEqual(loadingBounds);
+});
+
 test("Design Refined resumes the batch and makes every option available without confirmation", async ({ page }) => {
   const png = await session(page);
   let project = document([]), job = null, submissions = 0;
@@ -45,9 +223,13 @@ test("Design Refined resumes the batch and makes every option available without 
     return route.fulfill({ json: { project, job, billing } });
   });
   await page.goto("/design-extract/improvements");
-  await page.getByRole("button", { name: "Refine design · 2 Claws", exact: true }).click();
+  const intro = page.getByRole("dialog", { name: "Design Refined" });
+  await expect.poll(() => intro.locator("video").evaluate(video => video.loop && video.currentTime > 0)).toBe(true);
+  await intro.getByRole("button", { name: "Got it" }).click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Refine design · 2 Claws", exact: true }).click();
   await expect(page.getByRole("progressbar", { name: "Waiting for AI" })).toBeVisible();
   await page.reload();
+  await intro.getByRole("button", { name: "Got it" }).click();
   const canvas = page.getByRole("region", { name: "Design canvas" });
   await expect(canvas.getByRole("button", { name: /^Select Option [123]$/ })).toHaveCount(3);
   await canvas.getByRole("button", { name: "Select Option 2", exact: true }).click();
@@ -117,7 +299,7 @@ test("the optional manual cutout extracts one whole design and its filled backgr
   await expect(page.getByRole("button", { name: "Preview Background · Filled", exact: true })).toBeVisible();
   expect(request).toMatchObject({ kind: "segment", extractionMode: "guided", targetName: "Gold crown", layerId: null, selectionBox: { left: expect.any(Number), top: expect.any(Number), right: expect.any(Number), bottom: expect.any(Number) } });
   await expect(page.getByRole("button", { name: "Quick download ZIP", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: /export.*psd/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Quick export PSD", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Accept layers", exact: true }).click();
   await expect(page.getByRole("button", { name: "Extract elements", exact: true })).toBeEnabled();
   const download = page.waitForEvent("download");
@@ -186,6 +368,35 @@ test("one click extracts white-background graphics with Nano Banana and exports 
   await page.getByRole("button", { name: "Quick download ZIP", exact: true }).click();
   const archive = await JSZip.loadAsync(await readFile(await (await download).path()));
   expect(Object.keys(archive.files)).toEqual(["manifest.json", "1-Whole_wordmark.png", "2-Emblem.png", "3-Ribbon.png", "4-Background.png"]);
+});
+
+test("saved Nano Banana graphics export as separate Photoshop layers", async ({ page }) => {
+  const png = await session(page);
+  const project = document([layer, { ...layer, id: "emblem", name: "Emblem" }]);
+  const billing = { mode: "paid", balance: 4, prices: { extract: 2, split: 2, segment: 1 } };
+  await page.route("**/api/design-extract/improvements**", route => route.request().url().includes("/asset")
+    ? route.fulfill({ body: png, contentType: "image/png" })
+    : route.fulfill({ json: { project, job: null, billing, nanoExtraction: true } }));
+  await page.goto("/design-extract/improvements");
+  const toggle = page.getByRole("button", { name: "Layers", exact: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(page.getByRole("complementary", { name: "Layers", exact: true })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Quick export PSD", exact: true }).click();
+  const psd = readPsd(await readFile(await (await download).path()), { skipCompositeImageData: true, skipLayerImageData: true, skipThumbnail: true });
+  expect(psd.children.map(({ name }) => name)).toEqual(["Original reference", "Artwork", "Emblem"]);
+});
+
+test("guided white-background results expose Export PSD without the Nano Banana flag", async ({ page }) => {
+  await session(page);
+  const project = document([layer]);
+  await page.route("**/api/design-extract/improvements", route => route.fulfill({
+    json: { project, job: null, guidedCutouts: true, nanoExtraction: false },
+  }));
+  await page.goto("/design-extract/improvements");
+  await expect(page.getByRole("button", { name: "Quick export PSD", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Export layered PSD", exact: true })).toBeEnabled();
 });
 
 test("reopening a Nano Banana result saves the layers automatically and enables editing", async ({ page }) => {
@@ -339,10 +550,19 @@ test('one-time layer upscale previews dimensions and disables repeat requests',a
     await route.fulfill({json:{project}});
   });
   await page.goto('/design-extract/improvements');await page.getByRole('button',{name:'Select Artwork',exact:true}).click();
+  const inspector = page.getByRole("complementary", { name: "Layer properties", exact: true });
+  await expect(inspector).toBeVisible();
+  await page.getByRole("region", { name: "Design canvas" }).click({ position: { x: 12, y: 70 } });
+  await expect(inspector).toHaveCount(0);
+  await page.getByRole('button',{name:'Select Artwork',exact:true}).click();
   await expect(page.getByRole('button',{name:'Select Artwork',exact:true})).toHaveCSS('border-radius','0px');
   await expect(page.getByText('AI layers or original cutouts?',{exact:true})).toHaveCount(0);
   await expect(page.getByText('Review AI-generated details before production.',{exact:true})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Upscale image',exact:true}).locator('[data-premium-crown]')).toHaveCount(1);
+  for (const name of ["Upscale image", "Remove background", "Convert to SVG"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button.locator("[data-premium-crown]")).toHaveCount(0);
+    await expect(button.locator(".ui-new-badge-overlay")).toHaveCSS("position", "absolute");
+  }
   for (const name of ['Upscale image', 'Convert to SVG', 'Download PNG']) {
     const button = page.getByRole('button', { name, exact: true });
     await expect(button).toHaveCSS('background-color', 'rgb(244, 244, 241)');

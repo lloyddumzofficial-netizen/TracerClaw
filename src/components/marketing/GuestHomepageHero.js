@@ -59,7 +59,7 @@ export default function GuestHomepageHero({ onStart, publicStats }) {
       <section className={`guest-landing-hero ${heroStyles.hero}`} aria-labelledby="guest-landing-heading">
         <HeroHorizon />
         <div className={heroStyles.featureBadge}>
-          <span>New</span>
+          <span className="ui-new-badge">New</span>
           AI artwork editing
         </div>
         <h1 id="guest-landing-heading">

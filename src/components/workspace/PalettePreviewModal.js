@@ -783,7 +783,7 @@ const PalettePreviewModal = memo(function PalettePreviewModal({
               <strong id="palette-confirm-title">Apply edited SVG?</strong>
               <p>This will replace the current workspace SVG with your edited palette version. Downloads will use the new SVG after applying.</p>
               <div className="palette-confirm-actions">
-                <button type="button" onClick={() => setShowApplyConfirm(false)} disabled={isApplying}>Cancel</button>
+                <button className="ui-cancel" type="button" onClick={() => setShowApplyConfirm(false)} disabled={isApplying}>Cancel</button>
                 <button type="button" onClick={applyEditedSvg} disabled={isApplying}>
                   {isApplying ? "Applying..." : "Apply changes"}
                 </button>

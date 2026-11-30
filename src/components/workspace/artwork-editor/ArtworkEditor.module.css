@@ -2,7 +2,7 @@
 .modal { width: min(1440px,100%); height: min(900px,calc(100dvh - 48px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #303233; border-radius: 12px; background: #08090a; color: #f4f4f1; font-family: var(--font-manrope),Manrope,sans-serif; box-shadow: 0 28px 90px #0008; outline: none; }
 .modal *, .modal *::before, .modal *::after { box-sizing: border-box; }
 .modal button, .modal textarea, .modal input, .modal select { font: inherit; }
-.modal button, .actions a { cursor: pointer; color: #f4f4f1; border: 1px solid #303233; background: transparent; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; transition: background .18s,border-color .18s; }
+.modal button, .actions a { cursor: var(--dc-cursor-pointer, pointer); color: #f4f4f1; border: 1px solid #303233; background: transparent; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; transition: background .18s,border-color .18s; }
 .modal button:hover:not(:disabled) { background: #ffffff0c; border-color: #666; }
 .modal button:focus-visible, .modal textarea:focus-visible, .modal input:focus-visible, .modal select:focus-visible, .actions a:focus-visible { outline: 2px solid #f4f4f1; outline-offset: 3px; }
 .modal button:disabled { opacity: .4; cursor: not-allowed; }

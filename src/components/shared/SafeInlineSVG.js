@@ -13,6 +13,7 @@ export default function SafeInlineSVG({
   imageAlt = "",
   imageLoading = "lazy",
   onReady,
+  onError,
 }) {
   const [svgHtml, setSvgHtml] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -59,11 +60,16 @@ export default function SafeInlineSVG({
           setSvgHtml(safe);
         } else if (fallbackToImage) {
           setUseImageFallback(true);
+        } else {
+          onError?.();
         }
       })
       .catch((err) => {
         console.error("[SafeInlineSVG] fetch failed:", err);
-        if (!cancelled && fallbackToImage) setUseImageFallback(true);
+        if (!cancelled) {
+          if (fallbackToImage) setUseImageFallback(true);
+          else onError?.();
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -72,7 +78,7 @@ export default function SafeInlineSVG({
     return () => {
       cancelled = true;
     };
-  }, [fallbackToImage, url]);
+  }, [fallbackToImage, onError, url]);
 
   useEffect(() => {
     if (!svgHtml || !onReady) return undefined;

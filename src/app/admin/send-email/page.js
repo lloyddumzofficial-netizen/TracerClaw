@@ -88,7 +88,7 @@ export default function AdminSendEmailPage() {
     <div className="start-screen-container">
       <div className="start-center-box" style={{ maxWidth: "560px", marginTop: "20px" }}>
         <div className="start-logo" style={{ marginBottom: "24px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-          <img src="/logo.png" alt="DesaynClaw Logo" style={{ width: "280px", maxWidth: "100%", height: "auto", margin: 0, cursor: "pointer" }} onClick={() => router.push("/admin")} />
+          <img src="/logo.png" alt="DesaynClaw Logo" style={{ width: "280px", maxWidth: "100%", height: "auto", margin: 0, cursor: "var(--dc-cursor-pointer, pointer)" }} onClick={() => router.push("/admin")} />
           <p style={{ fontSize: "14px", color: "#FFD700", margin: "8px 0 0 0", fontWeight: "600", textTransform: "uppercase", letterSpacing: "1px" }}>
             Send Email
           </p>

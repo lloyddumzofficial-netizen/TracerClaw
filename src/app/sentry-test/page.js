@@ -27,10 +27,10 @@ export default function SentryTestPage() {
           Use this page after deployment to confirm browser errors arrive in Sentry.
         </p>
         <div style={{ display: "flex", gap: "12px", marginTop: "24px", flexWrap: "wrap" }}>
-          <button onClick={sendTestError} style={{ padding: "12px 16px", border: "1px solid #444", background: "#FFD700", color: "#000", fontWeight: 600, cursor: "pointer" }}>
+          <button onClick={sendTestError} style={{ padding: "12px 16px", border: "1px solid #444", background: "#FFD700", color: "#000", fontWeight: 600, cursor: "var(--dc-cursor-pointer, pointer)" }}>
             Capture Test Error
           </button>
-          <button onClick={throwUnhandledError} style={{ padding: "12px 16px", border: "1px solid #444", background: "#1a1a1a", color: "#fff", fontWeight: 600, cursor: "pointer" }}>
+          <button onClick={throwUnhandledError} style={{ padding: "12px 16px", border: "1px solid #444", background: "#1a1a1a", color: "#fff", fontWeight: 600, cursor: "var(--dc-cursor-pointer, pointer)" }}>
             Throw Unhandled Error
           </button>
         </div>

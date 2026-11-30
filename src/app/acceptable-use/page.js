@@ -12,7 +12,7 @@ export default function AcceptableUsePolicy() {
       <div style={{ maxWidth: "800px", margin: "0 auto", paddingBottom: "20px", borderBottom: "1px solid #333" }}>
         <button
           onClick={() => router.push("/")}
-          style={{ display: "flex", alignItems: "center", gap: "8px", background: "transparent", color: "#aaa", border: "none", cursor: "pointer", padding: "0", fontSize: "14px", marginBottom: "30px", transition: "color 0.2s" }}
+          style={{ display: "flex", alignItems: "center", gap: "8px", background: "transparent", color: "#aaa", border: "none", cursor: "var(--dc-cursor-pointer, pointer)", padding: "0", fontSize: "14px", marginBottom: "30px", transition: "color 0.2s" }}
           onMouseEnter={(e) => (e.currentTarget.style.color = "#FFD700")}
           onMouseLeave={(e) => (e.currentTarget.style.color = "#aaa")}
         >

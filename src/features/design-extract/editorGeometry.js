@@ -27,3 +27,8 @@ export function frameArtwork(bounds, viewport, maxZoom = 1) {
   const zoom = Math.max(.05, Math.min(maxZoom, (viewport.width - 96) / bounds.width, (viewport.height - 120) / bounds.height));
   return { zoom, x: (viewport.width - bounds.width * zoom) / 2 - bounds.x * zoom, y: (viewport.height - bounds.height * zoom) / 2 - bounds.y * zoom + 16 };
 }
+
+export function canvasFitHeight(viewport) {
+  const dockHeight = Number.parseFloat(getComputedStyle(viewport).getPropertyValue("--dock-height")) || 0;
+  return viewport.clientHeight - dockHeight;
+}

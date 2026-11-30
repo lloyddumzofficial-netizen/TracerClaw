@@ -79,7 +79,7 @@ export default function GlobalMobileSync() {
         
         <div style={{ padding: "16px 24px", borderBottom: "1px solid #444", display: "flex", justifyContent: "space-between", alignItems: "center", background: "#222", borderTopLeftRadius: "12px", borderTopRightRadius: "12px" }}>
           <span style={{ fontSize: "12px", color: "#FFD700", textTransform: "uppercase", letterSpacing: "2px", fontWeight: "bold" }}>Incoming Mobile Uplink</span>
-          <button onClick={() => setReceivedImage(null)} style={{ background: "none", border: "none", color: "#888", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <button onClick={() => setReceivedImage(null)} style={{ background: "none", border: "none", color: "#888", cursor: "var(--dc-cursor-pointer, pointer)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <X size={20} />
           </button>
         </div>
@@ -95,7 +95,7 @@ export default function GlobalMobileSync() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px", width: "100%" }}>
             <div
               onClick={() => handleRoute("mockup_erase")}
-              style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "pointer", background: "transparent", transition: "all 0.18s", textAlign: "center" }}
+              style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "var(--dc-cursor-pointer, pointer)", background: "transparent", transition: "all 0.18s", textAlign: "center" }}
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#FFD700"; e.currentTarget.style.background = "rgba(255,215,0,0.06)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
             >
@@ -108,7 +108,7 @@ export default function GlobalMobileSync() {
 
             <div
               onClick={() => handleRoute("logo")}
-              style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "pointer", background: "transparent", transition: "all 0.18s", textAlign: "center" }}
+              style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "var(--dc-cursor-pointer, pointer)", background: "transparent", transition: "all 0.18s", textAlign: "center" }}
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#FFD700"; e.currentTarget.style.background = "rgba(255,215,0,0.06)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
             >
@@ -121,7 +121,7 @@ export default function GlobalMobileSync() {
 
             <div
               onClick={() => handleRoute("bg_remover")}
-              style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "pointer", background: "transparent", transition: "all 0.18s", textAlign: "center", position: "relative" }}
+              style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "var(--dc-cursor-pointer, pointer)", background: "transparent", transition: "all 0.18s", textAlign: "center", position: "relative" }}
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#FFD700"; e.currentTarget.style.background = "rgba(255,215,0,0.06)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
             >

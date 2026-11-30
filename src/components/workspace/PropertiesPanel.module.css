@@ -12,7 +12,7 @@
 }
 
 @container (min-height: 821px) {
-  .panel :global(.pp-actions-section):has(+ .printChecklistSlot) .exportGrid {
+  .panel :global(.pp-actions-section):has(+ .printChecklistSlot):not(:has(.exportFormat)) .exportGrid {
     grid-auto-rows: minmax(64px, auto);
   }
 }
@@ -50,26 +50,95 @@
 }
 
 .artworkActions svg { flex-shrink: 0; }
+.artworkActions :global([data-ai-outline]) { grid-column: 1 / -1; }
+.panel.panel.panel.panel .artworkActions .exportFormat {
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1;
+}
+.exportMarks { display: inline-flex; align-items: center; gap: 6px; }
+.exportMark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: #111315;
+}
+.exportMark img { width: 90%; height: 90%; object-fit: contain; }
+.panel.panel.panel.panel :global(.pp-trace-btn).extractHandoff:not(:disabled) {
+  background: #FFD700 !important;
+  border-color: #FFD700 !important;
+  color: #0B0B0B !important;
+}
+.panel.panel.panel.panel :global(.pp-trace-btn).extractHandoff:hover:not(:disabled) {
+  background: color-mix(in srgb, #FFD700 86%, #F4F4F1) !important;
+}
+
+.actionCallout {
+  position: fixed;
+  z-index: 500;
+  visibility: hidden;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  box-sizing: border-box;
+  width: min(240px, calc(100vw - 24px));
+  padding: 8px;
+  background: #1A1C1E;
+  border: 2px solid #333333;
+  border-radius: 9px;
+  color: #F4F4F1;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 6px 20px rgb(11 11 11 / 38%);
+}
+.actionCallout > div { display: flex; gap: 7px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.actionCallout [role="alert"] > svg { flex: none; color: var(--dc-warning, #D98484); }
+.actionCallout > button {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  color: #F4F4F1;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: var(--dc-cursor-pointer, pointer);
+}
+.actionCallout > button:hover { background: #333333; }
+.actionCallout::after {
+  content: "";
+  position: absolute;
+  top: var(--action-arrow-y);
+  width: 8px;
+  height: 8px;
+  background: #1A1C1E;
+  border: solid #333333;
+  border-width: 2px 2px 0 0;
+}
+.actionCallout[data-arrow="right"]::after { right: 0; transform: translate(60%, -50%) rotate(45deg); }
+.actionCallout[data-arrow="left"]::after { left: 0; transform: translate(-60%, -50%) rotate(225deg); }
+.handoffConfirmation { width: 100%; }
+.handoffConfirmation strong { font-size: 12px; }
+.handoffConfirmation p { margin: 3px 0 7px; color: #929591; }
+.handoffConfirmation > div { display: flex; justify-content: flex-end; gap: 6px; }
+.handoffConfirmation button {
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 2px solid #333333;
+  border-radius: 6px;
+  background: #111315;
+  color: #F4F4F1;
+  cursor: var(--dc-cursor-pointer, pointer);
+}
+.handoffConfirmation button:last-child { background: #F4F4F1; border-color: #F4F4F1; color: #0B0B0B; }
+.handoffConfirmation button:focus-visible { outline: 2px solid #F4F4F1; outline-offset: 2px; }
+.handoffConfirmation button:disabled { opacity: .5; cursor: var(--dc-cursor-default, default); }
 
 .printChecklistSlot {
   flex: 0 0 auto;
   padding: 8px 16px;
-}
-
-.zipSummary {
-  margin: 0 0 6px;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.zipSummary dt {
-  color: #F4F4F1;
-  font-weight: 600;
-}
-
-.zipSummary dd {
-  margin: 1px 0 0;
-  color: #929591;
 }
 
 .printChecklist {
@@ -138,12 +207,6 @@
 .panel.panel.panel.panel :global(.pp-scroll-region) {
   overflow: clip;
   justify-content: flex-start;
-}
-
-.panel.panel.panel.panel .garmentScrollRegion {
-  overflow: hidden auto;
-  scrollbar-width: thin;
-  scrollbar-color: #333333 #111315;
 }
 
 .panel.panel.panel.panel :global(.pp-section) {
@@ -376,4 +439,36 @@
   :global(.has-artwork-editor) .printChecklist ul { font-size: 10px; }
   .panel.panel.panel.panel:global(.has-artwork-editor) :global(.pp-mode-options .pp-card) { min-height: 40px !important; }
   .panel.panel.panel.panel:global(.has-artwork-editor) :global(.pp-warn) { padding: 3px 7px !important; }
+}
+
+@container (max-height: 700px) {
+  .exportMark { width: 16px; height: 16px; }
+  .panel.panel.panel.panel :global(.pp-actions-section):has(.exportFormat) :global(.pp-sec) {
+    min-height: 36px !important;
+    flex-direction: row !important;
+  }
+  .panel.panel.panel.panel :global(.pp-section):has(~ .printChecklistSlot) {
+    padding-block: 2px !important;
+  }
+  .printChecklistSlot { padding-block: 3px; }
+  .printChecklist { padding-block: 4px; }
+  .printNote { margin-top: 4px; }
+}
+
+@container (max-height: 610px) {
+  .panel.panel.panel.panel :global(.pp-actions-section):has(.exportFormat) :global(.pp-sec) {
+    min-height: 32px !important;
+  }
+  .printChecklistSlot { display: none; }
+}
+
+@container (min-height: 701px) {
+  .panel.panel.panel.panel .artworkActions .exportFormat {
+    min-height: clamp(64px, calc(64px + (100cqh - 820px) / 10), 72px) !important;
+    gap: 6px;
+  }
+  .panel.panel.panel.panel :global(.pp-actions-section):has(.exportFormat) .exportGrid > :global(.pp-sec) {
+    min-height: clamp(54px, calc(54px + (100cqh - 740px) / 9), 66px) !important;
+    flex-direction: column !important;
+  }
 }

@@ -5,6 +5,7 @@ import * as cloudflare from "@/lib/cloudflare";
 import { DESIGN_ASSET_MAX_BYTES } from "@/lib/designExtractImagePolicy";
 
 const scheme = "r2-private://design-extract/";
+export const privateDesignReference = key => scheme + key;
 export function privateDesignBucket() {
   const bucket = process.env.DESIGN_EXTRACT_PRIVATE_BUCKET;
   if (!bucket) return null;
@@ -35,7 +36,7 @@ export async function uploadDesignAsset(bytes, key, contentType, { ifAbsent = fa
   privateDesignKey(scheme + key);
   if (!bytes?.byteLength || bytes.byteLength > DESIGN_ASSET_MAX_BYTES) throw Object.assign(new Error("Design asset exceeds safe processing limits"), { status: 413, designExtractError: true });
   await cloudflare.s3Client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: contentType, CacheControl: "private, no-store", ...(ifAbsent && { IfNoneMatch: "*" }) }));
-  return scheme + key;
+  return privateDesignReference(key);
 }
 export async function designUploadUrl(key, contentType, fileSize) {
   privateDesignKey(scheme + key);

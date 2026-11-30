@@ -23,13 +23,13 @@ const NoCreditsModal = memo(function NoCreditsModal({ show, onClose, onTopUp, cr
         <div style={{ display: "flex", gap: "10px" }}>
           <button
             onClick={onClose}
-            style={{ flex: 1, padding: "12px", background: "transparent", color: "#888", border: "1px solid #333", borderRadius: "8px", cursor: "pointer", fontWeight: "600" }}
+            style={{ flex: 1, padding: "12px", background: "transparent", color: "#888", border: "1px solid #333", borderRadius: "8px", cursor: "var(--dc-cursor-pointer, pointer)", fontWeight: "600" }}
           >
             Close
           </button>
           <button
             onClick={() => { onClose(); onTopUp(); }}
-            style={{ flex: 1, padding: "12px", background: "var(--accent)", color: "#000", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "800", fontSize: "13px" }}
+            style={{ flex: 1, padding: "12px", background: "var(--accent)", color: "#000", border: "none", borderRadius: "6px", cursor: "var(--dc-cursor-pointer, pointer)", fontWeight: "800", fontSize: "13px" }}
             onMouseOver={e => e.currentTarget.style.opacity = "0.9"}
             onMouseOut={e => e.currentTarget.style.opacity = "1"}
           >

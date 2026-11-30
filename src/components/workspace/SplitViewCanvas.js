@@ -19,7 +19,7 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 5;
 const WHEEL_ZOOM_SENSITIVITY = 0.00145;
 const WHEEL_ZOOM_EASE_MS = 46;
-const PREVIEW_TRANSITION_MIN_MS = 720;
+const PREVIEW_TRANSITION_MIN_MS = 320;
 const PREVIEW_REVEAL_MS = 320;
 const DETAIL_LENS_SIZE = 192;
 
@@ -112,7 +112,7 @@ function OutputRaster({ proxyUrl, directUrl, onReady, magnify }) {
     return (
       <div role="alert" style={{ color: "#aaa", textAlign: "center", fontSize: 12, lineHeight: 1.5 }}>
         <div>Saved image preview could not be loaded.</div>
-        <button type="button" onClick={() => { setRetry(value => value + 1); setAttempt(0); }} style={{ marginTop: 10, padding: "7px 12px", background: "#222", border: "1px solid #444", borderRadius: 4, color: "#ddd", cursor: "pointer" }}>
+        <button type="button" onClick={() => { setRetry(value => value + 1); setAttempt(0); }} style={{ marginTop: 10, padding: "7px 12px", background: "#222", border: "1px solid #444", borderRadius: 4, color: "#ddd", cursor: "var(--dc-cursor-pointer, pointer)" }}>
           Retry preview
         </button>
       </div>
@@ -200,6 +200,10 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   const isApplyingPanScroll = useRef(false);
   const panScrollReleaseFrame = useRef(0);
   const previousActiveUrlRef = useRef(null);
+  const decodedPreviewUrlRef = useRef(null);
+  const [previewBackdropUrl, setPreviewBackdropUrl] = useState(null);
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState(null);
+  const [previewRetry, setPreviewRetry] = useState(0);
   const wasProcessingRef = useRef(false);
   const [completionRevealKey, setCompletionRevealKey] = useState("");
   const [previewTransitionPhase, setPreviewTransitionPhase] = useState("idle");
@@ -268,7 +272,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
         zoomOutputRef.current.setAttribute("aria-label", `Zoom ${percentage} percent`);
       }
       if (canvasPairRef.current && !panGestureRef.current) {
-        canvasPairRef.current.style.cursor = zoom > 1 ? "grab" : "default";
+        canvasPairRef.current.style.cursor = zoom > 1 ? "grab" : "var(--dc-cursor-default, default)";
       }
     };
 
@@ -617,6 +621,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
     const previousUrl = previousActiveUrlRef.current;
     previousActiveUrlRef.current = activeUrl;
+    if (previousUrl !== activeUrl) setFailedPreviewUrl(null);
 
     const shouldReveal = wasProcessingRef.current || (previousUrl && previousUrl !== activeUrl);
     wasProcessingRef.current = false;
@@ -624,13 +629,14 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     if (!shouldReveal) return;
 
     const transitionKey = `${activeTab}:${activeUrl}`;
+    setPreviewBackdropUrl(isGarmentWorkspace ? decodedPreviewUrlRef.current || proxyOriginal : null);
     clearTimeout(previewTransitionTimerRef.current);
     clearTimeout(previewTransitionEndTimerRef.current);
     previewTransitionKeyRef.current = transitionKey;
     previewTransitionStartedRef.current = performance.now();
     setCompletionRevealKey(transitionKey);
     setPreviewTransitionPhase("loading");
-  }, [activeUrl, activeTab, traceState]);
+  }, [activeUrl, activeTab, isGarmentWorkspace, proxyOriginal, traceState]);
 
   useEffect(() => () => {
     clearTimeout(previewTransitionTimerRef.current);
@@ -639,6 +645,8 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
   const handlePreviewReady = useCallback(() => {
     const transitionKey = previewTransitionKeyRef.current;
+    if (previousActiveUrlRef.current !== activeUrl) return;
+    decodedPreviewUrlRef.current = activeUrl;
     if (!transitionKey) return;
 
     clearTimeout(previewTransitionTimerRef.current);
@@ -654,9 +662,21 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
         previewTransitionKeyRef.current = "";
         setCompletionRevealKey("");
         setPreviewTransitionPhase("idle");
+        setPreviewBackdropUrl(null);
       }, PREVIEW_REVEAL_MS);
     }, remaining);
-  }, []);
+  }, [activeUrl]);
+
+  const handleVectorPreviewError = useCallback(() => {
+    if (previousActiveUrlRef.current !== activeUrl) return;
+    clearTimeout(previewTransitionTimerRef.current);
+    clearTimeout(previewTransitionEndTimerRef.current);
+    previewTransitionKeyRef.current = "";
+    setCompletionRevealKey("");
+    setPreviewTransitionPhase("idle");
+    setPreviewBackdropUrl(null);
+    setFailedPreviewUrl(activeUrl);
+  }, [activeUrl]);
 
   // Right-side label
   const rightLabel = activeTab === "generated"
@@ -807,7 +827,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
       {/* ── Main canvas area ── */}
       <div ref={canvasPairRef} className="garment-canvas-pair"
-        style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", flex: 1, minWidth: 0, overflow: "hidden", cursor: isGrabbing ? "grabbing" : (zoomLevel > 1 ? "grab" : "default"), userSelect: "none", touchAction: "none" }}
+        style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", flex: 1, minWidth: 0, overflow: "hidden", cursor: isGrabbing ? "grabbing" : (zoomLevel > 1 ? "grab" : "var(--dc-cursor-default, default)"), userSelect: "none", touchAction: "none" }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -852,13 +872,28 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                 className={`workspace-canvas-zoom-space${completionRevealKey ? " output-completion-reveal" : ""}`}
                 style={{ position: "relative", width: surfaceWidth, height: surfaceHeight, minWidth: "100%", minHeight: "100%" }}
               >
+                {completionRevealKey && previewBackdropUrl && (
+                  <img className={`workspace-preview-backdrop${previewTransitionPhase === "revealing" ? " is-revealing" : ""}`}
+                    src={previewBackdropUrl} alt="" aria-hidden="true" draggable={false}
+                    style={{ width: artworkWidth, height: artworkHeight, padding: artworkPadding }} />
+                )}
                 <div ref={rightArtworkRef} className={`workspace-canvas-artwork${completionRevealKey && previewTransitionPhase === "loading" ? " is-preview-preparing" : ""}`} style={{ position: "absolute", top: "50%", left: "50%", width: artworkWidth, height: artworkHeight, transform: "translate3d(-50%, -50%, 0)", padding: artworkPadding, boxSizing: "border-box", display: "flex", justifyContent: "center", alignItems: "center" }}>
-                  {activeTab === "svg" ? (
+                  {activeTab === "svg" && failedPreviewUrl === activeUrl ? (
+                    <div className="workspace-vector-preview-error" role="alert">
+                      <span>Could not load the vector preview.</span>
+                      <button type="button" className="studio-ghost-btn" onClick={() => {
+                        setFailedPreviewUrl(null);
+                        setPreviewRetry(value => value + 1);
+                      }}>Retry preview</button>
+                    </div>
+                  ) : activeTab === "svg" ? (
                     <SafeInlineSVG
+                      key={`${activeUrl}:${previewRetry}`}
                       url={activeUrl}
                       style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
                       loadingFallback={<WorkspaceOutputLoader label="Loading vector preview" />}
                       onReady={handlePreviewReady}
+                      onError={handleVectorPreviewError}
                     />
                   ) : (
                     <OutputRaster
@@ -871,7 +906,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                   )}
                 </div>
                 {completionRevealKey && (
-                  <div className={`workspace-output-transition${previewTransitionPhase === "revealing" ? " is-revealing" : ""}`} aria-hidden="true">
+                  <div className={`workspace-output-transition${previewBackdropUrl ? " has-preview-backdrop" : ""}${previewTransitionPhase === "revealing" ? " is-revealing" : ""}`} aria-hidden="true">
                     <div className="workspace-output-mark">
                       <LogoLoader size={78} color="#f4f4ef" decorative />
                     </div>

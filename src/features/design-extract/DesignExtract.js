@@ -6,6 +6,7 @@ import { createClient } from "@/utils/supabase/client";
 import StudioShell from "@/components/shared/StudioShell";
 import ExtractionProgress from "./ExtractionProgress";
 import ExtractionActions from "./ExtractionActions";
+import ExtractionIntro from "./ExtractionIntro";
 import WorkspaceNotice from "./WorkspaceNotice";
 import ExtractionReview from "./ExtractionReview";
 import LayerInspector from "./LayerInspector";
@@ -13,9 +14,10 @@ import MaskEditor from "./MaskEditor";
 import { uploadDesignFile } from "./upload";
 import { selectVariant } from "@/lib/designExtractVariants";
 import useEditorShortcuts from "./useEditorShortcuts";
-import { artworkBounds, boardElementBounds, layerBounds, frameArtwork } from "./editorGeometry";
+import { artworkBounds, boardElementBounds, canvasFitHeight, layerBounds, frameArtwork } from "./editorGeometry";
 import useCanvasNavigation from "./useCanvasNavigation";
 import useOpeningFrame from "./useOpeningFrame";
+import { bakeLayerColor, layerColorFilter } from "@/lib/designLayerColor";
 import { arrangeOverview } from "@/lib/designExtractLayout";
 import { designPsdLimit } from "@/lib/designExtractExportPolicy";
 import { editorSeed, fetchDesignProject, designRequest, cacheDesignProject, forgetDesignProject } from "./projectClient";
@@ -57,7 +59,6 @@ export default function DesignExtract({ projectId }) {
   const [extractionMode, setExtractionMode] = useState("review");
   const [reviewDraft, setReviewDraft] = useState(null);
   const [reviewBackground, setReviewBackground] = useState("dark");
-  const priceLabel = kind => pricing?.mode === "paid" ? ` · ${pricing.prices[kind]} Claw${pricing.prices[kind] === 1 ? "" : "s"}` : "";
   const [selected, setSelected] = useState(null);
   const [reviewSelected, setReviewSelected] = useState(null);
   const [layerQuery, setLayerQuery] = useState("");
@@ -65,100 +66,22 @@ export default function DesignExtract({ projectId }) {
   const [view, setView] = useState("layout");
   const [busy, setBusy] = useState(false);
   const [startingExtraction, setStartingExtraction] = useState(false);
-  const [extractionTarget, setExtractionTarget] = useState(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(null);
+  const [layersPanelPreference, setLayersPanelPreference] = useState(null);
   const [error, setError] = useState("");
   const [dismissedFailure, setDismissedFailure] = useState(null);
-  const [segmentMode, setSegmentMode] = useState(false);
-  const [points, setPoints] = useState([]), [pointLabel, setPointLabel] = useState(1);
-  const [selectionBox, setSelectionBox] = useState(null);
-  const [drawingBox, setDrawingBox] = useState(null);
-  const [selectionMethod, setSelectionMethod] = useState("ai");
-  const [targetName, setTargetName] = useState("");
-  const [colorTolerance, setColorTolerance] = useState(28);
-  const [colorPreview, setColorPreview] = useState(null);
-  const [colorPreviewUrl, setColorPreviewUrl] = useState(null);
-  const boxDrag = useRef(null);
-  useEffect(() => {
-    if (!colorPreview) { setColorPreviewUrl(null); return; }
-    const url = URL.createObjectURL(colorPreview.blob);
-    setColorPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [colorPreview]);
   const [maskEditing, setMaskEditing] = useState(false);
   const [versions, setVersions] = useState({});
   const [compare, setCompare] = useState(false), [comparison, setComparison] = useState(50);
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => { setReducedMotion(localStorage.getItem("design-extract-reduced-motion") === "true"); }, []);
-  const clearSelection = () => {
-    boxDrag.current = null;
-    setDrawingBox(null);
-    setSelectionBox(null);
-    setPoints([]);
-    setPointLabel(1);
-    setColorPreview(null);
-  };
-  const switchSegment = mode => {
-    setSegmentMode(current => current === mode ? false : mode);
-    clearSelection(); setCompare(false); setTargetName("");
-    const guided = mode === "source" && guidedCutouts;
-    setSelectionMethod(guided ? "guided" : "ai");
-    if (guided) setPointLabel("box");
-  };
-  const openSourceSelection = () => {
-    switchSegment("source");
-    setSelected(null);
-    setView("layout");
-    requestAnimationFrame(() => frame(artworkBounds([], "layout", project.manifest), 4));
-  };
-  const selectionPosition = (event, width, height) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return {
-      x: Math.min(width - 1, Math.max(0, Math.floor((event.clientX - box.left) / box.width * width))),
-      y: Math.min(height - 1, Math.max(0, Math.floor((event.clientY - box.top) / box.height * height))),
-    };
-  };
-  const beginSelection = (event, width, height) => {
-    if (selectionDisabled || event.button !== 0 || boxDrag.current) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const point = selectionPosition(event, width, height);
-    if (pointLabel !== "box") {
-      setPoints(current => current.length >= 32 ? current : [...current, { ...point, label: event.altKey ? 0 : pointLabel }]);
-      return;
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    boxDrag.current = { point, width, height, pointerId: event.pointerId };
-    setDrawingBox({ left: point.x, top: point.y, right: point.x, bottom: point.y });
-  };
-  const updateSelectionBox = (event, finish = false) => {
-    const drag = boxDrag.current;
-    if (drag?.pointerId !== event.pointerId) return;
-    const point = selectionPosition(event, drag.width, drag.height);
-    const box = { left: Math.min(drag.point.x, point.x), top: Math.min(drag.point.y, point.y), right: Math.max(drag.point.x, point.x), bottom: Math.max(drag.point.y, point.y) };
-    if (!finish) { setDrawingBox(box); return; }
-    if (box.right > box.left && box.bottom > box.top) setSelectionBox(box);
-    cancelSelectionBox(event);
-  };
-  const cancelSelectionBox = event => {
-    if (boxDrag.current?.pointerId !== event.pointerId) return;
-    boxDrag.current = null;
-    setDrawingBox(null);
-  };
-  const selectionOverlays = (width, height) => {
-    const box = drawingBox || selectionBox;
-    return <>
-      {box && <span aria-hidden="true" className={styles.selectionBox} style={{ left: `${box.left / width * 100}%`, top: `${box.top / height * 100}%`, width: `${(box.right - box.left + 1) / width * 100}%`, height: `${(box.bottom - box.top + 1) / height * 100}%` }} />}
-      {points.map((point, index) => <span key={index} className={styles.selectionPoint} data-include={point.label === 1} style={{ left: `${point.x / width * 100}%`, top: `${point.y / height * 100}%` }}>{point.label ? "+" : "−"}</span>)}
-    </>;
-  };
   const [requestId, setRequestId] = useState("");
   const [vectorizing, setVectorizing] = useState(null);
   const [upscaling, setUpscaling] = useState(null);
   const [removingBackground, setRemovingBackground] = useState(null);
   const [finishOffer, setFinishOffer] = useState(null);
-  const [finishAllowance, setFinishAllowance] = useState(null);
+  const [finishAllowances, setFinishAllowances] = useState(null);
   const finishDialog = useRef(null);
   useEffect(() => {
     const dialog = finishDialog.current;
@@ -180,9 +103,7 @@ export default function DesignExtract({ projectId }) {
   const disabled = access !== "allowed" || busy || saving || operationPending || maskEditing;
   const autoSavingLayers = job?.status === "ready" && (job.autoAccept || job.kind === "refine" || job.kind === "extract" && !job.qualityReview && !job.automaticSeparation);
   const reviewing = job?.status === "ready" && !autoSavingLayers;
-  const guidedSelection = segmentMode === "source" && selectionMethod === "guided";
   const pilotReview = reviewing && job.qualityReview;
-  const selectionDisabled = disabled && !(pilotReview && !busy && !saving && !maskEditing && access === "allowed");
   const showingFailure = job?.status === "failed" && dismissedFailure !== job.id;
   const recordedRecoveryId = job?.recordedBackgroundJobId || job?.recordedCutoutJobId;
   const awaitingDispatch = job?.status === "submitting" && (job.preparingPilot || (!job.qualityPilot && !job.guided && (job.billing_state === "held" && job.charge_amount > 0 || job.processor === "workflow") && !job.dispatch_started_at && !job.request_id));
@@ -213,9 +134,11 @@ export default function DesignExtract({ projectId }) {
   const filteredLayers = [...layers].reverse().filter(layer => layer.name.toLowerCase().includes(layerQuery.trim().toLowerCase()) && (layerFilter === "all" || (layerFilter === "visible" ? layerVisible(layer,view) : !layerVisible(layer,view))));
   const layerListViewport = useRef(null);
   const processing = startingExtraction || awaitingDispatch || autoSavingLayers || Boolean(job && ["queued", "processing", "saving"].includes(job.status));
+  const layersPanelRequired = recoveryView || reviewing;
+  const layersPanelOpen = !processing && (layersPanelRequired || (layersPanelPreference ?? (layers.length > 0 && (!nanoExtraction || job?.status === "accepted"))));
   const enhancementItems = job?.status === "saving" ? job.result?.enhancement?.items : null;
   const enhancingLayerId = enhancementItems?.find(item => !["done", "failed", "uncertain", "skipped"].includes(item.status))?.layerId;
-  const targetLayerId = startingExtraction ? extractionTarget : enhancingLayerId || job?.layer_id || (job?.kind === "split" ? selected : null);
+  const targetLayerId = startingExtraction ? null : enhancingLayerId || job?.layer_id || (job?.kind === "split" ? selected : null);
   const finishingLayerId = upscaling || removingBackground;
   const sourceProcessing = processing && !targetLayerId;
   const enhancing = Boolean(enhancementItems?.length);
@@ -225,10 +148,13 @@ export default function DesignExtract({ projectId }) {
   const progressPaused = Boolean(!startingExtraction && job?.pollingPaused);
   const connectionLabel = startingExtraction ? null : job?.syncStopped ? "Could not check request" : progressPaused ? "Waiting for connection" : job?.syncFailures ? "Reconnecting…" : null;
   const maxZoom = pilotReview && focusedLayer ? Math.max(4, 1 / focusedLayer[view].scale) : 4;
-  const navigation = useCanvasNavigation(stage, access === "allowed", drag, reducedMotion, maxZoom);
+  const deselectLayer = () => { setSelected(null); setReviewSelected(null); };
+  const navigation = useCanvasNavigation(stage, access === "allowed", drag, reducedMotion, maxZoom, () => {
+    if (!maskEditing) deselectLayer();
+  });
   const { camera, setCamera, setZoom } = navigation;
   const zoom = camera.zoom;
-  useOpeningFrame({ enabled: access === "allowed" && !reviewing, frameKey: `${job?.id || "document"}:${job?.status === "accepted" ? "accepted" : previewing ? "preview" : "source"}`, viewport: stage, guide: startGuide, layers: canvasLayers, view, source: project.manifest, camera, setCamera });
+  useOpeningFrame({ enabled: access === "allowed" && !reviewing, frameKey: `${job?.id || "document"}:${sourceProcessing ? "generating" : job?.status === "accepted" ? "accepted" : previewing ? "preview" : "source"}`, viewport: stage, guide: startGuide, layers: sourceProcessing ? [] : canvasLayers, view: sourceProcessing ? "layout" : view, source: project.manifest, camera, setCamera });
   const progressMessage = job?.status === "queued" ? "Your design is waiting in the AI queue. Processing will start when a worker is available." : job?.status === "processing" ? "AI is separating your design into layers. Keep this page open or return to this project later." : job?.status === "saving" ? "AI processing is complete. Saving the extracted layers for preview…" : job?.status === "submitting" ? "The request needs reconciliation. See the Layers panel for recovery options." : null;
 
   const api = useCallback(async (path, options) => {
@@ -243,6 +169,8 @@ export default function DesignExtract({ projectId }) {
   }, [projectId]);
   const finishLayerId = !previewing && focusedLayer?.kind !== "svg" ? focusedLayer?.id : null;
   const finishRevision = project?.revision;
+  const allowanceCache = finishAllowances?.projectId === projectId && finishAllowances.revision === finishRevision ? finishAllowances.layers : null;
+  const finishAllowance = allowanceCache?.get(finishLayerId);
   useEffect(() => {
     if (access !== "allowed" || !finishLayerId || upscaling || vectorizing) return;
     const controller = new AbortController();
@@ -250,10 +178,18 @@ export default function DesignExtract({ projectId }) {
     const query = new URLSearchParams({ layerId: finishLayerId });
     designRequest(`/${projectId}/finish?${query}`, { signal })
       .then(({ allowance }) => {
-        if (!controller.signal.aborted) setFinishAllowance({ projectId, layerId: finishLayerId, allowance });
+        if (!controller.signal.aborted) setFinishAllowances(previous => {
+          const layers = new Map(previous?.projectId === projectId && previous.revision === finishRevision ? previous.layers : []);
+          layers.set(finishLayerId, allowance ?? null);
+          return { projectId, revision: finishRevision, layers };
+        });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFinishAllowance(null);
+        if (!controller.signal.aborted) setFinishAllowances(previous => {
+          const layers = new Map(previous?.projectId === projectId && previous.revision === finishRevision ? previous.layers : []);
+          if (!layers.has(finishLayerId)) layers.set(finishLayerId, null);
+          return { projectId, revision: finishRevision, layers };
+        });
       });
     return () => controller.abort();
   }, [access, finishLayerId, finishRevision, projectId, upscaling, vectorizing]);
@@ -388,50 +324,20 @@ export default function DesignExtract({ projectId }) {
     to.push(layers); setLayers(from.pop()); setHistoryVersion(value => value + 1);
   };
   const run = async callback => { setError(""); setBusy(true); try { await callback(); } catch (err) { if (err.name !== "AbortError") setError(err.message); } finally { setBusy(false); } };
-  const colorSelection = { layerId: segmentMode === "layer" ? selected : null, selectionBox, points, tolerance: colorTolerance };
-  const previewKey = JSON.stringify({ ...colorSelection, revision: project.revision, draftId });
-  const hasColorPreview = Boolean(colorPreviewUrl && colorPreview?.key === previewKey);
-  const hasColorSample = selectionBox && points.some(point => point.label === 1 && point.x >= selectionBox.left && point.x <= selectionBox.right && point.y >= selectionBox.top && point.y <= selectionBox.bottom);
-  const useColorWand = preview => run(async () => {
-    await persist(layers);
-    const revision = remote.current.revision;
-    const data = await api(`/${projectId}`, {
-      method: "PATCH", responseType: preview ? "blob" : undefined,
-      body: JSON.stringify({ ...colorSelection, revision, ...(pilotReview ? { action: "quality-review", edit: preview ? "wand-preview" : "wand", jobId: job.id, draftId } : { action: preview ? "color-preview" : "color-cutout" }) }),
-    });
-    if (preview) {
-      setColorPreview({ blob: data, key: JSON.stringify({ ...colorSelection, revision, draftId }) });
-      return;
-    }
-    if (pilotReview) {
-      setReviewDraft(data);
-      setSegmentMode(false);
-      clearSelection();
-      return;
-    }
-    history.current.past = [...history.current.past.slice(-39), layers];
-    history.current.future = [];
-    setHistoryVersion(value => value + 1);
-    load({ ...data, job });
-    setSelected(data.layerId);
-    setSegmentMode(false);
-    clearSelection();
-  });
-  const start = (kind, points, fromSource = false) => run(async () => {
+  const start = kind => run(async () => {
     if (kind === "extract" && extractionComplete) return;
     if (kind === "refine") setCompare(false);
-    if (kind === "extract" || kind === "refine" || fromSource) setView("layout");
-    setExtractionTarget(kind === "extract" || kind === "refine" || fromSource ? null : selected);
+    setView("layout");
     setStartingExtraction(true);
+    setLayersPanelPreference(null);
     try {
     await persist(layers);
-    const guided = kind === "segment" && fromSource && guidedSelection;
-    const mode = guided ? "guided" : kind === "extract" ? extractsOnWhite ? "automatic-white" : qualityReview ? extractionMode : undefined : undefined;
-    const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ kind, ...(kind === "refine" && { revision: remote.current.revision }), layerId: kind === "extract" || kind === "refine" || fromSource ? null : selected, points: guided ? undefined : points, selectionBox: kind === "segment" && selectionBox ? selectionBox : undefined, extractionMode: mode, targetName: guided ? targetName.trim() : undefined, priceVersion: pricing?.priceVersion, acknowledgedClaws: pricing?.mode === "paid" ? pricing.prices[kind] : 0, idempotencyKey: crypto.randomUUID() }) });
+    const mode = kind === "extract" ? extractsOnWhite ? "automatic-white" : qualityReview ? extractionMode : undefined : undefined;
+    const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ kind, ...(kind === "refine" && { revision: remote.current.revision }), layerId: null, extractionMode: mode, priceVersion: pricing?.priceVersion, acknowledgedClaws: pricing?.mode === "paid" ? pricing.prices[kind] : 0, idempotencyKey: crypto.randomUUID() }) });
     if (Number.isInteger(data.job?.creditsRemaining)) setPricing(current => current ? { ...current, balance: data.job.creditsRemaining } : current);
     if (data.job?.status === "failed") load(await fetchDesignProject(projectId, true));
     else setJob(data.job);
-    setSegmentMode(false); clearSelection(); setVersions({}); forgetDesignProject(projectId);
+    setVersions({}); forgetDesignProject(projectId);
     } catch (error) {
       try { load(await fetchDesignProject(projectId, true)); } catch { /* Keep the current document if recovery is offline. */ }
       throw error;
@@ -439,7 +345,7 @@ export default function DesignExtract({ projectId }) {
   });
   const review = accept => run(async () => {
     const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ action: accept ? "accept" : "reject", jobId: job.id, versions, draftId, revision: remote.current.revision }) });
-    setReviewDraft(null); setReviewBackground("dark"); setSegmentMode(false); clearSelection();
+    setReviewDraft(null); setReviewBackground("dark");
     const acceptedId = accept && data.project.manifest.layers.some(layer => layer.id === reviewSelected) ? reviewSelected : null;
     load(data); history.current = { past: [], future: [] }; setSelected(acceptedId); setReviewSelected(null); setLayerQuery(""); setLayerFilter("all"); setHistoryVersion(value => value + 1);
   });
@@ -546,7 +452,9 @@ export default function DesignExtract({ projectId }) {
       setVectorizing(null);
     }
   });
-  const exportFile = format => run(async () => {
+  const exportFile = format => {
+    if (exportAbort.current) return;
+    return run(async () => {
     if (format === "psd") {
       const limit = designPsdLimit({ ...project.manifest, layers });
       if (limit) throw new Error(limit);
@@ -562,7 +470,14 @@ export default function DesignExtract({ projectId }) {
     }
     await persist(layers);
     controller.signal.throwIfAborted();
-    if (format === "png") { if (!selection) return; download(await fetchAsset(selected, null, null, controller.signal), `${selection.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.png`); return; }
+    if (format === "png") {
+      if (!selection) return;
+      const blob = await fetchAsset(selected, null, null, controller.signal);
+      const adjusted = selection.kind === "svg" ? blob : await bakeLayerColor(blob, selection.colorAdjustments);
+      controller.signal.throwIfAborted();
+      download(adjusted, `${selection.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.png`);
+      return;
+    }
     const files = [];
     let exportBytes = 0;
     for (const layer of layers) {
@@ -593,17 +508,18 @@ export default function DesignExtract({ projectId }) {
       catch (error) { finish(error); }
     });
     } finally { if (exportAbort.current === controller) exportAbort.current = null; setExporting(null); }
-  });
+    });
+  };
   const frame = (bounds, maxZoom = view === "layout" ? 4 : 1) => {
     if (!stage.current) return;
     const inspectorWidth = stage.current.querySelector("[data-design-inspector]")?.getBoundingClientRect().width || 0;
-    const next = frameArtwork(bounds, { width: Math.max(160, stage.current.clientWidth - (inspectorWidth ? inspectorWidth + 32 : 0)), height: stage.current.clientHeight - (startGuide.current ? 96 : 0) }, maxZoom);
+    const next = frameArtwork(bounds, { width: Math.max(160, stage.current.clientWidth - (inspectorWidth ? inspectorWidth + 32 : 0)), height: canvasFitHeight(stage.current) }, maxZoom);
     if (next) setCamera(next);
   };
   const fit = () => { if (project) frame(artworkBounds(canvasLayers, view, project.manifest, [boardElementBounds(startGuide.current)])); };
   const toggleCompare = () => {
     if (!compare) frame({ x: 0, y: 0, width: project.manifest.width, height: project.manifest.height });
-    setCompare(value => !value); setView("composition"); setSegmentMode(false); clearSelection();
+    setCompare(value => !value); setView("composition");
   };
   const detailView = () => {
     if (!stage.current) return;
@@ -614,7 +530,6 @@ export default function DesignExtract({ projectId }) {
   const focusLayer = layer => { if (layer && layerVisible(layer,view)) frame(layerBounds(layer, view), 2); };
   const selectLayer = id => {
     if (maskEditing) return;
-    if (id !== selected && segmentMode) { setSegmentMode(false); clearSelection(); }
     setSelected(id);
     const target=layers.find(layer=>layer.id===id);
     if(target?.kind==='svg')requestAnimationFrame(()=>{if(!stage.current)return;const b=layerBounds(target,view),inspector=stage.current.querySelector('[data-design-inspector]');const freeWidth=stage.current.clientWidth-(inspector?inspector.getBoundingClientRect().width+32:0);if(b&&(b.x+b.width)*camera.zoom+camera.x>freeWidth)frame(artworkBounds(layers,view,project.manifest));});
@@ -650,28 +565,30 @@ export default function DesignExtract({ projectId }) {
   useEditorShortcuts({
     canEdit: !disabled && !maskEditing, canDelete: Boolean(selection && !selection.locked), hasSelection: Boolean(focusedLayer),
     save: () => run(() => persist(layers)), travel, fit, focus: () => focusLayer(focusedLayer), remove: deleteSelection,
-    escape: () => { setSegmentMode(false); clearSelection(); setMaskEditing(false); setCompare(false); setSelected(null); setReviewSelected(null); if (shortcuts.current) shortcuts.current.open = false; if (drag.current) { setLayers(drag.current.before); drag.current = null; } },
+    escape: () => { setMaskEditing(false); setCompare(false); setSelected(null); setReviewSelected(null); if (shortcuts.current) shortcuts.current.open = false; if (drag.current) { setLayers(drag.current.before); drag.current = null; } },
   });
   const moveOrder = delta => {
     const index = layers.findIndex(layer => layer.id === selected), target = index + delta;
     if (target < 0 || target >= layers.length) return;
     const next = [...layers]; [next[index], next[target]] = [next[target], next[index]]; change(next);
   };
-  const showStartGuide = access === "allowed" && view === "layout" && !layers.length && !operationPending && !segmentMode && (refinedWorkspace ? canRefine : !extractionComplete);
+  const showStartGuide = access === "allowed" && view === "layout" && !layers.length && !operationPending && (refinedWorkspace ? canRefine : !extractionComplete);
   const introHeight = Math.max(400, 240 * project.manifest.height / project.manifest.width);
   const introWidth = introHeight * project.manifest.width / project.manifest.height;
   return <StudioShell className={"garment-workspace-ui " + styles.shell + (reducedMotion ? " " + styles.reducedMotion : "")} title={refinedWorkspace ? "Design Refined" : "Design Extract"} onHome={() => router.push("/")} showCredits credits={pricing?.balance} onCreditsClick={() => router.push("/#pricing")} commandBarPosition="bottom" statusLeft={<><span className={styles.documentStatus}>{(busy || saving || exporting) && <Loader2 size={12} className={styles.spinner} />}{access === "checking" ? "Loading document" : exporting ? `Exporting ${exporting.toUpperCase()}…` : saving ? "Saving…" : busy ? "Working…" : job && activeStatuses.includes(job.status) ? connectionLabel || (autoSavingLayers ? (refinedWorkspace ? "Saving options…" : "Saving layers…") : enhancing ? `Enhancing layers · ${enhancementFinished}/${enhancementItems.length}` : (refinedWorkspace && job.status === "processing" ? "Refining design" : refinedWorkspace && job.status === "saving" ? "Saving previews" : operationLabels[job.status])) : (project ? (saved.current === JSON.stringify(layers) ? "All changes saved" : "Unsaved changes") : "Ready to upload")}</span>{project && <span className={styles.navigationHint}>Scroll to zoom · Space + drag to pan · F to focus · Shift+F to fit</span>}</>} statusRight={null} commandBar={project && <div className={styles.toolbar} role="toolbar" aria-label="Design editing tools">
-    {refinedWorkspace ? canRefine && <button className={styles.refineButton} disabled={disabled || awaitingRefinementSettlement} onClick={() => start("refine")}><Sparkles size={16} />{processing ? "Refining design…" : "Refine design · 2 Claws"}</button> : <ExtractionActions disabled={disabled} processing={processing} paused={Boolean(connectionLabel)} progressLabel={connectionLabel || ( job?.fillingBackground ? "Filling background…" : autoSavingLayers ? "Saving layers…" : enhancing ? "Enhancing layers…" : "Extracting…")} reviewing={reviewing} extractionComplete={extractionComplete} pricing={pricing} guided={guidedCutouts} sourceSelected={segmentMode === "source"} onSource={openSourceSelection} onExtract={() => start("extract")} />}
+    {refinedWorkspace ? canRefine && <button className={styles.refineButton} disabled={disabled || awaitingRefinementSettlement} onClick={() => start("refine")}><Sparkles size={16} />{processing ? "Refining design…" : "Refine design · 2 Claws"}</button> : <ExtractionActions disabled={disabled} processing={processing} paused={Boolean(connectionLabel)} progressLabel={connectionLabel || ( job?.fillingBackground ? "Filling background…" : autoSavingLayers ? "Saving layers…" : enhancing ? "Enhancing layers…" : "Extracting…")} reviewing={reviewing} extractionComplete={extractionComplete} pricing={pricing} guided={guidedCutouts} onExtract={() => start("extract")} />}
     <div className={styles.viewSwitch} role="group" aria-label="Canvas view"><button title="Overview" aria-label="Overview" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "layout"} onClick={() => setView("layout")}><LayoutGrid size={16} /></button><button title="Composition" aria-label="Composition" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "composition"} onClick={() => setView("composition")}><Combine size={16} /></button></div>
     <div className={styles.controlGroup} role="group" aria-label="Edit history"><button title="Undo" aria-label="Undo" disabled={disabled || !history.current.past.length} onClick={() => travel("undo")}><Undo2 size={15} /></button><button title="Redo" aria-label="Redo" disabled={disabled || !history.current.future.length} onClick={() => travel("redo")}><Redo2 size={15} /></button></div>
     <button className={`${styles.saveAction} ${styles.iconAction}`} aria-label={saving ? "Saving…" : "Save changes"} title="Save changes · Ctrl / ⌘ S" disabled={disabled} aria-busy={saving} onClick={() => run(async () => { await persist(layers); })}>{saving ? <Loader2 size={14} className={styles.spinner} /> : <Save size={14} />}</button>
     <button disabled={access !== "allowed" || maskEditing || !canvasLayers.length} aria-pressed={compare} onClick={toggleCompare}>Compare</button><button disabled={access !== "allowed"} onClick={detailView}>100% detail</button><span className={styles.toolbarMeta}>{project.manifest.width} × {project.manifest.height} px · {canvasLayers.length} {reviewing ? "layers to review" : "layers"}</span>
-    {extractsOnWhite ? <button className={styles.quickExport} aria-label={exporting === "zip" ? "Exporting ZIP…" : "Quick download ZIP"} disabled={disabled || !layers.length} aria-busy={exporting === "zip"} onClick={() => exportFile("zip")}>
+    <button type="button" aria-expanded={layersPanelOpen} aria-controls="design-layers" disabled={processing || layersPanelRequired} onClick={() => setLayersPanelPreference(!layersPanelOpen)}><Layers3 size={15} aria-hidden="true" />Layers</button>
+    {extractsOnWhite && <button aria-label={exporting === "zip" ? "Exporting ZIP…" : "Quick download ZIP"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "zip"} onClick={() => exportFile("zip")}>
       {exporting === "zip" ? <Loader2 size={16} className={styles.spinner} /> : <Download size={16} />}<span>Download ZIP</span>
-    </button> : <button className={styles.quickExport} aria-label={exporting === "psd" ? "Exporting PSD…" : "Quick export PSD"} disabled={disabled || !layers.length} aria-busy={exporting === "psd"} title={layers.length ? "Advanced feature · Included" : "Extract and accept layers before exporting a PSD"} onClick={() => exportFile("psd")}>
+    </button>}
+    <button className={styles.quickExport} aria-label={exporting === "psd" ? "Exporting PSD…" : "Quick export PSD"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "psd"} title={layers.length ? "Advanced feature · Included" : "Extract and accept layers before exporting a PSD"} onClick={() => exportFile("psd")}>
       {exporting === "psd" ? <Loader2 size={18} className={styles.spinner} /> : <Image src="/brand-logos/adobe-photoshop.svg" width={20} height={20} alt="" aria-hidden="true" />}
       <span>{exporting === "psd" ? "Exporting…" : "Export PSD"}</span><Download size={14} />
-    </button>}
+    </button>
     <div className={styles.zoomGroup} role="group" aria-label="Canvas zoom"><button aria-label="Zoom out" disabled={access !== "allowed"} onClick={() => setZoom(value => value / 1.2)}><Minus size={14} /></button><span>{Math.round(zoom * 100)}%</span><button aria-label="Zoom in" disabled={access !== "allowed"} onClick={() => setZoom(value => value * 1.2)}><Plus size={14} /></button><button aria-label="Fit" disabled={access !== "allowed" || maskEditing} title="Fit all artwork (Shift+F)" onClick={fit}><Scan size={16} /></button><button aria-label="Focus layer" title="Focus selected layer (F)" disabled={processing || access !== "allowed" || !focusedLayer || !layerVisible(focusedLayer,view)} onClick={() => focusLayer(focusedLayer)}><Focus size={15} /></button></div>
     <button className={styles.iconAction} aria-label="Reset layout" title="Reset layout · Restore overview arrangement" disabled={disabled} onClick={() => change(arrangeOverview(layers, project.manifest))}><RotateCcw size={16} /></button>
     <details className={styles.shortcutMenu} ref={shortcuts} onToggle={event => {
@@ -689,7 +606,7 @@ export default function DesignExtract({ projectId }) {
       <h2 id="design-finish-heading">Unlock Upscale + SVG</h2>
       <p>Pay 1 Claw once for this extraction. Each of up to nine eligible layers gets one upscale and one SVG conversion.</p>
       <div>
-        <button type="button" onClick={() => finishDialog.current?.close()}>Cancel</button>
+        <button className="ui-cancel" type="button" onClick={() => finishDialog.current?.close()}>Cancel</button>
         <button type="button" onClick={() => {
           const offer = finishOffer;
           setFinishOffer(null);
@@ -703,8 +620,13 @@ export default function DesignExtract({ projectId }) {
       <div className={styles.canvasShell}>
       <div className={styles.viewport} ref={stage} aria-busy={processing || access === "checking"} role="region" aria-label="Design canvas" tabIndex={0} data-review-background={pilotReview && view === "layout" && !compare ? reviewBackground : undefined} data-panning={navigation.panning} data-pan-ready={navigation.spaceHeld} {...navigation.handlers}>
 
-        {project && <div className={styles.canvasDetails} data-canvas-details aria-live="polite"><strong>{focusedLayer?.name || "Source artwork"}</strong><span>{focusedLayer?.kind === "svg" ? "SVG · " : ""}{focusedLayer?.width || project.manifest.width} × {focusedLayer?.height || project.manifest.height} px</span></div>}
-        {focusedLayer && !maskEditing && !segmentMode && !compare && <LayerInspector
+        {project && (
+          <div className={styles.canvasDetails} data-canvas-details aria-live="polite">
+              <strong>{focusedLayer?.name || "Source artwork"}</strong>
+              <span>{focusedLayer?.kind === "svg" ? "SVG · " : ""}{focusedLayer?.width || project.manifest.width} × {focusedLayer?.height || project.manifest.height} px</span>
+          </div>
+        )}
+        {focusedLayer && !maskEditing && !compare && <LayerInspector
           key={focusedLayer.id}
           refinement={refinedWorkspace}
           layer={focusedLayer}
@@ -716,16 +638,16 @@ export default function DesignExtract({ projectId }) {
             onClick: () => review(true),
           } : undefined}
           downloadDisabled={previewing ? access !== "allowed" || busy || saving : disabled}
-          segmentMode={segmentMode}
+
           onUpdate={update}
           onForward={() => moveOrder(1)}
           onBackward={() => moveOrder(-1)}
           onDelete={deleteSelection}
-          onSplit={() => start("split")}
-          onSegment={() => { focusLayer(selection); switchSegment("layer"); }}
-          splitPriceLabel={priceLabel("split")}
-          segmentPriceLabel={priceLabel("segment")}
-          onMask={() => { focusLayer(selection); setMaskEditing(true); setCompare(false); setSegmentMode(false); }}
+
+
+
+
+          onMask={() => { focusLayer(selection); setMaskEditing(true); setCompare(false); }}
           onVersion={version => run(async () => {
             await persist(layers);
             const data = await api("/" + projectId, { method: "PATCH", body: JSON.stringify({ action: "version", layerId: selected, version, revision: remote.current.revision }) });
@@ -733,7 +655,8 @@ export default function DesignExtract({ projectId }) {
             history.current = { past: [], future: [] };
           })}
           upscaling={upscaling === focusedLayer.id}
-          finishAllowance={finishAllowance?.projectId === projectId && finishAllowance.layerId === focusedLayer.id ? finishAllowance.allowance : null}
+          finishAllowance={finishAllowance}
+          checkingFinishAllowance={Boolean(nanoExtraction && finishLayerId && finishAllowance === undefined)}
           onUpscale={() => upscaleImage()}
           removingBackground={removingBackground === focusedLayer.id}
           onRemoveBackground={removeBackground}
@@ -741,47 +664,8 @@ export default function DesignExtract({ projectId }) {
           svgReady={focusedLayer.kind === "svg"}
           onConvertSvg={() => convertSvg()}
           onDownload={() => exportFile("png")}
-          onClose={() => {
-            if (previewing) setReviewSelected(null);
-            else setSelected(null);
-            setSegmentMode(false);
-          }}
+          onClose={deselectLayer}
         />}
-        {access === "allowed" && segmentMode && !processing && <section className={styles.selectionControls} data-design-inspector aria-label="Selection preview">
-          <strong>{guidedSelection ? "Select the complete design" : "Select an element"}</strong>
-          {!pilotReview && <div role="group" aria-label="Cutout method">
-            {guidedCutouts && segmentMode === "source" && <button disabled={selectionDisabled} aria-pressed={guidedSelection} onClick={() => { setSelectionMethod("guided"); setPointLabel("box"); setPoints([]); }}>Guided</button>}
-            {(!guidedCutouts || segmentMode !== "source") && <button disabled={selectionDisabled} aria-pressed={selectionMethod === "ai"} onClick={() => setSelectionMethod("ai")}>AI Cutout</button>}
-            <button disabled={selectionDisabled} aria-pressed={selectionMethod === "color"} onClick={() => { setSelectionMethod("color"); if (!selectionBox) setPointLabel("box"); }}>Color Wand</button>
-          </div>}
-          <p>{guidedSelection ? "Box the whole design, including its lettering, outlines, and ornaments. Leave a little background around it." : selectionMethod === "color" ? "Draw a box, then use Include to sample the colors to keep." : pointLabel === "box" ? "Drag around the full logo, wordmark, or shape." : "Use a box for the whole element. Add Include or Exclude points to guide the cut."}</p>
-          {guidedSelection ? <label className={styles.guidedTarget}>Design to keep
-            <input aria-label="Design to keep" maxLength={100} placeholder="Full portrait emblem with the wings and lettering" value={targetName} onChange={event => setTargetName(event.target.value)} />
-            <small>{selectionBox ? "Box added" : "Drag on the artwork to draw a box"}</small>
-          </label> : <>
-          <div role="group" aria-label="Selection tools">
-            <button aria-pressed={pointLabel === "box"} onClick={() => setPointLabel("box")}>Draw box</button>
-            <button aria-pressed={pointLabel === 1} onClick={() => setPointLabel(1)}>Include</button>
-            <button aria-pressed={pointLabel === 0} onClick={() => setPointLabel(0)}>Exclude</button>
-          </div>
-          <small aria-live="polite">{selectionBox ? "Box added · " : ""}{points.length} / 32 points</small>
-          <div>
-            <button disabled={!points.length || selectionDisabled} onClick={() => setPoints(current => current.slice(0, -1))}>Undo point</button>
-            <button disabled={!selectionBox || selectionDisabled} onClick={() => setSelectionBox(null)}>Clear box</button>
-          </div>
-          </>}
-          {selectionMethod === "color" && <>
-            <label className={styles.colorTolerance}>Color tolerance <span>{colorTolerance}</span>
-              <input type="range" min="0" max="100" value={colorTolerance} disabled={selectionDisabled} onChange={event => setColorTolerance(Number(event.target.value))} />
-            </label>
-            {hasColorPreview && <div className={styles.colorPreview}><img src={colorPreviewUrl} alt="Color Wand cutout preview" /></div>}
-          </>}
-          <div>
-            {selectionMethod === "color" ? <button className={styles.extractSelectionAction} disabled={selectionDisabled || Boolean(drawingBox) || !hasColorSample} onClick={() => useColorWand(!hasColorPreview)}>{busy ? "Working…" : hasColorPreview ? "Add layer" : "Preview cutout"}</button> :
-              <button className={styles.extractSelectionAction} disabled={disabled || Boolean(drawingBox) || (guidedSelection ? !selectionBox || !targetName.trim() : !selectionBox && !points.some(point => point.label === 1))} onClick={() => start("segment", points, segmentMode === "source")}>{guidedSelection ? "Extract as one PNG" : "Extract selection"}{priceLabel("segment")}</button>}
-            <button disabled={busy} onClick={() => { setSegmentMode(false); clearSelection(); }}>Cancel selection</button>
-          </div>
-        </section>}
         {compare && <label className={styles.compareControl} data-design-inspector>Source / Result<input aria-label="Source result comparison" type="range" min="0" max="100" value={comparison} onChange={event => setComparison(Number(event.target.value))} /></label>}
         {maskEditing && editingLayer && <MaskEditor key={editingLayer.id} layer={editingLayer} view={view} camera={camera} busy={busy} fetchAsset={fetchAsset} onDiscard={() => setMaskEditing(false)} onApply={async (blob, softness, edgeCleanup) => {
           setBusy(true); setError("");
@@ -802,19 +686,13 @@ export default function DesignExtract({ projectId }) {
 
         <div>
           <div data-design-board className={`${styles.board} ${view === "composition" ? styles.composition : ""}`} style={{ "--label-scale": 1 / zoom, width: view === "composition" ? project.manifest.width : 1600, height: view === "composition" ? project.manifest.height : Math.max(700, Math.ceil(layers.length / 4) * 300), transform: `translate(${camera.x}px, ${camera.y}px) scale(${zoom})` }}>
-            {(view === "layout" || sourceProcessing) && <figure style={showStartGuide ? { width: introWidth } : undefined} className={`${styles.reference} ${segmentMode === "source" ? styles.sourceSelection : ""}`}><div className={styles.artworkFrame} style={{ aspectRatio: `${project.manifest.width} / ${project.manifest.height}` }}>{referencePreview && project.source_url && <img className={styles.referencePreview} src={referencePreview} alt="" aria-hidden="true" />}<img onLoad={() => setReferencePreview(null)} hidden={!project.source_url} src={project.source_url || undefined} alt="Original flat design" draggable={false} data-design-element={segmentMode === "source" ? "source" : undefined}
-              onPointerDown={event => { if (segmentMode === "source") beginSelection(event, project.manifest.width, project.manifest.height); }}
-              onPointerMove={event => updateSelectionBox(event)}
-              onPointerUp={event => updateSelectionBox(event, true)}
-              onPointerCancel={cancelSelectionBox} onLostPointerCapture={cancelSelectionBox}
-            />{segmentMode === "source" && selectionOverlays(project.manifest.width, project.manifest.height)}{sourceProcessing && <ExtractionProgress refinement={refinedWorkspace} status={progressStatus} detail={enhancementProgress} operationId={job?.id} startedAt={job?.created_at} paused={Boolean(connectionLabel)} connectionLabel={connectionLabel} />}</div></figure>}
+            {(view === "layout" || sourceProcessing) && <figure style={showStartGuide ? { width: introWidth } : undefined} className={styles.reference}><div className={styles.artworkFrame} style={{ aspectRatio: `${project.manifest.width} / ${project.manifest.height}` }}>{referencePreview && project.source_url && <img className={styles.referencePreview} src={referencePreview} alt="" aria-hidden="true" />}<img onLoad={() => setReferencePreview(null)} hidden={!project.source_url} src={project.source_url || undefined} alt="Original flat design" draggable={false} />{sourceProcessing && <ExtractionProgress refinement={refinedWorkspace} status={progressStatus} detail={enhancementProgress} operationId={job?.id} startedAt={job?.created_at} paused={Boolean(connectionLabel)} connectionLabel={connectionLabel} />}</div></figure>}
             {showStartGuide && <section style={{ left: introWidth + 60, height: introHeight }} className={styles.emptyBoard} ref={startGuide} aria-label={refinedWorkspace ? "Getting started with Design Refined" : "Getting started with Design Extract"}>
               <span className={styles.emptyBoardIcon}><Layers3 size={22} /></span>
               <span className={styles.eyebrow}>Start with your artwork</span>
               <h2>{refinedWorkspace ? "Clean up your design" : job?.status === "failed" ? <>Your original<br />is safe.</> : extractsOnWhite ? "Separate your design" : <>One design.<br />Individual elements.</>}</h2>
               <p>{refinedWorkspace ? "Straighten damaged details and sharpen edges. Compare three versions against your original." : extractsOnWhite ? "Extract reusable graphics on white and a separate background." : "Automatically separate shapes, logos, text artwork, and design elements into transparent image layers."}</p>
-              <span className={styles.startHint}>{refinedWorkspace ? <>Choose <strong>Refine design</strong> to start.</> : extractsOnWhite ? <>Choose <strong>Extract elements</strong> to start.</> : job?.status === "failed" ? job.qualityPilot ? "Choose SAM 2 or use Manual cutout in the toolbar." : "Use Recover existing result in the Layers panel to check the completed output." : <>Choose <strong>Extract elements</strong> to start. No manual selection needed.</>}</span>
-              {!refinedWorkspace && !extractsOnWhite && <small>For a logo or wordmark you want to keep together, choose Manual cutout and try Color Wand.</small>}
+              <span className={styles.startHint}>{refinedWorkspace ? <>Choose <strong>Refine design</strong> to start.</> : extractsOnWhite ? <>Choose <strong>Extract elements</strong> to start.</> : job?.status === "failed" ? "Check the Layers panel for recovery options." : <>Choose <strong>Extract elements</strong> to start. No manual selection needed.</>}</span>
             </section>}
             {compare && <img className={styles.comparisonSource} src={project.source_url} alt="Comparison source" style={{ width: project.manifest.width, height: project.manifest.height, clipPath: `inset(0 ${100 - comparison}% 0 0)` }} />}
             {compare && <span className={styles.comparisonDivider} style={{ left: project.manifest.width * comparison / 100, height: project.manifest.height }} />}
@@ -825,18 +703,15 @@ export default function DesignExtract({ projectId }) {
                 if (event.button !== 0 || maskEditing) return;
                 if (previewing) { setReviewSelected(layer.id); return; }
                 if (compare || previewing) return;
-                if (segmentMode === "layer" && layer.id !== selected) return;
                 selectLayer(layer.id);
-                if (segmentMode === "layer" && layer.id === selected) { beginSelection(event, layer.width, layer.height); return; }
                 if (disabled || layer.locked) return;
                 event.currentTarget.setPointerCapture(event.pointerId);
                 drag.current = { id: layer.id, x: event.clientX, y: event.clientY, placement, before: layers };
               }}
-              onPointerMove={event => { updateSelectionBox(event); const d = drag.current; if (!d || d.id !== layer.id) return; setLayers(d.before.map(item => item.id === d.id ? { ...item, [view]: { ...d.placement, x: d.placement.x + (event.clientX - d.x) / zoom, y: d.placement.y + (event.clientY - d.y) / zoom } } : item)); }}
-              onPointerUp={event => { updateSelectionBox(event, true); if (drag.current) { forgetDesignProject(projectId); history.current.past.push(drag.current.before); if (history.current.past.length > 40) history.current.past.shift(); history.current.future = []; drag.current = null; setHistoryVersion(value => value + 1); } }}
-              onPointerCancel={event => { cancelSelectionBox(event); if (drag.current) setLayers(drag.current.before); drag.current = null; }} onLostPointerCapture={cancelSelectionBox}>
-              <img src={layer.url} alt={layer.name} draggable={false} />
-              {segmentMode === "layer" && selected === layer.id && selectionOverlays(layer.width, layer.height)}
+              onPointerMove={event => { const d = drag.current; if (!d || d.id !== layer.id) return; setLayers(d.before.map(item => item.id === d.id ? { ...item, [view]: { ...d.placement, x: d.placement.x + (event.clientX - d.x) / zoom, y: d.placement.y + (event.clientY - d.y) / zoom } } : item)); }}
+              onPointerUp={() => { if (drag.current) { forgetDesignProject(projectId); history.current.past.push(drag.current.before); if (history.current.past.length > 40) history.current.past.shift(); history.current.future = []; drag.current = null; setHistoryVersion(value => value + 1); } }}
+              onPointerCancel={() => { if (drag.current) setLayers(drag.current.before); drag.current = null; }}>
+              <img src={layer.url} alt={layer.name} draggable={false} style={{ filter: layer.kind === "svg" ? undefined : layerColorFilter(layer.colorAdjustments) }} />
               {upscaling === layer.id && <ExtractionProgress status="upscaling" operationId={`upscale-${layer.id}`} compact />}
               {removingBackground === layer.id && <ExtractionProgress status="removing-background" operationId={`remove-bg-${layer.id}`} compact />}
               {vectorizing === layer.id && <ExtractionProgress status="vectorizing" operationId={`svg-${layer.id}`} compact />}
@@ -846,7 +721,8 @@ export default function DesignExtract({ projectId }) {
         </div>
       </div>
       </div>
-      <aside className={styles.panel} data-recovery={recoveryView}>
+      <div className={styles.layersDock} data-retracted={!layersPanelOpen} inert={!layersPanelOpen}>
+      <aside id="design-layers" className={styles.panel} data-recovery={recoveryView} aria-label="Layers">
         <header className={styles.panelHeading}><h2><Layers3 size={17} />Layers</h2><span>{previewing ? canvasLayers.length : layers.length}<small>{reviewing ? " new" : " / 32"}</small></span></header>
 
 
@@ -855,7 +731,7 @@ export default function DesignExtract({ projectId }) {
         {canReconcile && job?.status === "submitting" && !awaitingDispatch && <section className={styles.properties}><p role="status">Submission needs reconciliation. Find this operation in fal history by its source image and creation time. No automatic resubmission.</p><label>fal request ID<input value={requestId} onChange={event => setRequestId(event.target.value)} /></label><button disabled={busy || !requestId} onClick={() => run(async () => { const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ action: "reconcile", jobId: job.id, requestId }) }); setJob(data.job); })}>Reconnect existing request</button></section>}
         {showingFailure && <section className={styles.failedResult}>
           <h3>{refinedWorkspace ? "Refinement needs attention" : "Extraction needs attention"}</h3><p role="alert">{job.error}</p>
-          <p>{refinedWorkspace ? job.billing_state === "refunded" ? "2 Claws refunded. Your original is available for another attempt." : "Your original is still available." : job.recordedBackgroundJobId ? "Restore the saved cutouts and background from the existing request." : job.recordedCutoutJobId ? "Restore the completed cutouts for review." : extractionComplete ? "Your saved layers are available. Use Manual cutout for a specific graphic." : job.automaticSeparation ? "You can try Extract elements again or use Manual cutout for a specific graphic." : job.guided ? "Try Guided cutout with a new selection." : job.qualityPilot ? "Choose SAM 2 or use Manual cutout to continue." : "Your original artwork is safe. Recover the existing result before starting another extraction."}</p>
+          <p>{refinedWorkspace ? job.billing_state === "refunded" ? "2 Claws refunded. Your original is available for another attempt." : "Your original is still available." : job.recordedBackgroundJobId ? "Restore the saved cutouts and background from the existing request." : job.recordedCutoutJobId ? "Restore the completed cutouts for review." : extractionComplete ? "Your saved layers are available." : job.automaticSeparation ? "You can try Extract elements again." : job.guided ? "Use Extract elements to process the artwork." : job.qualityPilot ? "Choose an extraction method and try again." : "Your original artwork is safe. Recover the existing result before starting another extraction."}</p>
           {!refinedWorkspace && (recordedRecoveryId || !job.guided && !job.qualityPilot && (job.canRecover || job.request_id)) && <button disabled={busy || saving} onClick={() => run(async () => {
             const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ action: "recover", jobId: recordedRecoveryId || job.id }) });
             if (data.project) load(data);
@@ -877,7 +753,7 @@ export default function DesignExtract({ projectId }) {
           setView("layout"); setCompare(false);
         })}>Restore generated options</button>}
         {refinedWorkspace && job?.status === "accepted" && job.kind === "refine" && job.billing_state === "refunded" && <p className={styles.reviewWarning}>{job.result?.layers?.length} of 3 options saved. 2 Claws refunded.</p>}
-        {reviewing && <ExtractionReview key={job.id} job={{ ...job, result: { ...reviewResult, layers: canvasLayers } }} versions={versions} onVersion={(id, version) => setVersions(current => ({ ...current, [id]: version }))} selectedId={reviewSelected} busy={busy || maskEditing || Boolean(segmentMode)} onPreview={layer => { setReviewSelected(layer.id); focusLayer(layer); }} onAccept={() => review(true)} onDiscard={() => review(false)}
+        {reviewing && <ExtractionReview key={job.id} job={{ ...job, result: { ...reviewResult, layers: canvasLayers } }} versions={versions} onVersion={(id, version) => setVersions(current => ({ ...current, [id]: version }))} selectedId={reviewSelected} busy={busy || maskEditing} onPreview={layer => { setReviewSelected(layer.id); focusLayer(layer); }} onAccept={() => review(true)} onDiscard={() => review(false)}
           replaceSavedLayers={replacesSavedLayers}
           background={reviewBackground} onBackground={background => { setView("layout"); setCompare(false); setReviewBackground(background); }}
           onRefine={layer => { focusLayer(layer); setMaskEditing(true); setCompare(false); }}
@@ -897,7 +773,7 @@ export default function DesignExtract({ projectId }) {
             await run(async () => { applied = await reviseReview("group", { layerIds }); });
             return applied;
           }}
-          onWand={() => { switchSegment("source"); setSelectionMethod("color"); setPointLabel("box"); setView("layout"); requestAnimationFrame(() => frame(artworkBounds([], "layout", project.manifest), 4)); }}
+
         />}
         {processing && <div className={styles.pendingLayers} role="status">{connectionLabel ? <Layers3 size={16} /> : <Loader2 size={16} className={styles.spinner} />}<div><strong>{connectionLabel || (job?.fillingBackground ? "Filling the background" : enhancing ? "Enhancing your layers" : refinedWorkspace ? job?.status === "saving" ? "Saving previews" : "Refining design" : job?.status === "saving" ? "Saving your layers" : "Extraction in progress")}</strong><p>{job?.syncStopped ? "Reopen this project to check its status." : connectionLabel ? "Checking resumes automatically." : enhancing ? `${enhancementProgress}. Your elements keep their transparency and placement.` : "Previews appear here when the result is ready. You can return to this project later."}</p></div></div>}
         {enhancing && previewing && <section className={styles.basePreviews} aria-label="Available layer previews"><small>Base previews · Enhancement in progress</small><div>{canvasLayers.map(layer => <button key={layer.id} onClick={() => { setReviewSelected(layer.id); focusLayer(layer); }}><img src={layer.url} alt="" /><span>{layer.name}<small>{layer.baseVariant?.width || layer.width} × {layer.baseVariant?.height || layer.height} px base</small></span></button>)}</div></section>}
@@ -917,8 +793,10 @@ export default function DesignExtract({ projectId }) {
         {!filteredLayers.length && <div className={styles.noLayerMatches}><strong>No matching layers</strong><button onClick={() => { setLayerQuery(""); setLayerFilter("all"); layerListViewport.current?.scrollTo({ top: 0 }); }}>Clear filters</button></div>}
         </div>}
         {!refinedWorkspace && access === "allowed" && !layers.length && !operationPending && job?.status !== "failed" && <div className={styles.emptyLayers}><Layers3 size={26} /><strong>No layers yet</strong><p>Your extracted elements will appear here.</p><ol className={styles.quickSteps}><li><span>1</span>Extract your design</li><li><span>2</span>Review and accept layers</li><li><span>3</span>Arrange and export</li></ol></div>}
-        {!previewing && layers.length > 0 && <div className={styles.exports}><h3>Export artwork</h3><button disabled={disabled || !layers.length} onClick={() => exportFile("zip")}><Download size={14} />Download all · ZIP</button>{!extractsOnWhite && <button disabled={disabled || !layers.length} onClick={() => exportFile("psd")}><Layers3 size={14} />Export layered PSD</button>}</div>}
+        {!previewing && layers.length > 0 && <div className={styles.exports}><h3>Export artwork</h3><button disabled={disabled} onClick={() => exportFile("zip")}><Download size={14} />Download all · ZIP</button><button disabled={disabled} onClick={() => exportFile("psd")}><Image src="/brand-logos/adobe-photoshop.svg" width={20} height={20} alt="" aria-hidden="true" />Export layered PSD</button></div>}
       </aside>
+      </div>
     </main>
+    {access === "allowed" && <ExtractionIntro key={projectId} refinement={refinedWorkspace} />}
   </StudioShell>;
 }

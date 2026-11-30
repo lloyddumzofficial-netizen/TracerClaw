@@ -1,7 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { memo, useState, useEffect } from "react";
+import { memo, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { computeNudgePlacement } from "@/lib/anchoredNudge";
+import DesignExtractEntry from "@/components/marketing/DesignExtractEntry";
 import {
   CircleNotchIcon as Loader2,
   SparkleIcon as Sparkles,
@@ -91,6 +94,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
   consoleRef,
   onExecuteTrace,
   onDownloadSvg,
+  onDownloadPsd,
   onSaveToDrive,
   onDownloadAll,
   onOpenCompare,
@@ -103,7 +107,43 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const [vectorColors, setVectorColors] = useState("auto");
   const [svgEngine, setSvgEngine] = useState("standard");
   const [downloading, setDownloading] = useState(null);
-  const [actionMessage, setActionMessage] = useState("");
+  const downloadInFlight = useRef(false);
+  const [actionMessage, setActionMessage] = useState(null);
+  const actionCallout = useRef(null);
+  const cancelHandoff = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!actionMessage) return;
+    const callout = actionCallout.current;
+    const sidebar = actionMessage.anchor.closest(".workspace-properties-panel");
+    const dock = sidebar?.closest(".garment-settings-dock") || sidebar;
+    const place = () => {
+      const trigger = actionMessage.anchor.getBoundingClientRect();
+      if (!trigger.width || !dock?.getBoundingClientRect().width || dock.dataset.retracted === "true") {
+        callout.style.visibility = "hidden";
+        return;
+      }
+      const { left, top, side, arrowY } = computeNudgePlacement({
+        anchor: { left: sidebar.getBoundingClientRect().left, right: trigger.right, top: trigger.top, height: trigger.height },
+        nudge: callout.getBoundingClientRect(),
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      });
+      callout.style.left = `${left}px`;
+      callout.style.top = `${top}px`;
+      callout.style.setProperty("--action-arrow-y", `${arrowY}px`);
+      callout.style.visibility = "visible";
+      callout.dataset.arrow = side;
+    };
+    place();
+    if (actionMessage.confirm) cancelHandoff.current?.focus();
+    const observer = new ResizeObserver(place);
+    if (dock) observer.observe(dock);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [actionMessage]);
   const [integrationStatus, setIntegrationStatus] = useState({ loading: true });
   const [driveRequiresReconnect, setDriveRequiresReconnect] = useState(false);
 
@@ -125,12 +165,6 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isBusy = traceState !== "idle" || isSavingCrop || isEditingArtwork;
   const hasSvg = Boolean(project?.svg_url);          // ← permanent gate: SVG already exists
   const canUsePaletteStudio = hasSvg;
-  const zipSummary = [
-    project?.original_image_url && "Reference",
-    project?.generated_image_url && project.generated_image_url !== "REFUNDED" && "Flat extract",
-    project?.upscaled_image_url && "HD upscale",
-    hasSvg && "Vector SVG",
-  ].filter(Boolean).join(" · ");
   const checklistTitle = hasSvg ? "Before printing" : "Before tracing";
 
   const cropWarningCopy = isPatternWorkspace
@@ -171,15 +205,16 @@ const PropertiesPanel = memo(function PropertiesPanel({
     };
   }, []);
 
-  const handleDownloadClick = async (type, handler, successMessage = "") => {
-    if (downloading) return;
+  const handleDownloadClick = async (type, handler, anchor, successMessage = "") => {
+    if (downloadInFlight.current) return;
+    downloadInFlight.current = true;
     setDownloading(type);
-    setActionMessage("");
+    setActionMessage(null);
     try {
       const result = await handler();
       if (successMessage) {
         const count = result?.files?.length;
-        setActionMessage(result?.persistenceWarning || (count ? `${successMessage} (${count} files).` : successMessage));
+        setActionMessage({ anchor, text: result?.persistenceWarning || (count ? `${successMessage} (${count} files).` : successMessage) });
       }
     } catch (error) {
       const needsDriveSetup = error?.code === "GOOGLE_DRIVE_API_DISABLED";
@@ -200,24 +235,26 @@ const PropertiesPanel = memo(function PropertiesPanel({
         }));
       }
 
-      setActionMessage(needsDriveSetup
+      const text = needsDriveSetup
         ? "Google Drive API is disabled in Google Cloud. Enable it, wait a minute, then retry."
         : needsDriveReconnect
           ? "Google Drive session expired. Please reconnect Google Drive, then save again."
-        : error?.message || "Action failed. Please try again.");
+        : error?.message || "Action failed. Please try again.";
+      setActionMessage({ anchor, text: type === "psd" ? `${text} Try Export as SVG to download the vector artwork.` : text, error: true });
     } finally {
+      downloadInFlight.current = false;
       setDownloading(null);
     }
   };
 
-  const handleDriveClick = () => {
+  const handleDriveClick = (event) => {
     if (driveFolderUrl) {
       window.open(driveFolderUrl, "_blank", "noopener,noreferrer");
       return;
     }
     setDriveRequiresReconnect(false);
     if (!driveConfigured) {
-      setActionMessage("Google Drive is not configured on the server yet.");
+      setActionMessage({ anchor: event.currentTarget, text: "Google Drive is not configured on the server yet.", error: true });
       return;
     }
     if (!driveConnected) {
@@ -225,7 +262,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
       window.location.href = getGoogleDriveConnectUrl(nextPath);
       return;
     }
-    handleDownloadClick("drive", onSaveToDrive, "Saved to Google Drive");
+    handleDownloadClick("drive", onSaveToDrive, event.currentTarget, "Saved to Google Drive");
   };
 
   const driveButtonLabel = driveFolderUrl
@@ -284,7 +321,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
         .pp-card {
           width: 100%; display: flex; align-items: center; gap: 12px;
           background: transparent; border: 1px solid #333; color: #71717a;
-          padding: 8px 12px; cursor: pointer; text-align: left;
+          padding: 8px 12px; cursor: var(--dc-cursor-pointer, pointer); text-align: left;
           transition: border-color .15s, color .15s, background .15s;
           border-radius: 0;
         }
@@ -311,7 +348,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           min-height: 42px; padding: 4px;
           font-size: 9px; font-weight: 600;
           text-transform: uppercase; letter-spacing: 0.5px;
-          cursor: pointer; display: flex; flex-direction: column;
+          cursor: var(--dc-cursor-pointer, pointer); display: flex; flex-direction: column;
           align-items: center; justify-content: center; gap: 6px;
           transition: all .15s; line-height: 1.3; text-align: center;
           border-radius: 0;
@@ -324,7 +361,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           background: #FFD700;
           border: none; color: #000; padding: 8px 14px;
           font-size: 11px; font-weight: 700; text-transform: uppercase;
-          letter-spacing: 1.5px; cursor: pointer; display: flex;
+          letter-spacing: 1.5px; cursor: var(--dc-cursor-pointer, pointer); display: flex;
           align-items: center; justify-content: center; gap: 8px;
           transition: all .15s ease;
           border-radius: 0;
@@ -345,7 +382,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           border-radius: 4px; box-shadow: 0 0 16px rgba(255, 215, 0, 0.18);
           font-family: inherit; font-size: 10px; font-weight: 700;
           line-height: 1; letter-spacing: .06em; text-transform: uppercase;
-          cursor: pointer; transition: background .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+          cursor: var(--dc-cursor-pointer, pointer); transition: background .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease;
         }
         .pp-trace-btn:hover:not(:disabled) {
           background: #f0c900; border-color: #f0c900;
@@ -362,7 +399,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           width: 100%; background: transparent; border: 1px solid #333; color: #e4e4e7;
           padding: 8px 30px 8px 34px;
           font-size: 11px; font-weight: 600; appearance: none;
-          cursor: pointer; outline: none; transition: border-color .15s;
+          cursor: var(--dc-cursor-pointer, pointer); outline: none; transition: border-color .15s;
           border-radius: 0;
         }
         .pp-sel:focus { border-color: #FFD700; }
@@ -439,13 +476,13 @@ const PropertiesPanel = memo(function PropertiesPanel({
             color: "#fff", letterSpacing: "1px", textTransform: "uppercase",
           }}>{isPatternWorkspace ? "AI Retrace Settings" : "AI Trace Settings"}</span>
         </div>
-        <button ref={closeButtonRef} type="button" style={{ background: "none", border: "none", cursor: "pointer", padding: "5px", display: "flex", minWidth: 28, minHeight: 28 }}
+        <button ref={closeButtonRef} type="button" style={{ background: "none", border: "none", cursor: "var(--dc-cursor-pointer, pointer)", padding: "5px", display: "flex", minWidth: 28, minHeight: 28 }}
           onClick={onClose} aria-label="Close panel" aria-expanded="true">
           <X size={14} color="#71717a" />
         </button>
       </div>
 
-      <div className={`pp-scroll-region${!agent && !completeDesign ? ` ${panelStyles.garmentScrollRegion}` : ""}`}>
+      <div className="pp-scroll-region">
       {/* ── COLOR DETAIL ─────────────────────────────────── */}
       <div className="pp-section pp-color-section" style={{ padding: "8px 14px", flexShrink: 0 }}>
         <label className="pp-lbl" htmlFor="trace-color-detail">Color Detail</label>
@@ -527,7 +564,14 @@ const PropertiesPanel = memo(function PropertiesPanel({
         <span className="pp-lbl">Actions</span>
 
         {/* ── RUN AUTO-TRACE — always visible ── */}
-        <button
+        {hasSvg && !isBusy && onDownloadPsd && project.generated_image_url && project.generated_image_url !== "REFUNDED" ? (
+          <DesignExtractEntry sourceProjectId={project.id}
+            className={`pp-trace-btn ${panelStyles.extractHandoff}`}
+            badge={<span className="ui-new-badge ui-new-badge-overlay" aria-hidden="true">New</span>}
+            fallback={<button type="button" className="pp-trace-btn" disabled><CheckCircle2 size={15} />{traceButtonLabel}</button>}
+            onRequestOpen={(anchor, confirm) => setActionMessage({ anchor, confirm })}
+          />
+        ) : <button
           className="pp-trace-btn"
           onClick={() => {
             if (isBusy) return;
@@ -543,7 +587,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
               ? <span className="pp-spin"><Loader2 size={15} /></span>
               : null}
           {traceButtonLabel}
-        </button>
+        </button>}
 
         {noCredits && !hasSvg && <p role="status" style={{ margin: "6px 0", color: "#929591", fontSize: 11, lineHeight: 1.4 }}>
           Requires {creditCost} Claw{creditCost === 1 ? "" : "s"}. Your balance: {userCredits} Claw{userCredits === 1 ? "" : "s"}.
@@ -553,28 +597,41 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <AlertCircle size={14} color="#A3A3A3" style={{ flexShrink: 0, marginTop: "1px" }} /><span>{cropWarningCopy}</span>
         </div>
 
-        <div className={completeDesign ? panelStyles.artworkActions : undefined}>
+        <div className={onDownloadPsd || completeDesign ? panelStyles.artworkActions : undefined}>
         {completeDesign && <button data-ai-outline className={`pp-svg-btn ${aiOutlineStyles.outline}`} onClick={onOpenArtworkEditor}
           disabled={isBusy || !artworkEditingEnabled || !project?.generated_image_url || project.generated_image_url === "REFUNDED"}
           title={!project?.generated_image_url || project.generated_image_url === "REFUNDED" ? "Available after flat extraction finishes" : !artworkEditingEnabled ? "Artwork editing is not enabled for this account yet" : isBusy ? "Wait for processing to finish" : "Select areas and edit your extracted artwork"}>
           <span className={`pp-edit-artwork-label ${aiOutlineStyles.label}`}><ImagePlus size={16} /> Edit artwork</span>
         </button>}
         {/* Export as SVG */}
-        <button className="pp-svg-btn"
-          onClick={() => handleDownloadClick("svg", onDownloadSvg)}
+        <button className={`pp-svg-btn${onDownloadPsd ? ` ${panelStyles.exportFormat}` : ""}`}
+          onClick={event => handleDownloadClick("svg", onDownloadSvg, event.currentTarget)}
           disabled={!project?.svg_url || !!downloading}
-          style={completeDesign ? undefined : { marginBottom: "6px" }}>
+          style={completeDesign || onDownloadPsd ? undefined : { marginBottom: "6px" }}>
           {downloading === "svg"
             ? <span className="pp-spin"><Loader2 size={16} /></span>
-            : <Download size={16} />}
+            : onDownloadPsd ? <span className={panelStyles.exportMarks} aria-hidden="true">
+              <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-illustrator.svg" width={20} height={20} alt="" /></span>
+              <span className={panelStyles.exportMark}><Image src="/brand-logos/coreldraw-color.png" width={20} height={20} alt="" /></span>
+            </span> : <Download size={16} />}
           Export as SVG
         </button>
+        {onDownloadPsd && <button className={`pp-svg-btn ${panelStyles.exportFormat}`} type="button"
+          onClick={event => handleDownloadClick("psd", onDownloadPsd, event.currentTarget)}
+          disabled={!hasSvg || isBusy || !!downloading}
+          aria-busy={downloading === "psd"}
+          title="Download the final SVG as a Photoshop document">
+          {downloading === "psd"
+            ? <span className="pp-spin"><Loader2 size={16} /></span>
+            : <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-photoshop.svg" width={20} height={20} alt="" /></span>}
+          Export as PSD
+        </button>}
         </div>
 
         <div className={panelStyles.exportGrid}>
           <button className="pp-sec"
             aria-label="Download all (ZIP)" title="Download all (ZIP)"
-            onClick={() => handleDownloadClick("all", onDownloadAll)}
+            onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
             disabled={!project?.original_image_url || !!downloading}>
             {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span> : <IconFileZip />}
             <span>Download ZIP</span>
@@ -606,19 +663,40 @@ const PropertiesPanel = memo(function PropertiesPanel({
             <span>Compare results</span>
           </button>
         </div>
-        {actionMessage && (
-          <div className="pp-action-message" role="status">{actionMessage}</div>
+        {actionMessage && createPortal(
+          <div ref={actionCallout} className={panelStyles.actionCallout}
+            role={actionMessage.confirm ? "dialog" : undefined}
+            aria-label={actionMessage.confirm ? "Open Design Extract?" : undefined}
+            onKeyDown={event => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              actionMessage.anchor.focus();
+              setActionMessage(null);
+            }}>
+            {actionMessage.confirm ? <section className={panelStyles.handoffConfirmation}>
+              <strong>Open Design Extract?</strong>
+              <p>Open this artwork in a new project.</p>
+              <div>
+                <button className="ui-cancel" type="button" ref={cancelHandoff} onClick={() => {
+                  actionMessage.anchor.focus();
+                  setActionMessage(null);
+                }}>Cancel</button>
+                <button type="button" disabled={isBusy || !hasSvg} onClick={() => {
+                  setActionMessage(null);
+                  actionMessage.confirm();
+                }}>Continue</button>
+              </div>
+            </section> : <>
+              <div role={actionMessage.error ? "alert" : "status"}>{actionMessage.error && <AlertCircle size={16} aria-hidden="true" />}{actionMessage.text}</div>
+              <button type="button" aria-label="Dismiss message" onClick={() => setActionMessage(null)}><X size={14} /></button>
+            </>}
+          </div>,
+          document.body,
         )}
       </div>
 
       {!agent && (
         <div className={panelStyles.printChecklistSlot}>
-          {zipSummary && (
-            <dl className={panelStyles.zipSummary}>
-              <dt>ZIP contents</dt>
-              <dd>{zipSummary}</dd>
-            </dl>
-          )}
           <aside className={panelStyles.printChecklist} aria-label={checklistTitle}>
             <h3><ListChecks size={15} aria-hidden="true" /> {checklistTitle}</h3>
             <ul role="list">

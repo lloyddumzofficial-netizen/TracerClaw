@@ -167,7 +167,7 @@
   font-weight: 700;
   letter-spacing: 0.045em;
   text-transform: uppercase;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease;
 }
 
@@ -270,7 +270,7 @@
   font-size: 11.5px;
   font-weight: 620;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   transition: color 160ms ease, border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
 

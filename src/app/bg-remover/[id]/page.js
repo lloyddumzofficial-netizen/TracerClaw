@@ -8,7 +8,7 @@ import { useAppRouter } from "@/hooks/useAppRouter";
 import { createClient } from "@/utils/supabase/client";
 import { analytics } from "@/lib/analytics";
 import LogoLoader from "@/components/ui/LogoLoader";
-import DesktopRequiredNotice from "@/components/shared/DesktopRequiredNotice";
+import DesktopWorkspaceRedirect from "@/components/shared/DesktopWorkspaceRedirect";
 import StudioShell from "@/components/shared/StudioShell";
 import ImageToolSplitWorkspace from "@/components/image-tools/ImageToolSplitWorkspace";
 import ImageToolPropertiesPanel from "@/components/image-tools/ImageToolPropertiesPanel";
@@ -161,7 +161,7 @@ export default function BgRemoverPage() {
     }
   };
 
-  if (isMobileDevice !== false) return <DesktopRequiredNotice />;
+  if (isMobileDevice !== false) return <DesktopWorkspaceRedirect isMobileDevice={isMobileDevice} />;
   if (!project) return <div className={styles.loadingScreen}>{errorMsg || <LogoLoader size={72} color="#f4f4f1" />}</div>;
 
   const resultUrl = project.generated_image_url || null;

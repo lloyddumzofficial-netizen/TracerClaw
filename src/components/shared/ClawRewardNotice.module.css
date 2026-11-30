@@ -40,7 +40,7 @@
   border-radius: 50%;
   background: transparent;
   color: #767976;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .close:hover { background: rgba(255, 255, 255, .055); color: #efefeb; }
@@ -109,7 +109,7 @@
   background: rgba(255, 255, 255, .035);
   color: #dedfda;
   font: 700 9px/1 var(--font-manrope), sans-serif;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 

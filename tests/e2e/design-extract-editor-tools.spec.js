@@ -90,7 +90,8 @@ test("layer search, visibility filters, focus and safe keyboard editing", async 
     return route.fulfill({ json: { project, layerId: cutout.id } });
   });
   await list.getByRole("button", { name: /Team badge/ }).click();
-  await expect(page.getByText("Unlock both once · 1 Claw", { exact: true })).toBeVisible();
+  const layerActions = page.getByRole("region", { name: "Layer actions" });
+  await expect(layerActions.getByText("Unlock both once 1 Claw", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Remove background", exact: true }).click();
   await expect(page.getByRole("button", { name: "Removing background…" })).toBeDisabled();
   const sourceLayer = page.getByRole("button", { name: "Select Team badge", exact: true });

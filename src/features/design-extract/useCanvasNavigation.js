@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const clampZoom = (value, maxZoom) => Math.max(.05, Math.min(maxZoom, value));
 const isTyping = target => target instanceof Element && Boolean(target.closest("input, textarea, select, button, summary, [contenteditable='true']"));
 
-export default function useCanvasNavigation(viewport, enabled, layerDrag, reducedMotion = false, maxZoom = 4) {
+export default function useCanvasNavigation(viewport, enabled, layerDrag, reducedMotion = false, maxZoom = 4, onBackgroundClick) {
   const [camera, setCameraState] = useState({ x: 36, y: 54, zoom: .7 });
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -74,19 +74,22 @@ export default function useCanvasNavigation(viewport, enabled, layerDrag, reduce
     event.preventDefault(); event.stopPropagation();
     viewport.current.focus({ preventScroll: true });
     setCamera(current.current, false);
-    pan.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, camera: current.current };
+    pan.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, camera: current.current, backgroundClick: event.button === 0 && !space.current && !element };
     viewport.current.setPointerCapture(event.pointerId); setPanning(true);
   };
   const onPointerMoveCapture = event => {
     const start = pan.current;
     if (!start || start.pointerId !== event.pointerId) return;
     event.preventDefault(); event.stopPropagation();
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) start.backgroundClick = false;
     setCamera({ ...start.camera, x: start.camera.x + event.clientX - start.x, y: start.camera.y + event.clientY - start.y }, false);
   };
   const endPan = event => {
-    if (pan.current?.pointerId !== event.pointerId) return;
+    const start = pan.current;
+    if (start?.pointerId !== event.pointerId) return;
     event.stopPropagation(); pan.current = null; setPanning(false);
     if (viewport.current.hasPointerCapture(event.pointerId)) viewport.current.releasePointerCapture(event.pointerId);
+    if (event.type === "pointerup" && start.backgroundClick && Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 4) onBackgroundClick?.();
   };
   return { camera, setCamera, setZoom: zoomAt, spaceHeld, panning, handlers: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture: endPan, onPointerCancelCapture: endPan, onLostPointerCapture: endPan } };
 }

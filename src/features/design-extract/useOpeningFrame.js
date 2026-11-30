@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useRef } from "react";
-import { artworkBounds, boardElementBounds, frameArtwork } from "./editorGeometry";
+import { artworkBounds, boardElementBounds, canvasFitHeight, frameArtwork } from "./editorGeometry";
 
 // Fit validated documents using the measured canvas, never a fixed zoom.
 // Resize follows the automatic view only until the user changes the camera.
@@ -17,7 +17,7 @@ export default function useOpeningFrame({ enabled, frameKey, viewport, guide, la
       if (manual || element.clientWidth < 100 || element.clientHeight < 100) return;
       const guideBounds = view === "layout" ? boardElementBounds(guide?.current) : null;
       const bounds = artworkBounds(current.layers, view, current.source, [guideBounds]);
-      const next = frameArtwork(bounds, { width: element.clientWidth, height: element.clientHeight - (guideBounds ? 96 : 0) }, view === "layout" ? 4 : 1);
+      const next = frameArtwork(bounds, { width: element.clientWidth, height: canvasFitHeight(element) }, view === "layout" ? 4 : 1);
       if (next) { lastAutomatic = next; setCamera(next, false); }
     };
     const schedule = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(fit); };

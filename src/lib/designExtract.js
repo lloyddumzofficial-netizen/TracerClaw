@@ -1,4 +1,5 @@
 import { arrangeOverview } from "./designExtractLayout";
+import { normalizeLayerColor } from "./designLayerColor";
 export const MAX_LAYERS = 32;
 export const DESIGN_OPERATION_DEADLINE_MS = 45 * 60 * 1000;
 export const LAYER_MODEL = "fal-ai/sam2/auto-segment";
@@ -20,7 +21,9 @@ export function validateEdits(input, current) {
       return { x: value.x, y: value.y, scale: value.scale };
     };
     const visibility=layer.visibility?{overview:layer.visibility.overview!==false,composition:layer.visibility.composition!==false}:original.visibility?{overview:layer.visible!==false,composition:layer.visible!==false}:undefined;
-    return { ...original, ...(visibility&&{visibility}), name: String(layer.name || "Layer").slice(0, 100), visible: visibility?visibility.composition:layer.visible !== false, locked: Boolean(layer.locked), composition: placement(layer.composition), layout: placement(layer.layout) };
+    const color = original.kind !== "svg" && (Object.hasOwn(layer, "colorAdjustments") || Object.hasOwn(original, "colorAdjustments"))
+      ? { colorAdjustments: normalizeLayerColor(layer.colorAdjustments) } : {};
+    return { ...original, ...color, ...(visibility&&{visibility}), name: String(layer.name || "Layer").slice(0, 100), visible: visibility?visibility.composition:layer.visible !== false, locked: Boolean(layer.locked), composition: placement(layer.composition), layout: placement(layer.layout) };
   });
   const retiredLayers=[...(current.retiredLayers||[]),...current.layers.filter(layer=>!ids.has(layer.id))].filter((layer,index,array)=>!ids.has(layer.id)&&array.findIndex(item=>item.id===layer.id)===index).slice(-64);
   return { ...current, layers, ...(retiredLayers.length?{retiredLayers}:{}) };

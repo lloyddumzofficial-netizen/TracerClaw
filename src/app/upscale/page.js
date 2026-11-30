@@ -16,7 +16,7 @@ import useUpscaleProject from "@/hooks/useUpscaleProject";
 import useSettingsPanel from "@/hooks/useSettingsPanel";
 import ImageToolSettingsToggle from "@/components/image-tools/ImageToolSettingsToggle";
 import LogoLoader from "@/components/ui/LogoLoader";
-import DesktopRequiredNotice from "@/components/shared/DesktopRequiredNotice";
+import DesktopWorkspaceRedirect from "@/components/shared/DesktopWorkspaceRedirect";
 import StudioShell from "@/components/shared/StudioShell";
 import UpscaleSplitWorkspace from "@/components/upscale/UpscaleSplitWorkspace";
 import UpscalePropertiesPanel from "@/components/upscale/UpscalePropertiesPanel";
@@ -490,7 +490,7 @@ function UpscaleStudio() {
   }, [user, requestedProjectId, requestedProject, pollUpscaleJob, supabase]);
 
   if (isMobileDevice !== false) {
-    return <DesktopRequiredNotice />;
+    return <DesktopWorkspaceRedirect isMobileDevice={isMobileDevice} />;
   }
 
   const activeFileName = selectedFile?.name || activeProjectName || (previewImage ? "Mobile upload" : null);

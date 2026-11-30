@@ -201,7 +201,7 @@
   font: inherit;
   font-size: 10px;
   font-weight: 720;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 
@@ -642,7 +642,7 @@
   background: transparent;
   border: 1px solid var(--uw-line);
   border-radius: 6px;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .settingsRail button:focus-visible {
@@ -718,7 +718,7 @@
   border: 0;
   background: transparent;
   color: rgba(255, 255, 255, 0.48);
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 .stageTools :global(.workspace-zoom-button:hover:not(:disabled)),
 .stageTools :global(.workspace-zoom-fit:hover) {
@@ -843,7 +843,7 @@
   border-radius: 6px;
   font: inherit;
   font-size: 7.5px;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 .previewSurfaces button[aria-pressed="true"] { color: #f4f4f1; border-color: rgba(244,244,241,.4); }
 .previewSurfaces i { width: 9px; height: 9px; border: 1px solid #929591; border-radius: 2px; }
@@ -938,7 +938,7 @@
   font: inherit;
   font-size: 9.5px;
   font-weight: 680;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .outputPlaceholder button:disabled { cursor: not-allowed; opacity: 0.42; }
@@ -1002,7 +1002,7 @@
   color: rgba(255, 255, 255, 0.42);
   background: transparent;
   border: 0;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .propertiesScroll {
@@ -1093,7 +1093,7 @@
   border: 0;
   font: inherit;
   font-size: 7.5px;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1134,7 +1134,7 @@
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .statusAction {
@@ -1196,7 +1196,7 @@
   font-size: 8.5px;
   line-height: 1.25;
   text-transform: uppercase;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 .actionGrid button:hover:not(:disabled) {
@@ -1494,7 +1494,7 @@
   font: inherit;
   font-size: 11px;
   font-weight: 600;
-  cursor: pointer;
+  cursor: var(--dc-cursor-pointer, pointer);
 }
 
 /* Shared feature sidebar contrast matches the artwork workspaces. */

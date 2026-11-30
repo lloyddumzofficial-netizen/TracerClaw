@@ -11,7 +11,7 @@
 .cropFrame { position: absolute; width: 126px; height: 126px; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid rgba(255,255,255,.3); }
 .cropFrame i { position: absolute; width: 7px; height: 7px; background: #ffd700; }
 .cropFrame i:nth-child(1) { top: -4px; left: -4px; }.cropFrame i:nth-child(2) { top: -4px; right: -4px; }.cropFrame i:nth-child(3) { bottom: -4px; left: -4px; }.cropFrame i:nth-child(4) { bottom: -4px; right: -4px; }
-.closeButton { position: absolute; top: 15px; right: 15px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: #a3a3a3; cursor: pointer; }
+.closeButton { position: absolute; top: 15px; right: 15px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: #a3a3a3; cursor: var(--dc-cursor-pointer, pointer); }
 .closeButton:hover { color: #ffffff; background: #333333; }
 .content { padding: 23px 16px 12px; min-height: 126px; }
 .content h2 { margin: 0 0 8px; color: #ffffff; font-size: 17px; font-weight: 600; line-height: 1.4; letter-spacing: -.025em; }
@@ -19,12 +19,12 @@
 .content p { margin: 0; color: #a3a3a3; font-size: 12px; line-height: 1.7; }
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 15px; }
 .dots { display: flex; align-items: center; gap: 1px; }
-.dots button { width: 14px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.dots button { width: 14px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: var(--dc-cursor-pointer, pointer); }
 .dots button::before { content: ""; display: block; width: 6px; height: 6px; margin: auto; border-radius: 50%; background: #333333; }
 .dots button[aria-current="step"]::before { background: #ffd700; }
 .actions { display: flex; align-items: center; gap: 10px; }
-.textButton { min-height: 36px; padding: 0 5px; display: inline-flex; align-items: center; border: 0; border-radius: 6px; background: transparent; color: #ffffff; font-family: inherit; font-size: 12px; cursor: pointer; }
-.primaryButton { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid #ffffff; border-radius: 8px; background: #ffffff; color: #000000; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.textButton { min-height: 36px; padding: 0 5px; display: inline-flex; align-items: center; border: 0; border-radius: 6px; background: transparent; color: #ffffff; font-family: inherit; font-size: 12px; cursor: var(--dc-cursor-pointer, pointer); }
+.primaryButton { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid #ffffff; border-radius: 8px; background: #ffffff; color: #000000; font-family: inherit; font-size: 12px; font-weight: 600; cursor: var(--dc-cursor-pointer, pointer); }
 .primaryButton:hover { background: #e5e5e5; }
 .card button:focus-visible { outline: 2px solid #ffd700; outline-offset: 2px; }
 @media (max-height: 600px) { .preview { height: 160px; }.content { padding-top: 16px; min-height: 112px; }.cropFrame { height: 108px; width: 108px; }.previewCaption { bottom: 9px; }.fileHint { bottom: 23px; } }

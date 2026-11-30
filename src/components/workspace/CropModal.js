@@ -2,6 +2,7 @@
 
 import { memo, useState, useRef, useCallback, useEffect, useLayoutEffect } from "react";
 import { ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, CrosshairIcon as Crosshair, HandIcon as Hand, InfoIcon as Info, CircleNotchIcon as Loader2, CornersOutIcon as Maximize, MinusIcon as Minus, PlusIcon as Plus, ArrowCounterClockwiseIcon as RotateCcw, ScanIcon as ScanLine, XIcon as X, XCircleIcon as XCircle } from "@phosphor-icons/react/ssr";
+import { flushSync } from "react-dom";
 import { convertToPixelCrop } from "react-image-crop";
 import CropSelectionCanvas from "./CropSelectionCanvas";
 import LogoCropGuide from "./LogoCropGuide";
@@ -16,9 +17,9 @@ import { safeJson } from "@/lib/safeJson";
 // and at 50% the artwork was small enough that users had to zoom in before they
 // could frame anything — an extra step on every single project.
 const DEFAULT_CROP_ZOOM = 0.9;
-const MIN_CROP_ZOOM = 0.35;
+const MIN_CROP_ZOOM = 0.1;
 const MAX_CROP_ZOOM = 4;
-const CROP_ZOOM_FACTOR = 1.25;
+const CROP_ZOOM_FACTOR = 1.2;
 const CROP_STAGE_PADDING = 24;
 
 
@@ -141,17 +142,34 @@ const CropModal = memo(function CropModal({
   const [spaceHeld, setSpaceHeld] = useState(false);
   const imgRef = useRef(null);
   const stageRef = useRef(null);
+  const surfaceRef = useRef(null);
   const zoomRef = useRef(DEFAULT_CROP_ZOOM);
+  const zoomTarget = useRef(DEFAULT_CROP_ZOOM);
+  const zoomMotion = useRef(null);
+  const animationFrame = useRef(null);
+  const initialView = useRef(null);
+  const selectionDragging = useRef(false);
   const pendingAnchor = useRef(null);
   const panGesture = useRef(null);
-  const wheelFrame = useRef(null);
-  const wheelDelta = useRef(0);
-  const wheelPoint = useRef(null);
+
+  const stopZoom = useCallback(() => {
+    if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current);
+    animationFrame.current = null;
+    zoomMotion.current = null;
+    zoomTarget.current = zoomRef.current;
+    pendingAnchor.current = null;
+    stageRef.current?.removeAttribute("data-zooming");
+  }, []);
+  useEffect(() => () => stopZoom(), [stopZoom]);
 
   useLayoutEffect(() => {
     if (show) {
+      stopZoom();
+      initialView.current = null;
+      selectionDragging.current = false;
       setCropZoom(DEFAULT_CROP_ZOOM);
       zoomRef.current = DEFAULT_CROP_ZOOM;
+      zoomTarget.current = DEFAULT_CROP_ZOOM;
       pendingAnchor.current = null;
       panGesture.current = null;
       setCropTool("crop");
@@ -162,7 +180,7 @@ const CropModal = memo(function CropModal({
       setImageSize(null);
       setShowCropGuideIntro(true);
     }
-  }, [show]);
+  }, [show, stopZoom]);
 
   const handleResetSelection = useCallback(() => {
     setCropResetVersion(version => version + 1);
@@ -171,11 +189,14 @@ const CropModal = memo(function CropModal({
   }, []);
 
   const handleCropStart = useCallback(() => {
+    stopZoom();
+    selectionDragging.current = true;
     setCompletedCrop(null);
     setCropError("");
-  }, []);
+  }, [stopZoom]);
 
   const handleCropComplete = useCallback((pixelCrop, percentCrop) => {
+    selectionDragging.current = false;
     setCompletedCrop(percentCrop);
     setCropError("");
   }, []);
@@ -213,57 +234,108 @@ const CropModal = memo(function CropModal({
       )
     : 1;
 
-  const displayWidth = imageSize ? Math.max(1, Math.round(imageSize.width * fitScale * cropZoom)) : undefined;
-  const displayHeight = imageSize ? Math.max(1, Math.round(imageSize.height * fitScale * cropZoom)) : undefined;
-  const surfaceOffsetX = displayWidth && stageSize.width ? Math.max(0, Math.round((stageSize.width - displayWidth - CROP_STAGE_PADDING * 2) / 2)) : 0;
-  const surfaceOffsetY = displayHeight && stageSize.height ? Math.max(0, Math.round((stageSize.height - displayHeight - CROP_STAGE_PADDING * 2) / 2)) : 0;
+  const displayWidth = imageSize ? Math.max(1, imageSize.width * fitScale * cropZoom) : undefined;
+  const displayHeight = imageSize ? Math.max(1, imageSize.height * fitScale * cropZoom) : undefined;
+  // Real scrollable space on all four sides keeps the cursor pinned even
+  // while zooming out below Fit, and lets the Hand tool move a fitted image.
+  const surfaceOffsetX = Math.max(CROP_STAGE_PADDING, stageSize.width);
+  const surfaceOffsetY = Math.max(CROP_STAGE_PADDING, stageSize.height);
   const maxZoom = Math.max(MAX_CROP_ZOOM, 4 / fitScale);
   const isPanTool = cropTool === "hand" || spaceHeld;
 
-  const setZoomKeepingPoint = useCallback((nextZoom, anchorPoint) => {
-    const stage = stageRef.current;
-    const previousZoom = zoomRef.current;
-    const zoomValue = clamp(
-      typeof nextZoom === "function" ? nextZoom(previousZoom) : nextZoom,
-      MIN_CROP_ZOOM,
-      maxZoom
-    );
+  const applyAnchor = useCallback(anchor => {
+    const stage = stageRef.current, image = imgRef.current, surface = surfaceRef.current;
+    if (!stage || !image || !surface || !anchor) return;
+    // Browser scroll positions are rounded in some engines. Keep the small
+    // remainder on the surface so the same artwork point stays under the cursor.
+    surface.style.translate = "none";
+    const rect = image.getBoundingClientRect();
+    const left = stage.scrollLeft + rect.left + rect.width * anchor.x - anchor.clientX;
+    const top = stage.scrollTop + rect.top + rect.height * anchor.y - anchor.clientY;
+    stage.scrollLeft = left;
+    stage.scrollTop = top;
+    const remainderX = stage.scrollLeft - left;
+    const remainderY = stage.scrollTop - top;
+    surface.style.translate = `${Math.abs(remainderX) <= 1 ? remainderX : 0}px ${Math.abs(remainderY) <= 1 ? remainderY : 0}px`;
+  }, []);
 
-    if (!stage || Math.abs(zoomValue - previousZoom) < 0.001) {
-      setCropZoom(zoomValue);
+  const setZoomKeepingPoint = useCallback((nextZoom, anchorPoint, focusPoint) => {
+    const stage = stageRef.current, image = imgRef.current;
+    if (!stage || !image || !imageSize) return;
+    let requested = typeof nextZoom === "function" ? nextZoom(zoomTarget.current) : nextZoom;
+    // Reversing the wheel should reverse immediately, not finish the previous
+    // animation's destination before responding to the new direction.
+    if (typeof nextZoom === "function" && (requested - zoomTarget.current) * (zoomTarget.current - zoomRef.current) < 0) requested = nextZoom(zoomRef.current);
+    const target = clamp(requested, MIN_CROP_ZOOM, maxZoom);
+    const frame = stage.getBoundingClientRect(), rect = image.getBoundingClientRect();
+    const clientX = anchorPoint?.clientX ?? frame.left + stage.clientWidth / 2;
+    const clientY = anchorPoint?.clientY ?? frame.top + stage.clientHeight / 2;
+    const x = focusPoint?.x ?? (clientX - rect.left) / rect.width;
+    const y = focusPoint?.y ?? (clientY - rect.top) / rect.height;
+    const motion = { x, y, clientX: rect.left + x * rect.width, clientY: rect.top + y * rect.height, targetX: clientX, targetY: clientY };
+    zoomTarget.current = target;
+    zoomMotion.current = motion;
+    const commit = (zoom, anchor) => {
+      pendingAnchor.current = anchor;
+      const sameSize = Math.abs(zoom - zoomRef.current) < 0.0000001;
+      zoomRef.current = zoom;
+      setCropZoom(zoom);
+      // Fit/selection focus can pan without changing the zoom percentage.
+      if (sameSize) { applyAnchor(anchor); pendingAnchor.current = null; }
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current);
+      animationFrame.current = null;
+      commit(target, { x, y, clientX, clientY });
+      stage.removeAttribute("data-zooming");
       return;
     }
+    if (animationFrame.current !== null) return;
+    stage.dataset.zooming = "true";
+    let last = performance.now();
+    const animate = now => {
+      const active = zoomMotion.current;
+      if (!active) { animationFrame.current = null; return; }
+      const ease = 1 - Math.exp(-Math.min(Math.max(now - last, 1), 64) / 45);
+      last = now;
+      const ratio = Math.log(zoomTarget.current / zoomRef.current);
+      const done = Math.abs(ratio) < .0003 && Math.abs(active.targetX - active.clientX) + Math.abs(active.targetY - active.clientY) < .15;
+      const zoom = done ? zoomTarget.current : zoomRef.current * Math.exp(ratio * ease);
+      active.clientX = done ? active.targetX : active.clientX + (active.targetX - active.clientX) * ease;
+      active.clientY = done ? active.targetY : active.clientY + (active.targetY - active.clientY) * ease;
+      // Commit the resize and its layout-effect correction in this frame.
+      // The next wheel event must read the same camera that was just painted.
+      flushSync(() => commit(zoom, { x: active.x, y: active.y, clientX: active.clientX, clientY: active.clientY }));
+      if (done) { animationFrame.current = null; stage.removeAttribute("data-zooming"); }
+      else animationFrame.current = requestAnimationFrame(animate);
+    };
+    animationFrame.current = requestAnimationFrame(animate);
+  }, [maxZoom, imageSize, applyAnchor]);
 
-    const stageRect = stage.getBoundingClientRect();
-    const imageRect = imgRef.current?.getBoundingClientRect();
-    const clientX = anchorPoint?.clientX ?? stageRect.left + stage.clientWidth / 2;
-    const clientY = anchorPoint?.clientY ?? stageRect.top + stage.clientHeight / 2;
-    if (imageRect?.width && imageRect?.height) {
-      pendingAnchor.current = {
-        x: clamp((clientX - imageRect.left) / imageRect.width, 0, 1),
-        y: clamp((clientY - imageRect.top) / imageRect.height, 0, 1), clientX, clientY,
-      };
-    }
-    zoomRef.current = zoomValue;
-    setCropZoom(zoomValue);
-  }, [maxZoom]);
-
-  // Apply scroll correction after React lays out the resized image, before
-  // paint. Anchor to image coordinates, never to changing scrollbar extents.
   useLayoutEffect(() => {
-    const anchor = pendingAnchor.current;
+    if (!show || !imageSize || !stageSize.width || !stageSize.height) return;
+    const key = `${imageSize.width}:${imageSize.height}:${stageSize.width}:${stageSize.height}:${showCropGuideIntro}`;
+    if (initialView.current === key) return;
+    initialView.current = key;
+    stopZoom();
     const stage = stageRef.current;
-    const image = imgRef.current;
-    if (!anchor || !stage || !image) return;
-    const rect = image.getBoundingClientRect();
-    stage.scrollLeft += rect.left + rect.width * anchor.x - anchor.clientX;
-    stage.scrollTop += rect.top + rect.height * anchor.y - anchor.clientY;
-    pendingAnchor.current = null;
-  }, [displayWidth, displayHeight]);
+    const rect = stage.getBoundingClientRect();
+    applyAnchor({ x: .5, y: .5, clientX: rect.left + stage.clientWidth / 2, clientY: rect.top + stage.clientHeight / 2 });
+  }, [show, showCropGuideIntro, imageSize, stageSize, stopZoom, applyAnchor]);
 
-  const setZoomKeepingCenter = useCallback((nextZoom) => {
-    setZoomKeepingPoint(nextZoom);
-  }, [setZoomKeepingPoint]);
+  // Correct after the image is resized, before paint. Keeping the crop in
+  // percentage coordinates preserves the same source pixels throughout.
+  useLayoutEffect(() => {
+    if (pendingAnchor.current) { applyAnchor(pendingAnchor.current); pendingAnchor.current = null; }
+  }, [displayWidth, displayHeight, applyAnchor]);
+
+  const setZoomKeepingCenter = useCallback(nextZoom => setZoomKeepingPoint(nextZoom), [setZoomKeepingPoint]);
+  const fitImage = useCallback(() => setZoomKeepingPoint(1, null, { x: .5, y: .5 }), [setZoomKeepingPoint]);
+  const focusSelection = () => {
+    if (!completedCrop?.width || !completedCrop?.height || !imageSize) return;
+    const scale = Math.min((stageSize.width - 2 * CROP_STAGE_PADDING) / (imageSize.width * completedCrop.width / 100), (stageSize.height - 2 * CROP_STAGE_PADDING) / (imageSize.height * completedCrop.height / 100));
+    setZoomKeepingPoint(scale / fitScale, null, { x: (completedCrop.x + completedCrop.width / 2) / 100, y: (completedCrop.y + completedCrop.height / 2) / 100 });
+  };
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -272,40 +344,28 @@ const CropModal = memo(function CropModal({
     const handleWheel = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (isSaving || !e.deltaY) return;
-      // Accumulate trackpad events instead of dropping them or treating each
-      // tiny delta as a full mouse-wheel notch. One layout update per frame.
+      if (isSaving || showCropGuideIntro || panGesture.current || selectionDragging.current || !e.deltaY) return;
+      // Read the position from each event. Only the animation loop paints, so
+      // moving the cursor between wheel events immediately changes the anchor.
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stage.clientHeight : 1;
-      wheelDelta.current += e.deltaY * unit;
-      wheelPoint.current = { clientX: e.clientX, clientY: e.clientY };
-      if (wheelFrame.current !== null) return;
-      wheelFrame.current = requestAnimationFrame(() => {
-        wheelFrame.current = null;
-        const delta = clamp(wheelDelta.current, -400, 400);
-        wheelDelta.current = 0;
-        setZoomKeepingPoint(z => z * Math.exp(-delta * 0.002), wheelPoint.current);
-      });
+      const delta = clamp(e.deltaY * unit * (e.ctrlKey ? 4 : 1), -160, 160);
+      setZoomKeepingPoint(z => z * Math.exp(-delta * 0.0015), { clientX: e.clientX, clientY: e.clientY });
     };
 
     stage.addEventListener("wheel", handleWheel, { passive: false, capture: true });
-    return () => {
-      stage.removeEventListener("wheel", handleWheel, true);
-      if (wheelFrame.current !== null) cancelAnimationFrame(wheelFrame.current);
-      wheelFrame.current = null;
-      wheelDelta.current = 0;
-    };
-  }, [setZoomKeepingPoint, show, isSaving]);
+    return () => stage.removeEventListener("wheel", handleWheel, true);
+  }, [setZoomKeepingPoint, show, isSaving, showCropGuideIntro]);
 
   useEffect(() => {
     if (!show) return;
     const onKeyDown = event => {
-      if (event.target.closest?.('input, textarea, select, button, [contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey || showCropGuideIntro || isSaving) return;
+      if (event.target.closest?.('input, textarea, select, button, [contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey || showCropGuideIntro || isSaving || selectionDragging.current) return;
       if (event.code === "Space") { event.preventDefault(); setSpaceHeld(true); }
       if (event.key.toLowerCase() === "h") setCropTool("hand");
       if (event.key.toLowerCase() === "c") setCropTool("crop");
       if (event.key === "+" || event.key === "=") { event.preventDefault(); setZoomKeepingCenter(z => z * CROP_ZOOM_FACTOR); }
       if (event.key === "-") { event.preventDefault(); setZoomKeepingCenter(z => z / CROP_ZOOM_FACTOR); }
-      if (event.key === "0") { event.preventDefault(); setZoomKeepingCenter(1); }
+      if (event.key === "0") { event.preventDefault(); fitImage(); }
       if (event.key === "1") { event.preventDefault(); setZoomKeepingCenter(1 / fitScale); }
     };
     const release = () => { setSpaceHeld(false); panGesture.current = null; stageRef.current?.removeAttribute("data-panning"); };
@@ -314,13 +374,15 @@ const CropModal = memo(function CropModal({
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", release);
     return () => { window.removeEventListener("keydown", onKeyDown); window.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", release); };
-  }, [show, showCropGuideIntro, isSaving, fitScale, setZoomKeepingCenter]);
+  }, [show, showCropGuideIntro, isSaving, fitScale, setZoomKeepingCenter, fitImage]);
 
   const handlePanStart = event => {
+    if (event.button === 0 || event.button === 1) stopZoom();
     if (isSaving || !(event.button === 1 || (event.button === 0 && isPanTool))) return;
     event.preventDefault();
     event.stopPropagation();
     const stage = stageRef.current;
+    stage.focus({ preventScroll: true });
     stage.setPointerCapture(event.pointerId);
     stage.dataset.panning = "true";
     panGesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
@@ -353,6 +415,7 @@ const CropModal = memo(function CropModal({
       return;
     }
 
+    stopZoom();
     setIsSaving(true);
     setCropError("");
 
@@ -424,7 +487,7 @@ const CropModal = memo(function CropModal({
     } finally {
       setIsSaving(false);
     }
-  }, [completedCrop, isSaving, project, supabase, onClose, onCropApplied, onLoginRequired]);
+  }, [completedCrop, isSaving, project, supabase, onClose, onCropApplied, onLoginRequired, stopZoom]);
 
   if (!show || !project) return null;
 
@@ -469,21 +532,22 @@ const CropModal = memo(function CropModal({
               <div className="crop-toolbar-right">
                 <span>{cropSizeLabel}</span>
                 <div className={viewportStyles.tools} role="group" aria-label="Crop canvas tools">
-                  <button type="button" onClick={() => setCropTool("crop")} aria-label="Crop tool" aria-pressed={cropTool === "crop"} title="Crop (C)"><Crosshair size={15} /></button>
-                  <button type="button" onClick={() => setCropTool("hand")} aria-label="Pan tool" aria-pressed={cropTool === "hand"} title="Hand (H) · Hold Space to pan"><Hand size={15} /></button>
+                  <button type="button" onClick={() => setCropTool("crop")} aria-label="Crop tool" disabled={isSaving} aria-pressed={cropTool === "crop"} title="Crop (C)"><Crosshair size={15} /></button>
+                  <button type="button" onClick={() => setCropTool("hand")} aria-label="Pan tool" disabled={isSaving} aria-pressed={cropTool === "hand"} title="Hand (H) · Hold Space to pan"><Hand size={15} /></button>
                 </div>
                 <div className={`crop-zoom-controls ${viewportStyles.controls}`} role="group" aria-label="Crop zoom controls">
-                  <button type="button" onClick={handleResetSelection} aria-label="Reset selection" title="Clear crop selection">
+                  <button type="button" onClick={handleResetSelection} disabled={isSaving} aria-label="Reset selection" title="Clear crop selection">
                     <RotateCcw size={12} />
                   </button>
-                  <button type="button" onClick={() => setZoomKeepingCenter(z => z / CROP_ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)" disabled={cropZoom <= MIN_CROP_ZOOM}>
+                  <button type="button" onClick={() => setZoomKeepingCenter(z => z / CROP_ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)" disabled={isSaving || !imageSize || cropZoom <= MIN_CROP_ZOOM}>
                     <Minus size={12} />
                   </button>
-                  <button type="button" className={viewportStyles.percentage} onClick={() => setZoomKeepingCenter(1 / fitScale)} aria-label="Actual size, 100 percent" title="Actual pixels (1)"><strong>{Math.round(fitScale * cropZoom * 100)}%</strong></button>
-                  <button type="button" onClick={() => setZoomKeepingCenter(z => z * CROP_ZOOM_FACTOR)} aria-label="Zoom in" title="Zoom in (+)" disabled={cropZoom >= maxZoom}>
+                  <button type="button" className={viewportStyles.percentage} onClick={() => setZoomKeepingCenter(1 / fitScale)} disabled={isSaving || !imageSize} aria-label="Actual size, 100 percent" title="Actual pixels (1)"><strong>{Math.round(fitScale * cropZoom * 100)}%</strong></button>
+                  <button type="button" onClick={() => setZoomKeepingCenter(z => z * CROP_ZOOM_FACTOR)} aria-label="Zoom in" title="Zoom in (+)" disabled={isSaving || !imageSize || cropZoom >= maxZoom}>
                     <Plus size={12} />
                   </button>
-                  <button type="button" className={viewportStyles.fit} onClick={() => setZoomKeepingCenter(1)} aria-label="Fit image" title="Fit image (0)">
+                  <button type="button" onClick={focusSelection} aria-label="Zoom to selection" title="Zoom to crop selection" disabled={!completedCrop?.width || isSaving}><Crosshair size={14} /></button>
+                  <button type="button" className={viewportStyles.fit} onClick={fitImage} disabled={isSaving || !imageSize} aria-label="Fit image" title="Fit image (0)">
                     <Maximize size={12} />
                     <span>Fit</span>
                   </button>
@@ -496,14 +560,11 @@ const CropModal = memo(function CropModal({
               onPointerDownCapture={handlePanStart} onPointerMoveCapture={handlePanMove}
               onPointerUpCapture={handlePanEnd} onPointerCancel={handlePanEnd} onLostPointerCapture={handlePanEnd}
               onAuxClick={event => { if (event.button === 1) event.preventDefault(); }}>
+              <div className={viewportStyles.scrollPlane} style={{ width: (displayWidth || 1) + surfaceOffsetX * 2, height: (displayHeight || 1) + surfaceOffsetY * 2 }}>
               <div
-                className="crop-zoom-surface"
-                style={{
-                  width: displayWidth ? `${displayWidth}px` : "1px",
-                  height: displayHeight ? `${displayHeight}px` : "1px",
-                  marginLeft: `${surfaceOffsetX}px`,
-                  marginTop: `${surfaceOffsetY}px`,
-                }}
+                ref={surfaceRef}
+                className={`crop-zoom-surface ${viewportStyles.imageSurface}`}
+                style={{ width: displayWidth || 1, height: displayHeight || 1, left: surfaceOffsetX, top: surfaceOffsetY }}
               >
                 <CropSelectionCanvas
                   imageRef={imgRef}
@@ -516,6 +577,7 @@ const CropModal = memo(function CropModal({
                   onCropStart={handleCropStart}
                   onCropComplete={handleCropComplete}
                 />
+              </div>
               </div>
             </div>
           </div>
@@ -585,13 +647,13 @@ const CropModal = memo(function CropModal({
             </div>
           </div>
           {project?.generated_image_url && (
-            <button className="btn-secondary crop-secondary-action" onClick={onClose} disabled={isSaving}>Cancel</button>
+            <button className="ui-cancel btn-secondary crop-secondary-action" onClick={onClose} disabled={isSaving}>Cancel</button>
           )}
           <button
             type="button"
             className="crop-secondary-action crop-reset-action"
             disabled={isSaving}
-            onClick={() => { handleResetSelection(); setZoomKeepingCenter(DEFAULT_CROP_ZOOM); }}
+            onClick={() => { handleResetSelection(); setZoomKeepingPoint(DEFAULT_CROP_ZOOM, null, { x: .5, y: .5 }); }}
           >
             <RotateCcw size={13} />
             Reset
