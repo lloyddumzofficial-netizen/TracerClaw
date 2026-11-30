@@ -679,7 +679,9 @@ export default function StartScreen() {
         const snapshot = homeDashboardSnapshot?.owner === session.user.id ? homeDashboardSnapshot : null;
         if (snapshot) {
           const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
-          setRecentProjects(snapshot.projects?.filter(project => Date.parse(project.created_at) >= cutoff) ?? []);
+          setRecentProjects(snapshot.projects?.filter(project => project.expires_at
+            ? Date.parse(project.expires_at) > Date.now()
+            : Date.parse(project.created_at) >= cutoff) ?? []);
           setCredits(snapshot.credits);
           if (snapshot.projects) setIsLoadingProjects(false);
         }

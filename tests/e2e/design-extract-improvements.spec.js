@@ -145,14 +145,16 @@ test("returning home keeps projects and the balance visible during refresh", asy
   await expect(page.getByRole("button", { name: /41 Claws available/ })).toBeVisible();
 });
 
-test("reloading home keeps the recent projects grid aligned while requests are pending", async ({ page }) => {
+test("recent project expiry dates stay aligned during reload and appear in All Projects", async ({ page }) => {
   await session(page);
   await page.addInitScript(() => {
     localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
+    localStorage.setItem("ai_disclaimer_seen", "true");
   });
   const projects = Array.from({ length: 6 }, (_, index) => ({
     id: `refresh-${index}`, name: `Project ${index}`, trace_type: "design_extract",
     created_at: new Date().toISOString(), original_image_url: "https://improvements.test/source.png",
+    ...(index === 0 && { expires_at: new Date(Date.now() + 86400000).toISOString() }),
   }));
   let pause = false;
   let release;
@@ -199,6 +201,14 @@ test("reloading home keeps the recent projects grid aligned while requests are p
   const projectCard = page.getByRole("button", { name: /Project 0/ });
   await expect(projectCard).toBeVisible();
   expect(await measureThumbnails()).toEqual(loadingBounds);
+  await expect(projectCard.locator("time")).toHaveAttribute("datetime", projects[0].expires_at);
+  await expect(projectCard.locator("time")).toHaveCSS("color", "rgb(244, 244, 241)");
+  await expect(projectCard.locator(".recent-tool-label")).toHaveCSS("color", "rgb(146, 149, 145)");
+  await expect(page.getByRole("button", { name: /Project 1/ }).locator("time")).toHaveAttribute("datetime",
+    new Date(Date.parse(projects[1].created_at) + 3 * 86400000).toISOString());
+  await page.getByRole("button", { name: "View all projects" }).click();
+  await expect(page.getByRole("dialog", { name: "All Projects" }).getByRole("button", { name: /Project 0/ }).locator("time"))
+    .toHaveAttribute("datetime", projects[0].expires_at);
 });
 
 test("Design Refined resumes the batch and makes every option available without confirmation", async ({ page }) => {

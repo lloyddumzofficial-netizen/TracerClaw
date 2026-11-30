@@ -5059,8 +5059,7 @@
 }
 .start-screen-container:not(.has-guest-home) .recent-card:hover { transform: translateY(-2px); border-color: rgba(255, 213, 0, .3) !important; background: #151617 !important; }
 .start-screen-container:not(.has-guest-home) .recent-thumb { height: 126px; border-bottom-color: rgba(255, 255, 255, .075); background-color: #0c0d0e; }
-.start-screen-container:not(.has-guest-home) .recent-info { min-height: 43px; box-sizing: border-box; padding: 9px 10px; background: rgba(255, 255, 255, .022); }
-.start-screen-container:not(.has-guest-home) .skeleton-card .recent-info { min-height: 51px; }
+.start-screen-container:not(.has-guest-home) .recent-info { min-height: 68px; box-sizing: border-box; padding: 9px 10px; background: rgba(255, 255, 255, .022); }
 .start-screen-container:not(.has-guest-home) .recent-name { color: #d9d8d4; font-size: 11px; font-weight: 620; letter-spacing: 0; text-transform: none; }
 .start-screen-container:not(.has-guest-home) .dots-btn { color: #777976; }
 
@@ -10095,6 +10094,9 @@ html[data-member-home-pending="true"] .start-screen-container.has-guest-home { v
 .recent-project-copy { flex:1; min-width:0; display:grid; gap:4px; }
 .recent-tool-label { display:flex; align-items:center; gap:4px; color:#929591; font-size:10px; line-height:1.3; font-weight:400; letter-spacing:0; white-space:nowrap; }
 .recent-tool-label svg { flex-shrink:0; }
+.recent-project-expiry { position:relative; display:flex; align-items:center; gap:4px; color:#F4F4F1; font-size:10px; font-weight:500; line-height:1.3; white-space:nowrap; }
+.recent-project-expiry::before { content:""; position:absolute; inset:-2px 0 auto; border-top:1px solid #333333; }
+.recent-project-expiry svg { flex-shrink:0; color:#929591; }
 .workspace-opening-overlay { background: #08090Acc !important; backdrop-filter: blur(6px); }
 .workspace-opening-card { width: min(420px, calc(100vw - 40px)); box-sizing: border-box; padding: 24px; display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; background: #111315; border: 2px solid #333333; border-radius: 12px; color: #F4F4F1; box-shadow: 0 16px 48px #08090A66; }
 .workspace-opening-icon { width: 52px; height: 52px; display: grid; place-items: center; position: relative; flex-shrink: 0; color: #F4F4F1; background: #1A1C1E; border-radius: 50%; }

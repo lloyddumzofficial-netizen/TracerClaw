@@ -14,6 +14,19 @@ const PROJECT_TOOLS = {
   upscale: { label: "Image Upscale", Icon: Scan },
 };
 
+const RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
+const expiryDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+const expiryDetails = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
+
+function ProjectExpiry({ project }) {
+  const expiresAt = project.expires_at ? Date.parse(project.expires_at) : Date.parse(project.created_at) + RETENTION_MS;
+  if (!Number.isFinite(expiresAt)) return null;
+  return <time className="recent-project-expiry" dateTime={new Date(expiresAt).toISOString()}
+    title={`Expires ${expiryDetails.format(expiresAt)} (local time)`}>
+    <Clock size={11} aria-hidden="true" />Expires {expiryDate.format(expiresAt)}
+  </time>;
+}
+
 function ProjectToolLabel({ traceType }) {
   const tool = PROJECT_TOOLS[traceType];
   if (!tool) return null;
@@ -129,6 +142,7 @@ const RecentProjects = memo(function RecentProjects({
                       <div className="recent-project-copy">
                         <div className="recent-name" title={proj.name}>{proj.name}</div>
                         <ProjectToolLabel traceType={proj.workspaceMode === "refine" ? "design_refined" : proj.trace_type} />
+                        <ProjectExpiry project={proj} />
                       </div>
                       <div className="menu-container" onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === proj.id ? null : proj.id); }}>
                         <button className="dots-btn"><MoreVertical size={16} /></button>
@@ -194,6 +208,7 @@ const RecentProjects = memo(function RecentProjects({
                 <div className="recent-thumb skeleton-thumb" />
                 <div className="recent-info">
                   <div className="recent-project-copy">
+                    <span className="skeleton-text" />
                     <span className="skeleton-text" />
                     <span className="skeleton-text" />
                   </div>
