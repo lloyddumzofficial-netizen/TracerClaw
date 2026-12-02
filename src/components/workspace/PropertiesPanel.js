@@ -697,14 +697,15 @@ const PropertiesPanel = memo(function PropertiesPanel({
 
       {!agent && (
         <div className={panelStyles.printChecklistSlot}>
-          <aside className={panelStyles.printChecklist} aria-label={checklistTitle}>
+          <aside className={panelStyles.printChecklist} data-print-ready={hasSvg || undefined} aria-label={checklistTitle}>
             <h3><ListChecks size={15} aria-hidden="true" /> {checklistTitle}</h3>
             <ul role="list">
               <li><CheckIcon size={13} aria-hidden="true" /><span>{hasSvg ? "Check details at print size." : "Keep the full design inside the crop."}</span></li>
               <li><CheckIcon size={13} aria-hidden="true" /><span>{hasSvg ? "Check fit on your panel template." : completeDesign ? "Leave room around fine details." : "Leave room around small text and thin lines."}</span></li>
             </ul>
+            {hasSvg && <p className={panelStyles.printNote}>Confirm final dimensions with your print shop.</p>}
           </aside>
-          <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>
+          {!hasSvg && <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>}
         </div>
       )}
       {agent && <aside className="pp-agent-card" aria-label={agent.label}>

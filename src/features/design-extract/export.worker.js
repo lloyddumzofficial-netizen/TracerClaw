@@ -43,18 +43,12 @@ self.onmessage = async ({ data: { format, manifest, files, source } }) => {
             const canvas=new OffscreenCanvas(right-left,bottom-top),context=canvas.getContext('2d');
             context.translate(placement.x-left,placement.y-top);context.scale(placement.scale,placement.scale);
             context.beginPath();context.rect(0,0,doc.width,doc.height);context.clip();
-            const { fill, gradient, d, paths } = doc.shapes[i];
-            if (gradient) {
-              const startX = gradient.horizontal && gradient.reverse ? maxX : minX;
-              const startY = !gradient.horizontal && gradient.reverse ? maxY : minY;
-              const endX = gradient.horizontal ? (gradient.reverse ? minX : maxX) : startX;
-              const endY = gradient.horizontal ? startY : (gradient.reverse ? minY : maxY);
-              const paint = context.createLinearGradient(...[startX, startY, endX, endY].map((value, index) =>
-                (value - (index % 2 ? placement.y : placement.x)) / placement.scale
-              ));
-              gradient.colorStops.forEach(({ color, location }, index) => {
-                paint.addColorStop(location, `rgba(${color.r},${color.g},${color.b},${gradient.opacityStops[index].opacity})`);
-              });
+            const { fill, gradientPaint, d, paths } = doc.shapes[i];
+            if (gradientPaint) {
+              const paint = context.createLinearGradient(...gradientPaint.coordinates);
+              for (const { color, position, opacity } of gradientPaint.stops) {
+                paint.addColorStop(position, `rgba(${color.r},${color.g},${color.b},${opacity})`);
+              }
               context.fillStyle = paint;
             } else {
               context.fillStyle = `rgb(${fill.r},${fill.g},${fill.b})`;

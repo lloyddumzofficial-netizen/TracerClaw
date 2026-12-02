@@ -175,6 +175,19 @@
   line-height: 1.4;
 }
 
+.printChecklist[data-print-ready] h3 {
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+
+.printChecklist[data-print-ready] h3 svg { color: #929591; }
+.printChecklist[data-print-ready] ul { color: #F4F4F1; }
+.printChecklist[data-print-ready] li svg { color: #929591; }
+.printChecklist[data-print-ready] .printNote {
+  border-top: 1px solid #333333;
+  padding-top: 4px;
+}
+
 @container (max-height: 820px) {
   .printChecklistSlot { padding: 7px 14px; }
 }

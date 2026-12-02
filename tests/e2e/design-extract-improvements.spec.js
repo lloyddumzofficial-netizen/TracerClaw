@@ -201,13 +201,62 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   const projectCard = page.getByRole("button", { name: /Project 0/ });
   await expect(projectCard).toBeVisible();
   expect(await measureThumbnails()).toEqual(loadingBounds);
-  await expect(projectCard.locator("time")).toHaveAttribute("datetime", projects[0].expires_at);
-  await expect(projectCard.locator("time")).toHaveCSS("color", "rgb(244, 244, 241)");
-  await expect(projectCard.locator(".recent-tool-label")).toHaveCSS("color", "rgb(146, 149, 145)");
-  await expect(page.getByRole("button", { name: /Project 1/ }).locator("time")).toHaveAttribute("datetime",
+  await expect(page.locator(".home-hero-inner")).toHaveCSS("max-width", "1200px");
+  const topSpacing = await page.locator(".home-hero-inner").evaluate(element => parseFloat(getComputedStyle(element).paddingBlockStart));
+  expect(topSpacing).toBeGreaterThanOrEqual(16);
+  expect(topSpacing).toBeLessThanOrEqual(24);
+  expect(loadingBounds[0].width).toBeGreaterThan(175);
+  expect(loadingBounds[0].width).toBeLessThan(195);
+  await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toHaveCSS("height", "36px");
+  await expect(page.locator(".recent-projects > .recent-grid")).toHaveCSS("gap", "6px");
+  const upload = page.getByRole("region", { name: "Upload files" });
+  const uploadWidth = await upload.evaluate(element => element.getBoundingClientRect().width / element.parentElement.getBoundingClientRect().width);
+  expect(uploadWidth).toBeCloseTo(1, 2);
+  const uploadBottom = await upload.evaluate(element => element.getBoundingClientRect().bottom);
+  const gridBottom = await page.locator(".recent-projects > .recent-grid").evaluate(element => element.getBoundingClientRect().bottom);
+  expect(Math.abs(uploadBottom - gridBottom)).toBeLessThan(2);
+  const newProject = page.locator(".hero-action-bar").getByRole("button", { name: "New Project", exact: true });
+  await expect(newProject).toHaveCSS("background-image", "none");
+  await expect(newProject).toHaveCSS("background-color", "rgb(26, 28, 30)");
+  await newProject.click();
+  const workspacePicker = page.getByRole("dialog", { name: "Choose a workspace" });
+  expect(await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
+    cards.slice(-2).map(card => card.dataset.workspaceCard))).toEqual(["garment", "design_extract"]);
+  const pickerRows = await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
+    cards.map(card => card.getBoundingClientRect().top));
+  expect(pickerRows[3]).toBeGreaterThan(pickerRows[0]);
+  for (const name of ["Garment Extract", "Design Extract"]) {
+    const card = workspacePicker.getByRole("button", { name, exact: true });
+    expect((await card.boundingBox()).height).toBeGreaterThanOrEqual(172);
+  }
+  await expect(workspacePicker).toHaveCSS("max-width", "960px");
+  await expect(workspacePicker).toHaveCSS("zoom", "1.1");
+  expect((await workspacePicker.boundingBox()).width).toBeCloseTo(1056, 0);
+  const desktopViewport = page.viewportSize();
+  for (const viewport of [{ width: 640, height: 520 }, { width: 390, height: 600 }]) {
+    await page.setViewportSize(viewport);
+    await expect(workspacePicker).toBeInViewport({ ratio: 1 });
+    expect(await workspacePicker.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(workspacePicker.getByRole("button", { name: "Design Extract", exact: true })).toBeAttached();
+  }
+  await page.setViewportSize(desktopViewport);
+  await page.keyboard.press("Escape");
+  await expect(workspacePicker).toBeHidden();
+  await expect(page.getByRole("button", { name: "Browse File" })).toHaveCSS("border-top-color", "rgb(203, 208, 220)");
+  await expect(projectCard.locator(".recent-project-created")).toHaveAttribute("datetime", projects[0].created_at);
+  const picker = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Browse File" }).click();
+  await picker;
+  const designPicker = page.waitForEvent("filechooser");
+  await page.locator(".hero-action-bar").getByRole("button", { name: "Design Extract", exact: true }).click();
+  expect(await (await designPicker).element().getAttribute("aria-label")).toBe("Upload Design Extract artwork");
+  await expect(projectCard.locator(".recent-project-expiry")).toHaveAttribute("datetime", projects[0].expires_at);
+  await expect(projectCard.locator(".recent-project-expiry")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(projectCard.locator(".recent-tool-label")).toHaveCSS("color", "rgb(171, 180, 197)");
+  await expect(page.getByRole("button", { name: /Project 1/ }).locator(".recent-project-expiry")).toHaveAttribute("datetime",
     new Date(Date.parse(projects[1].created_at) + 3 * 86400000).toISOString());
   await page.getByRole("button", { name: "View all projects" }).click();
-  await expect(page.getByRole("dialog", { name: "All Projects" }).getByRole("button", { name: /Project 0/ }).locator("time"))
+  await expect(page.getByRole("dialog", { name: "All Projects" }).getByRole("button", { name: /Project 0/ }).locator(".recent-project-expiry"))
     .toHaveAttribute("datetime", projects[0].expires_at);
 });
 

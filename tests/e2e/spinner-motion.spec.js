@@ -56,6 +56,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     await page.goto("/workspace/spinner-test");
     await page.getByRole('button', { name: 'Continue to crop', exact: true }).click();
     await page.getByRole("button", { name: "Close crop modal" }).click();
+    await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
     const button = page.getByRole("button", { name: /Download All \(ZIP\)/i });
     await button.click();
     await expect(button).toBeDisabled();

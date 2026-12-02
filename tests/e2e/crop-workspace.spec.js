@@ -80,6 +80,7 @@ test("crop reminder requires five seconds and appears again on every crop", asyn
   await expect(guide).toHaveCount(0);
   await drawCrop(page);
   await page.getByRole("button", { name: "Close crop modal", exact: true }).click();
+  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   await page.getByRole("button", { name: "Crop", exact: true }).click();
   await expect(guide).toBeVisible();
   await expect(guide.getByRole("button", { name: /Continue in [45]s/ })).toBeDisabled();

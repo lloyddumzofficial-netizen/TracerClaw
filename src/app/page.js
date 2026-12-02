@@ -22,7 +22,7 @@ import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
 
-import { ImageIcon as ImageIcon, MonitorIcon as Monitor, SignInIcon as LogIn, FilePlusIcon as FilePlus, UserIcon as User, TrashIcon as Trash2, SignOutIcon as LogOut, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, PlayIcon as Play, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, GiftIcon as Gift } from "@phosphor-icons/react/ssr";
+import { ImageIcon as ImageIcon, MonitorIcon as Monitor, SignInIcon as LogIn, FilePlusIcon as FilePlus, UserIcon as User, TrashIcon as Trash2, SignOutIcon as LogOut, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, PlayIcon as Play, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, GiftIcon as Gift, CloudArrowUpIcon as CloudUpload } from "@phosphor-icons/react/ssr";
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 import "./home.css";
@@ -625,7 +625,6 @@ export default function StartScreen() {
 
   // ─── Public Stats State ─────────────────────────────────────────────────────
   const [publicStats, setPublicStats] = useState({ totalUsers: 0, completedExtractions: null, reviewCount: 0, avatars: [] });
-  const [publicStatsStatus, setPublicStatsStatus] = useState("unavailable");
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState("");
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -934,7 +933,6 @@ export default function StartScreen() {
               reviewCount: cached.reviewCount || 0,
               avatars: cached.avatars || []
             });
-            setPublicStatsStatus("cached");
             return true;
           }
         } catch (cacheError) {
@@ -957,15 +955,13 @@ export default function StartScreen() {
               avatars: data.avatars || []
             };
             setPublicStats(nextStats);
-            setPublicStatsStatus("ready");
             localStorage.setItem(PUBLIC_STATS_CACHE_KEY, JSON.stringify(nextStats));
           } else {
-            if (!applyCachedStats()) setPublicStatsStatus("unavailable");
+            applyCachedStats();
           }
         })
         .catch((error) => {
-          const hasCachedStats = error?.name !== "AbortError" && applyCachedStats();
-          if (!hasCachedStats) setPublicStatsStatus("unavailable");
+          if (error?.name !== "AbortError") applyCachedStats();
         })
         .finally(() => {
           clearTimeout(statsTimeout);
@@ -1381,83 +1377,16 @@ export default function StartScreen() {
         />
       )}
       {user && <div className="home-hero-shell" style={{ position: "relative", width: "calc(100% + 40px)", marginLeft: "-20px", marginRight: "-20px", background: "#1a1a1a", paddingTop: "100px", paddingBottom: "40px", color: "#fff" }}>
-        <div className="home-hero-inner" style={{ maxWidth: "1200px", margin: "0 auto", padding: "0 20px", position: "relative", zIndex: 2 }}>
+        <div className="home-hero-inner" style={{ maxWidth: "1176px", margin: "0 auto", padding: "0 20px", position: "relative", zIndex: 2 }}>
 
           <div className="hero-section" style={{ justifyContent: "flex-start", margin: 0 }}>
             {/* LOGO AND UPLOAD BOX (ALWAYS VISIBLE) */}
             <div className="hero-left" style={{ margin: "0" }}>
-              <div className="start-logo" style={{ marginBottom: "30px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <img ref={heroLogoRef} tabIndex={-1} src="/logo.png" alt="DesaynClaw Logo" style={{ width: "350px", maxWidth: "100%", height: "auto", margin: 0 }} />
-
-                {/* Refined byline */}
-                <div className="hero-byline" style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "8px" }}>
-                  <span style={{ width: "20px", height: "1px", background: "rgba(255,255,255,0.15)", display: "inline-block" }} />
-                  <span style={{ fontSize: "11px", color: "rgba(255,255,255,0.3)", fontWeight: "500", letterSpacing: "2.5px", textTransform: "uppercase" }}>Developed by Desaynbro</span>
-                  <span style={{ width: "20px", height: "1px", background: "rgba(255,255,255,0.15)", display: "inline-block" }} />
-                </div>
-
-                {/* PUBLIC STATS — compact single-pill row */}
-                {(publicStats.totalUsers > 0 || publicStatsStatus !== "ready") && (
-                  <div className="public-stats-pill" style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0",
-                    marginTop: "24px",
-                    background: "rgba(255,255,255,0.04)",
-                    border: "1px solid rgba(255,255,255,0.08)",
-                    borderRadius: "100px",
-                    padding: "6px 14px 6px 6px",
-                  }}>
-                    {/* Avatar stack */}
-                    {publicStats.avatars.length > 0 && (
-                      <div style={{ display: "flex", alignItems: "center", marginRight: "10px" }}>
-                        {publicStats.avatars.map((url, i) => (
-                        <img key={i} src={url} alt="User" style={{ width: "28px", height: "28px", borderRadius: "50%", border: "2px solid rgba(255,255,255,0.08)", marginLeft: i > 0 ? "-9px" : "0", backgroundColor: "#2a2a2a", objectFit: "cover", zIndex: 10 - i }} />
-                        ))}
-                      </div>
-                    )}
-
-                    {/* User count */}
-                    {publicStats.totalUsers > 0 ? (
-                      <>
-                        <span style={{ fontSize: "13px", color: "#fff", fontWeight: "600", marginRight: "6px" }}>
-                          {publicStats.totalUsers.toLocaleString()}+
-                        </span>
-                        <span style={{ fontSize: "13px", color: "rgba(255,255,255,0.4)", fontWeight: "400", marginRight: "10px" }}>
-                          creatives
-                        </span>
-                      </>
-                    ) : (
-                      <span style={{ fontSize: "13px", color: "rgba(255,255,255,0.55)", fontWeight: "500", marginLeft: "8px", marginRight: "10px" }}>
-                        {publicStatsStatus === "unavailable" ? "Live stats unavailable locally" : "Loading community stats"}
-                      </span>
-                    )}
-
-                    {/* Dot divider */}
-                    {publicStats.reviewCount > 0 && (
-                      <span style={{ width: "3px", height: "3px", borderRadius: "50%", background: "rgba(255,255,255,0.2)", display: "inline-block", marginRight: "10px" }} />
-                    )}
-
-                    {/* Stars */}
-                    {publicStats.reviewCount > 0 && (
-                      <>
-                        <div style={{ display: "flex", gap: "2px", marginRight: "5px" }}>
-                          {[1, 2, 3, 4, 5].map((_, i) => (
-                            <svg key={i} width="11" height="11" viewBox="0 0 24 24" fill="#FFD700" xmlns="http://www.w3.org/2000/svg">
-                              <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
-                            </svg>
-                          ))}
-                        </div>
-                        <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.35)", fontWeight: "400" }}>
-                          {publicStats.reviewCount} reviews
-                        </span>
-                      </>
-                    )}
-                  </div>
-                )}
+              <div className="start-logo" style={{ marginBottom: "20px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
+                <img ref={heroLogoRef} tabIndex={-1} src="/logo.png" alt="DesaynClaw Logo" style={{ width: "378px", maxWidth: "100%", height: "auto", margin: 0 }} />
 
                 {/* Description */}
-                <p className="hero-copy" style={{ fontSize: "15px", color: "rgba(255,255,255,0.55)", textAlign: "center", marginTop: "20px", maxWidth: "500px", lineHeight: "1.65", textWrap: "balance", fontWeight: "400" }}>
+                <p className="hero-copy" style={{ fontSize: "15px", color: "rgba(255,255,255,0.55)", textAlign: "center", marginTop: "5px", maxWidth: "500px", lineHeight: "1.65", textWrap: "balance", fontWeight: "400" }}>
                   Instantly transform your raster images (PNG, JPG) into ultra-clean, scalable vector graphics (SVG) using our advanced AI neural engine.
                 </p>
               </div>
@@ -1469,8 +1398,11 @@ export default function StartScreen() {
                 <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } fileInputRef.current.click(); }} disabled={isUploading}>
                   {isUploading ? <><Monitor size={15} className="animate-pulse" /> Uploading...</> : <><Monitor size={15} /> Open PC</>}
                 </button>
-                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } setShowQrModal(true); }} disabled={isUploading}>
-                  <Scan size={15} /> Scan Phone
+                <button type="button" className="start-btn" onClick={event => {
+                  event.stopPropagation();
+                  if (!requireDesktopTool()) designFileInputRef.current?.click();
+                }} disabled={isUploading || !designExtractEnabled}>
+                  <Layers size={15} /> Design Extract
                 </button>
                 <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } router.push('/upscale'); }} disabled={isUploading}>
                   <ImageIcon size={15} /> Image Upscale
@@ -1480,30 +1412,26 @@ export default function StartScreen() {
                 </button>
               </div>
 
-              <div className="hero-upload-box"
-                style={{ flex: 1, background: "#2a2a2a", padding: "30px", borderRadius: "0", border: "2px dashed #444", boxShadow: "none", textAlign: "center" }}
-                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (e.dataTransfer.files?.length > 0) {
-                    openModalWithFile(e.dataTransfer.files[0]);
-                  }
-                }}
-              >
-                <div style={{ marginBottom: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
-                  <input type="checkbox" id="aiEnhance" defaultChecked style={{ width: "16px", height: "16px", accentColor: "#FFD700" }} />
-                  <label htmlFor="aiEnhance" style={{ fontSize: "14px", color: "#ccc", cursor: "var(--dc-cursor-pointer, pointer)" }}><strong>Enhance image with AI</strong> (Removes noise)</label>
+              <section className={dashboardStyles.uploadCard} aria-label="Upload files"
+                onDragOver={event => { event.preventDefault(); event.stopPropagation(); }}
+                onDrop={event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (event.dataTransfer.files?.length) openModalWithFile(event.dataTransfer.files[0]);
+                }}>
+                <header className={dashboardStyles.uploadHeading}>
+                  <span><CloudUpload size={19} aria-hidden="true" /></span>
+                  <div><h2>Upload files</h2><p>Select an image to start a project.</p></div>
+                </header>
+                <div className={dashboardStyles.dropZone}>
+                  <CloudUpload size={25} aria-hidden="true" />
+                  <div><p>Choose a file or drag &amp; drop it here</p><small>PNG, JPG, JPEG, and WebP</small></div>
+                  <button type="button" disabled={isUploading} onClick={event => {
+                    event.stopPropagation();
+                    if (!requireDesktopTool()) fileInputRef.current.click();
+                  }}>{isUploading ? "Uploading…" : "Browse File"}</button>
                 </div>
-
-                <button className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } fileInputRef.current.click(); }} disabled={isUploading} style={{ background: "transparent", color: "#e0e0e0", border: "1px solid #444", borderRadius: "0", fontSize: "16px", padding: "16px 24px", width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", fontWeight: "500", transition: "all 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "#333"} onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}>
-                  {isUploading ? <><Monitor size={18} className="animate-pulse" /> Uploading...</> : <><Monitor size={18} /> Upload Images</>}
-                </button>
-                <div style={{ marginTop: "15px", display: "flex", flexDirection: "column", gap: "4px", alignItems: "center" }}>
-                  <span style={{ color: "#888", fontSize: "14px" }}>or drop an image</span>
-                  <span style={{ color: "#555", fontSize: "12px", fontFamily: "var(--font-manrope), 'Segoe UI', Arial, sans-serif" }}>.png, .jpg, .jpeg, .webp</span>
-                </div>
-              </div>
+              </section>
             </div>
 
             {/* RIGHT PANEL — Recent Projects (logged in) OR Sample Extractions (guest) */}

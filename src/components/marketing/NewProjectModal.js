@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { TShirtIcon as Shirt, SparkleIcon as Sparkles, XIcon as X, CaretLeftIcon as ChevronLeft, ArrowRightIcon as ArrowRight } from "@phosphor-icons/react/ssr";
+import { TShirtIcon as Shirt, XIcon as X, CaretLeftIcon as ChevronLeft, ArrowRightIcon as ArrowRight } from "@phosphor-icons/react/ssr";
 import useDialogFocus from "@/hooks/useDialogFocus";
 import modalStyles from "./NewProjectModal.module.css";
 import WorkspaceToolThumbnail from "./WorkspaceToolThumbnail";
@@ -77,7 +77,7 @@ function TraceOptionCard({ value, current, onChange, title, description, badge, 
       <div className={modalStyles.traceOptionCopy}>
         <div className={modalStyles.traceOptionTitle}>
           <p style={{ margin: "0 0 3px 0", color: active ? "#fff" : "#bbb", fontSize: "13px", fontWeight: 600, transition: "color 0.18s" }}>{title}</p>
-          {badge && <span className={modalStyles.featureBadge}><Sparkles size={10} aria-hidden="true" />{badge}</span>}
+          {badge && <span className={modalStyles.featureBadge}>{badge}</span>}
         </div>
         <p style={{ margin: 0, fontSize: "11.5px", color: "#666", lineHeight: 1.6 }}>{description}</p>
         {featureNote && <p className={modalStyles.featureNote}>{featureNote}</p>}
@@ -98,7 +98,7 @@ function CategoryCard({ onClick, artwork, title, description, badge }) {
       aria-label={title}
       onKeyDown={event => activateOnKeyboard(event, onClick)}
     >
-      {badge && <span className={modalStyles.badge} data-badge={badge.toLowerCase()}>{badge}</span>}
+      {badge && <span className={`${modalStyles.featureBadge} ${modalStyles.badge}`}>{badge}</span>}
       <WorkspaceToolThumbnail tool={artwork} className={modalStyles.artwork} />
       <div className={modalStyles.cardCopy}>
         <h3 className={modalStyles.cardTitle}>{title}</h3>
@@ -212,7 +212,7 @@ const NewProjectModal = memo(function NewProjectModal({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
-          maxWidth: step === "category" ? 1280 : 480,
+          maxWidth: step === "category" ? 960 : 480,
           position: "relative",
           transition: "max-width 0.32s cubic-bezier(0.4,0,0.2,1)",
           width: "calc(100vw - 32px)",
@@ -231,8 +231,8 @@ const NewProjectModal = memo(function NewProjectModal({
           style={{
             position: "absolute", top: 14, right: 14,
             background: "none", border: "1.5px solid transparent",
-            color: "#505050", cursor: "var(--dc-cursor-pointer, pointer)",
-            display: "flex", borderRadius: "8px", padding: 5,
+            color: "#929591", cursor: "var(--dc-cursor-pointer, pointer)",
+            display: "flex", borderRadius: "8px", padding: 8,
             transition: "all 0.2s ease",
           }}
           onMouseEnter={(e) => {
@@ -241,7 +241,7 @@ const NewProjectModal = memo(function NewProjectModal({
             e.currentTarget.style.background = "rgba(255,255,255,0.05)";
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.color = "#505050";
+            e.currentTarget.style.color = "#929591";
             e.currentTarget.style.borderColor = "transparent";
             e.currentTarget.style.background = "none";
           }}
@@ -263,13 +263,6 @@ const NewProjectModal = memo(function NewProjectModal({
 
             <div className={"new-project-category-grid " + modalStyles.categoryGrid}>
               <CategoryCard
-                onClick={() => handleCategorySelect("garment")}
-                artwork="garment"
-                title="Garment Extract"
-                description="Extract clean production artwork from garment mockups."
-              />
-              {designExtractEnabled && <CategoryCard onClick={() => { onSelectDesignExtract?.(); handleClose(); }} artwork="design_extract" title={designRefined ? "Design Refined" : "Design Extract"} description={designRefined ? "Clean up flat artwork and compare three refined versions." : "Separate flat artwork into reusable layers."} />}
-              <CategoryCard
                 onClick={() => handleCategorySelect("logo")}
                 artwork="logo"
                 title="Logo Vectorizer"
@@ -288,6 +281,13 @@ const NewProjectModal = memo(function NewProjectModal({
                 description="Create clean transparent cutouts for products and graphics."
                 badge="AI"
               />
+              <CategoryCard
+                onClick={() => handleCategorySelect("garment")}
+                artwork="garment"
+                title="Garment Extract"
+                description="Turn a jersey or shirt mockup into flat artwork. Upscale the result or export it as an editable SVG for print prep."
+              />
+              {designExtractEnabled && <CategoryCard onClick={() => { onSelectDesignExtract?.(); handleClose(); }} artwork="design_extract" title={designRefined ? "Design Refined" : "Design Extract"} description={designRefined ? "Clean up flat artwork and compare three refined versions with the original before choosing what to export." : "Separate flat artwork into reusable graphics and a background. Rearrange the layers on the canvas and export them as a layered PSD."} />}
             </div>
 
           </>
@@ -369,7 +369,7 @@ const NewProjectModal = memo(function NewProjectModal({
                     onChange={setTraceType}
                     title="Keep Complete Design"
                     description="Best for customer mockups. Keeps names, numbers, logos, text, badges, and all visible artwork."
-                    badge="NEW · Edit artwork"
+                    badge="New"
                     featureNote="Edit selected areas after extraction."
                   />
                 </div>

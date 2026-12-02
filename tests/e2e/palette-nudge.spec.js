@@ -17,6 +17,7 @@ test("compact palette callout points to its actual button and follows viewport c
   await page.route("**/api/projects/*/artwork-edits",r=>r.fulfill({json:{enabled:false,edits:[]}}));
   await page.route("**/api/trace-step3",r=>r.fulfill({json:{svg_url:"https://palette.test/final.svg"}}));
   await page.goto("/workspace/palette-test");
+  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   await page.getByRole("button",{name:/Retry SVG/}).click();
   await expect(page.getByRole("button",{name:"2. HD UPSCALE",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button",{name:"Before / After Compare",exact:true}).click();

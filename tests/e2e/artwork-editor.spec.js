@@ -35,6 +35,7 @@ async function setup(page, { mode = "mockup_preserve", extracted = true, open = 
     return route.fulfill({json:{enabled,project:serverProject,edits:edit?[edit]:[]}});
   });
   await page.goto("/workspace/edit-test");
+  if (extracted) await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   if (open) await page.getByRole("button",{name:"Edit artwork",exact:true}).click();
   return {project,get submissions(){return submissions;},get applies(){return applies;},get lastSubmission(){return lastSubmission;},get postAttempts(){return postAttempts;},allowSuccess(){simulatedRejection=null;},changeSource(){serverProject={...serverProject,artwork_revision:serverProject.artwork_revision+1,generated_image_url:"https://edit.test/new-flat.png",upscaled_image_url:null,svg_url:null};},bumpRevision(){serverProject={...serverProject,artwork_revision:serverProject.artwork_revision+1};},changeOnNextSubmit(){changeOnSubmit=true;}};
 }

@@ -40,5 +40,35 @@ it('writes and reads real PSD vector masks and solid fills',()=>{
  expect(saved.children[0].children).toHaveLength(2);expect(saved.children[0].children[0].vectorFill).toMatchObject({type:'color',color:{r:255,g:0,b:0}});
  expect(saved.children[0].children[1].vectorMask.paths).toHaveLength(2);expect(saved.children[0].children[0].vectorMask.paths[0].knots[0].points[2]).toBeCloseTo(20,3);
 });
+it('converts transformed SVG user-space gradients to editable PSD gradient fills', () => {
+ const svg = `<svg viewBox="0 0 200 80">
+   <defs><linearGradient id="recraft" gradientUnits="userSpaceOnUse" x1="10px" y1="0" x2="90" y2="0" gradientTransform="translate(20 0)">
+     <stop stop-color="#f00"/><stop offset="75%" stop-color="#0f0" stop-opacity=".5"/><stop offset="100%" stop-color="#00f"/>
+   </linearGradient></defs>
+   <g transform="matrix(1 0 1 1 0 0)"><rect width="120" height="80" fill="url(#recraft)"/></g>
+ </svg>`;
+ const doc = normalizeVector(svg, { width: 200, height: 80, allowLinearGradients: true });
+ const coordinates = doc.shapes[0].gradientPaint.coordinates;
+ [30, 0, 70, -40].forEach((coordinate, i) => expect(coordinates[i]).toBeCloseTo(coordinate));
+ const children = vectorPsdChildren(doc, { x: 20, y: 15, scale: 2 }, 'Recraft');
+ const saved = readPsd(writePsd({ width: 460, height: 200, children }), {
+   skipLayerImageData: true, skipCompositeImageData: true, skipThumbnail: true,
+ });
+ expect(saved.children[0].placedLayer).toBeUndefined();
+ expect(saved.children[0].vectorMask.paths).toHaveLength(1);
+ expect(saved.children[0].vectorFill).toMatchObject({ type: 'solid', style: 'linear', align: true, angle: 45 });
+ expect(saved.children[0].vectorFill.scale).toBeCloseTo(2 / 7);
+ expect(saved.children[0].vectorFill.offset.x).toBeCloseTo(.025);
+ expect(saved.children[0].vectorFill.offset.y).toBeCloseTo(-.0625);
+ expect(saved.children[0].vectorFill.opacityStops[1]).toMatchObject({ location: .75, opacity: .5 });
+});
+it('uses the tight curve bounds for object-bounding-box gradients', () => {
+ const doc = normalizeVector(`<svg viewBox="0 0 100 100">
+   <defs><linearGradient id="diagonal" x2="100%" y2="100%"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+   <path d="M0 0C0 100 100 100 100 0Z" fill="url(#diagonal)"/>
+ </svg>`, { width: 100, height: 100, allowLinearGradients: true });
+ expect(doc.shapes[0].gradient.angle).toBeCloseTo(-53.1301);
+ expect(doc.shapes[0].gradient.scale).toBeCloseTo(1);
+});
 it.each(['<image href="x"/>','<path fill="url(#x)" d="M0 0h1z"/>','<path stroke="red" d="M0 0h1z"/>','<script/>'])('rejects unsupported shapes: %s',content=>expect(()=>normalizeVector(`<svg viewBox="0 0 10 10">${content}</svg>`,{width:10,height:10})).toThrow());
 it('keeps legacy visibility and independent overview/composition states',()=>{expect(layerVisible({visible:false},'layout')).toBe(false);expect(layerVisible({visible:false,visibility:{overview:true,composition:false}},'layout')).toBe(true);});

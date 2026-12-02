@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { readPsd } from "ag-psd";
+import { initializeCanvas, readPsd } from "ag-psd";
 import { loadEnvConfig } from "@next/env";
 
 loadEnvConfig(process.cwd());
@@ -123,6 +123,12 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
   });
 
   await page.goto("/workspace/canvas-navigation-test");
+  const psdGuide = page.getByRole("dialog", { name: "Export as PSD" });
+  await expect.poll(() => psdGuide.locator("video").evaluate(video =>
+    video.loop && video.muted && video.currentTime > 0)).toBe(true);
+  await psdGuide.getByRole("button", { name: "Got it" }).click();
+  await expect(psdGuide).toBeHidden();
+  await expect(psdGuide.locator("video")).toHaveCount(0);
   const panes = page.locator(".garment-canvas-pane");
   await expect(panes).toHaveCount(2);
   await expect(panes.first()).toBeVisible();
@@ -206,6 +212,42 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
   });
   expect(gradientPsd.children[0].children[0].vectorMask.paths).toHaveLength(1);
 
+  const transformedSvg = gradientSvg.replace('<linearGradient id="paint">',
+    '<linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="35" y1="20" x2="415" y2="260" gradientTransform="translate(40 70) skewX(25)">');
+  await page.route(outputProxy, route => route.fulfill({ contentType: "image/svg+xml", body: transformedSvg }), { times: 1 });
+  const transformedDownload = page.waitForEvent("download");
+  await psdButton.click();
+  initializeCanvas(() => { throw new Error("This test reads PSD pixels as bytes"); },
+    (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }));
+  const transformedPsd = readPsd(await readFile(await (await transformedDownload).path()), {
+    useImageData: true, skipLayerImageData: true, skipThumbnail: true,
+  });
+  const gradientShape = transformedPsd.children[0].children[0];
+  expect(gradientShape.vectorFill).toMatchObject({ type: "solid", style: "linear", align: true });
+  expect(gradientShape.vectorFill.angle).not.toBe(0);
+  expect(gradientShape.vectorMask.paths).toHaveLength(1);
+  expect(gradientShape.placedLayer).toBeUndefined();
+  const samplePoints = [[70, 150], [250, 50], [390, 120], [550, 100]];
+  const svgPixels = await page.evaluate(async ({ svg, points }) => {
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0);
+      return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, { svg: transformedSvg, points: samplePoints });
+  for (const [index, [x, y]] of samplePoints.entries()) {
+    const offset = (y * transformedPsd.width + x) * 4;
+    const psdPixel = transformedPsd.imageData.data.slice(offset, offset + 4);
+    svgPixels[index].forEach((channel, i) => expect(Math.abs(psdPixel[i] - channel)).toBeLessThanOrEqual(2));
+  }
+
   const radialSvg = gradientSvg.replaceAll("linearGradient", "radialGradient");
   await page.route(outputProxy, route => route.fulfill({ contentType: "image/svg+xml", body: radialSvg }), { times: 1 });
   await psdButton.click();
@@ -252,6 +294,7 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
   await expect(opening).toHaveCount(0);
   linkedDesignId = "linked-design";
   await page.reload();
+  await psdGuide.getByRole("button", { name: "Got it" }).click();
   await expect(extract).toHaveCount(0);
   await page.getByRole("button", { name: "Already in Design Extract" }).click();
   await expect(page).toHaveURL(/\/design-extract\/linked-design$/);
@@ -289,6 +332,7 @@ test("stage switch keeps the outline loader visible until the preview is decoded
   });
 
   await page.goto("/workspace/preview-transition-test");
+  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   await expect(page.locator(".garment-canvas-pane.is-output .workspace-output-raster > img")).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "3. VECTOR SVG" }).click();
 

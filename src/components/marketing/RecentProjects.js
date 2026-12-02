@@ -2,20 +2,21 @@
 
 import { memo, useRef, useState } from "react";
 import Image from "next/image";
-import { ImageIcon as ImageIcon, DotsThreeVerticalIcon as MoreVertical, PencilSimpleIcon as Edit3, TrashIcon as Trash2, CheckIcon as Check, XIcon as X, MagnifyingGlassIcon as Search, ShieldWarningIcon as ShieldAlert, ClockIcon as Clock, CircleNotchIcon as Loader2, StackIcon as Layers3, TShirtIcon as Shirt, PenNibIcon as PenTool, GridFourIcon as Grid2X2, ScanIcon as Scan, ScissorsIcon as Scissors, ArrowsOutSimpleIcon as Maximize2 } from "@phosphor-icons/react/ssr";
+import { ImageIcon as ImageIcon, DotsThreeVerticalIcon as MoreVertical, PencilSimpleIcon as Edit3, TrashIcon as Trash2, CheckIcon as Check, XIcon as X, ShieldWarningIcon as ShieldAlert, ClockIcon as Clock, CircleNotchIcon as Loader2, CornersOutIcon as Maximize2 } from "@phosphor-icons/react/ssr";
 
 const PROJECT_TOOLS = {
-  design_extract: { label: "Design Extract", Icon: Layers3 },
-  design_refined: { label: "Design Refined", Icon: Layers3 },
-  logo: { label: "Logo Vectorizer", Icon: PenTool },
-  mockup: { label: "Garment Extract", Icon: Shirt },
-  pattern: { label: "Pattern Rebuilder", Icon: Grid2X2 },
-  bg_remover: { label: "Background Remover", Icon: Scissors },
-  upscale: { label: "Image Upscale", Icon: Scan },
+  design_extract: { label: "Design Extract workspace" },
+  design_refined: { label: "Design Refined" },
+  logo: { label: "Logo Vectorizer" },
+  mockup: { label: "Garment Extract" },
+  pattern: { label: "Pattern Rebuilder" },
+  bg_remover: { label: "Background Remover" },
+  upscale: { label: "Image Upscale" },
 };
 
 const RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
 const expiryDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const expiryDetails = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 function ProjectExpiry({ project }) {
@@ -30,8 +31,8 @@ function ProjectExpiry({ project }) {
 function ProjectToolLabel({ traceType }) {
   const tool = PROJECT_TOOLS[traceType];
   if (!tool) return null;
-  const { label, Icon } = tool;
-  return <span className="recent-tool-label"><Icon size={11} aria-hidden="true" />{label}</span>;
+  const { label } = tool;
+  return <span className="recent-tool-label">{label}</span>;
 }
 
 const RecentProjects = memo(function RecentProjects({
@@ -74,11 +75,10 @@ const RecentProjects = memo(function RecentProjects({
     const recentMatches = query ? filteredProjects : filteredProjects.slice(0, 6);
     const renderSearch = (label) => (
       <div className="recent-projects-search">
-        <Search size={14} aria-hidden="true" />
         <input
           type="search"
           aria-label={label}
-          placeholder="Search projects..."
+          placeholder="Search..."
           value={searchQuery}
           disabled={loading}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -142,6 +142,9 @@ const RecentProjects = memo(function RecentProjects({
                       <div className="recent-project-copy">
                         <div className="recent-name" title={proj.name}>{proj.name}</div>
                         <ProjectToolLabel traceType={proj.workspaceMode === "refine" ? "design_refined" : proj.trace_type} />
+                        {Number.isFinite(Date.parse(proj.created_at)) && <time className="recent-project-created" dateTime={proj.created_at}>
+                          Date created: {createdDate.format(new Date(proj.created_at))}
+                        </time>}
                         <ProjectExpiry project={proj} />
                       </div>
                       <div className="menu-container" onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === proj.id ? null : proj.id); }}>
@@ -172,7 +175,7 @@ const RecentProjects = memo(function RecentProjects({
           <div className="recent-projects-title">
             <h3>Recent Projects</h3>
             <div className="recent-projects-retention">
-              <Clock size={10} /> Auto-deleted after 3 days
+              Auto-deleted after 3 days
             </div>
           </div>
           {renderSearch("Search recent projects")}
@@ -208,6 +211,7 @@ const RecentProjects = memo(function RecentProjects({
                 <div className="recent-thumb skeleton-thumb" />
                 <div className="recent-info">
                   <div className="recent-project-copy">
+                    <span className="skeleton-text" />
                     <span className="skeleton-text" />
                     <span className="skeleton-text" />
                     <span className="skeleton-text" />

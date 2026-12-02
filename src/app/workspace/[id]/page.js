@@ -23,6 +23,7 @@ import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";
 import PropertiesPanel from "@/components/workspace/PropertiesPanel";
 import { exportGarmentPsd } from "@/components/workspace/exportGarmentPsd";
 import CropModal from "@/components/workspace/CropModal";
+import WorkspaceVideoGuide from "@/components/marketing/WorkspaceVideoGuide";
 import CompareModal from "@/components/workspace/CompareModal";
 import PalettePreviewModal from "@/components/workspace/PalettePreviewModal";
 import NoCreditsModal from "@/components/workspace/NoCreditsModal";
@@ -545,6 +546,15 @@ export default function Workspace() {
       </StudioShell>
 
       {/* ─── Modals ─────────────────────────────────────────────────────────── */}
+      {isGarmentProject(project) && <WorkspaceVideoGuide
+        key={project.id}
+        title="Export as PSD"
+        lead="Take your garment artwork into Photoshop."
+        description="Once your SVG is ready, choose Export as PSD to download a Photoshop file with editable shape layers."
+        video="/video_marketing/garment-psd.mp4"
+        aspectRatio="1920 / 1034"
+        blocked={showCropModal}
+      />}
       <CropModal
         show={showCropModal}
         project={project}

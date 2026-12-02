@@ -37,6 +37,7 @@ test(`${code} explains the provider failure without a console exception or autom
   await page.goto("/workspace/moderation-test");
   await page.getByRole('button', { name: 'Continue to crop', exact: true }).click();
   await page.getByRole("button", { name: "Close crop modal" }).click();
+  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   const run = page.getByRole("button", { name: /Run Auto-Trace/ });
   await run.click();
   await expect(page.getByText(message, { exact: false }).first()).toBeVisible();

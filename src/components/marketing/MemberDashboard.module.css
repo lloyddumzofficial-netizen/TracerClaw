@@ -3,6 +3,10 @@
   background: #0B0B0B;
 }
 
+.root.root :global(.home-hero-inner) {
+  padding-block-start: clamp(16px, 1.5vw, 24px) !important;
+}
+
 .root.root:global(.start-screen-container) :global(.home-hero-shell)::before {
   background-image:
     radial-gradient(ellipse 50% 68% at 35% 35%, rgba(255, 255, 255, .085), rgba(255, 255, 255, .025) 48%, transparent 80%),
@@ -42,30 +46,8 @@
   border-color: #646464 !important;
 }
 
-.root.root :global(.hero-upload-box) {
-  padding: 28px !important;
-  border: 1px dashed #484848 !important;
-  border-radius: 16px !important;
-  background: #111111 !important;
-  box-shadow: none !important;
-}
 
-.root.root :global(.hero-upload-box .start-btn) {
-  min-height: 52px;
-  border: 1px solid transparent !important;
-  border-radius: 10px !important;
-  background: #f4f4f4 !important;
-  color: #111 !important;
-  box-shadow: none !important;
-  font-size: 15px !important;
-  font-weight: 600 !important;
-}
 
-.root.root :global(.hero-upload-box .start-btn):hover {
-  background: #fff !important;
-  box-shadow: none !important;
-  transform: none !important;
-}
 
 .root.root :global(.recent-projects) {
   box-sizing: border-box;
@@ -77,6 +59,7 @@
 
 .root.root :global(.recent-projects-head) { gap: 16px; margin-bottom: 18px; }
 .root.root :global(.recent-projects h3) {
+  font-family: var(--font-manrope), sans-serif !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   letter-spacing: -.01em !important;
@@ -116,23 +99,18 @@
 .root.root :global(.recent-card):focus-visible { outline: 2px solid #fbe750; outline-offset: 3px; }
 
 @media (max-width: 760px) {
-  .root.root :global(.hero-upload-box) { padding: 20px !important; }
 }
 
 /* Gentle contrast pass for the existing member dashboard layout. */
 .root.root :global(.hero-copy) { color: #a3a3a3 !important; }
 .root.root :global(.hero-action-bar .start-btn) { color: #ffffff !important; background: #1a1a1a !important; border-color: #333333 !important; }
 .root.root :global(.hero-action-bar .start-btn):hover { border-color: #a3a3a3 !important; }
-.root.root :global(.hero-upload-box) { background: #1a1a1a !important; border-color: #a3a3a3 !important; }
-.root.root :global(.hero-upload-box label) { color: #ffffff !important; }
-.root.root :global(.hero-upload-box > div:last-child span) { color: #a3a3a3 !important; }
 .root.root :global(.recent-projects h3),
 .root.root :global(.recent-name) { color: #ffffff !important; }
 .root.root :global(.recent-projects-retention),
 .root.root :global(.recent-privacy-note p) { color: #a3a3a3 !important; }
-.root.root :global(.recent-projects-search input) { color: #ffffff !important; background: #1a1a1a !important; border-color: #333333 !important; }
+.root.root :global(.recent-projects-search input) { color: #ffffff !important; }
 .root.root :global(.recent-projects-search input)::placeholder { color: #a3a3a3 !important; opacity: 1; }
-.root.root :global(.recent-projects-search > svg),
 .root.root :global(.dots-btn) { color: #a3a3a3 !important; }
 .root.root :global(.recent-privacy-note) { background: #1a1a1a; border-color: #333333; }
 .root.root :global(.recent-card) { background: #1a1a1a !important; }
@@ -141,12 +119,12 @@
 .root.root :global(.recent-card):focus-visible,
 .root.root :global(.recent-projects-search input):focus-visible { outline-color: #ffd700; }
 /* Upload entry: shared brand surfaces and a clear primary action. */
-.root.root :global(.hero-copy) { color: #929591 !important; max-width: 460px !important; line-height: 1.65 !important; }
+.root.root :global(.hero-copy) { color: #929591 !important; max-width: 500px !important; line-height: 1.25 !important; }
 .root.root :global(.hero-action-bar) {
   display: flex;
   width: 100%;
   gap: 6px !important;
-  margin-bottom: 14px !important;
+  margin-bottom: 10px !important;
 }
 .root.root :global(.hero-action-bar .start-btn) {
   display: inline-flex;
@@ -154,43 +132,134 @@
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
-  flex: 1 1 auto !important; min-height: 42px; padding: 8px !important;
+  flex: 1 1 auto !important; min-height: 41px; padding: 7px 9px !important;
   border: 2px solid #333333 !important; border-radius: 8px !important;
-  background: #111315 !important; color: #F4F4F1 !important;
+  background: #1A1C1E !important; color: #F4F4F1 !important; font-size: 12px !important; font-weight: 800 !important;
   transition: background-color 160ms ease, border-color 160ms ease;
 }
-.root.root :global(.hero-action-bar .start-btn svg) { flex: none; color: #929591 !important; }
-.root.root :global(.hero-action-bar .start-btn:first-child) { background: #1A1C1E !important; }
-.root.root :global(.hero-action-bar .start-btn:first-child svg) { color: #FFD700 !important; }
-.root.root :global(.hero-action-bar .start-btn:hover:not(:disabled)) { background: #1A1C1E !important; border-color: #929591 !important; }
+.root.root :global(.hero-action-bar .start-btn svg) { flex: none; width: 17px; height: 17px; color: #B2B2B2 !important; }
+.root.root :global(.hero-action-bar .start-btn:hover:not(:disabled)) { border-color: #929591 !important; }
 .root.root :global(.hero-action-bar .start-btn:focus-visible) { outline: 2px solid #FFD700; outline-offset: 2px; }
-.root.root :global(.hero-upload-box) {
-  flex: 0 0 auto !important; padding: 26px !important; background: #111315 !important;
-  border: 2px dashed #333333 !important; border-radius: 12px !important;
+
+.root.root :global(.recent-projects-head) { margin-bottom: 6px; }
+.root.root :global(.recent-projects-title) { gap: 2px; }
+.root.root,
+.root.root :is(button, input, label, small),
+.root.root :global(.recent-projects-retention),
+.root.root :global(.recent-projects-view-controls) { font-family: var(--font-manrope), sans-serif !important; }
+.root.root :global(.recent-projects-view-button[aria-haspopup="dialog"] svg) { width: 13px; height: 13px; }
+.root.root :global(.recent-projects-search) {
+  background: url("/icons/project-search.svg") center / 100% 100% no-repeat;
 }
-.root.root :global(.hero-upload-box:hover),
-.root.root :global(.hero-upload-box:focus-within) { border-color: #929591 !important; }
-.root.root :global(.hero-upload-box > div:first-child) {
-  margin-bottom: 18px !important; justify-content: flex-start !important;
-  padding: 10px 12px; border-radius: 7px; background: #1A1C1E;
+.root.root :global(.recent-projects-search input) {
+  min-height: 36px;
+  height: 36px;
+  padding-inline: 16.7% 12% !important;
+  border-radius: 8px !important;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: 12px !important;
+  font-weight: 400;
 }
-.root.root :global(.hero-upload-box label) { color: #929591 !important; font-size: 12px !important; text-align: left; line-height: 1.5; }
-.root.root :global(.hero-upload-box label strong) { color: #F4F4F1; font-weight: 500; }
-.root.root :global(.hero-upload-box input[type="checkbox"]) { accent-color: #F4F4F1 !important; flex-shrink: 0; }
-.root.root :global(.hero-upload-box .start-btn) {
-  border: 2px solid #F4F4F1 !important; background: #F4F4F1 !important; color: #111315 !important;
-  min-height: 50px; padding: 13px 20px !important; border-radius: 8px !important; font-size: 14px !important;
+.root.root :global(.recent-projects-search input:focus) { background: transparent !important; }
+.root.root :global(.recent-privacy-note) { margin-bottom: 6px; padding-block: 6px; }
+.root.root :global(.recent-privacy-note > div) { gap: 1px; }
+.root.root :global(.recent-privacy-note > svg) { width: 21px; height: 21px; }
+.root.root :global(.recent-projects-view-controls) { margin-bottom: 5px; }
+.root.root :global(.recent-projects-view-button[aria-haspopup="dialog"]) { background: #1A1A1A; border: 1px solid #333333; color: #FFFFFF; font-weight: 500; }
+.root.root :global(.recent-projects-search input)::placeholder { color: #818087 !important; }
+.root.root :global(.recent-projects > .recent-grid) { gap: 6px !important; }
+.root.root :global(.recent-card) { border-width: 2px !important; border-radius: 9px !important; }
+.root.root :global(.recent-name) { color: #F5F7FC !important; font-size: 11px !important; line-height: 14px; font-weight: 800; }
+.root.root :global(.recent-privacy-note > svg),
+.root.root :global(.recent-privacy-note strong) { color: #B96168 !important; }
+.root.root :global(.recent-privacy-note p) { color: #848284 !important; }
+
+.uploadCard {
+  width: 100%;
+  min-width: 0;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 5px;
+  border: 2px solid #333333;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #171819 1.92%, #101111 57.21%);
 }
-.root.root :global(.hero-upload-box .start-btn:hover:not(:disabled)) { background: #F4F4F1 !important; opacity: .92; }
-.root.root :global(.hero-upload-box > div:last-child span) { color: #929591 !important; font-size: 12px !important; }
-.root.root :global(.hero-upload-box > div:last-child span:last-child) { font-size: 11px !important; }
+.uploadHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 16px;
+  text-align: left;
+  border-bottom: 1px solid #333333;
+}
+.uploadHeading > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid #CBD0DC;
+  color: #B2B2B2;
+}
+.uploadHeading h2 { margin: 0; color: #B2B2B2; font-size: 14px; font-weight: 500; }
+.uploadHeading p { margin: 3px 0 0; color: #B2B2B2; font-size: 11px; }
+.dropZone {
+  flex: 1;
+  min-height: 256px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 23px;
+  padding: 20px;
+  border: 2px dashed #333333;
+  border-radius: 13px;
+  background: #121315;
+  color: #B2B2B2;
+  text-align: center;
+}
+.dropZone > svg, .dropZone small { color: #B2B2B2; }
+.dropZone p { margin: 0 0 8px; font-size: 18px; }
+.dropZone small { font-size: 15px; }
+.dropZone button {
+  min-height: 42px;
+  min-width: 157px;
+  padding: 6px 22px;
+  border: 2px solid #CBD0DC;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #54575C;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 500;
+}
+.dropZone button:hover:not(:disabled) { opacity: .9; }
+.dropZone button:disabled { opacity: .55; }
 
 @media (min-width: 981px) {
+  .root.root :global(.recent-projects) { max-width: 600px !important; }
+  .root.root :global(.hero-section) {
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr) !important;
+    gap: 34px !important;
+  }
   .root.root :global(.hero-section > .hero-left) { align-self: stretch; }
-  .root.root :global(.hero-section > .hero-left > .hero-upload-box) { flex: 1 0 auto !important; }
+  .uploadCard { flex-shrink: 1; }
+  .dropZone { min-height: 200px; gap: clamp(10px, 1.6vw, 23px); }
+  .root.root :global(.hero-right:has(.recent-card)) { align-self: end; }
+}
+
+@media (min-width: 1360px) {
+  .root.root :global(.recent-name) { font-size: 14px !important; line-height: 18px; }
+  .root.root :global(.recent-info) { min-height: 89px; padding: 9px 12px; }
+  .root.root :global(.recent-project-created),
+  .root.root :global(.recent-project-expiry) { font-size: 10px; line-height: 13px; }
 }
 
 @media (max-width: 600px) {
   .root.root :global(.hero-action-bar .start-btn) { flex-basis: 30% !important; }
-  .root.root :global(.hero-upload-box) { padding: 18px !important; }
 }

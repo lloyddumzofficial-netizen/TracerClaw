@@ -44,6 +44,7 @@ test("garment loading percentage advances within real stages and never completes
   await expect(page.getByRole("button", { name: "Refine design", exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue to crop', exact: true }).click();
   await page.getByRole("button", { name: "Close crop modal" }).click();
+  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   await expect(page.getByLabel("Maya, your garment panel agent")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download all (ZIP)" })).toBeVisible();
   const beforeTracing = page.getByRole("complementary", { name: "Before tracing" });
