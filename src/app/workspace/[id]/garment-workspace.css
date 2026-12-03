@@ -321,6 +321,10 @@
   background-size: 24px 24px !important;
 }
 
+.garment-workspace-ui .garment-canvas-grid .workspace-canvas-surface {
+  background-image: radial-gradient(circle, rgb(244 244 241 / 8%) 0 0.75px, transparent 0.9px) !important;
+}
+
 .garment-workspace-ui .workspace-canvas-zoom-space {
   contain: layout paint;
 }

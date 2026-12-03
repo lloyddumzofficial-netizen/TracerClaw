@@ -37,7 +37,7 @@ function getToolLabel(project) {
 
 function ProjectToolLabel({ project }) {
   const label = getToolLabel(project);
-  return label ? <span className="recent-tool-label">{label}</span> : null;
+  return label ? <span className="recent-tool-label" title={label}>{label}</span> : null;
 }
 
 const RecentProjects = memo(function RecentProjects({

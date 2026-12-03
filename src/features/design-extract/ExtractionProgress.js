@@ -21,11 +21,11 @@ export default function ExtractionProgress({ refinement = false, status, detail:
     label={operation?.label ?? (refinement ? "Design refinement progress" : "Design extraction progress")} />;
 }
 
-export function ArtworkProgressOverlay({ title, detail, elapsed, label, paused = false, compact = false, outline = false }) {
+export function ArtworkProgressOverlay({ title, detail, elapsed, label, paused = false, compact = false, outline = false, filledMark = false }) {
   return <section className={styles.artworkProgress} data-paused={paused} data-compact={compact} data-outline={outline} aria-label={label}>
     <span className={styles.artworkSweep} aria-hidden="true" />
     <div className={styles.artworkProgressBody}>
-      <span className={styles.artworkProgressIcon} aria-hidden="true">{outline ? <LogoLoader size={80} color="#F4F4F1" decorative animated={false} sweep /> : paused ? <Layers3 size={20} /> : <Loader2 size={20} className={styles.spinner} />}</span>
+      <span className={styles.artworkProgressIcon} aria-hidden="true">{outline ? <LogoLoader size={80} color="#F4F4F1" decorative animated={false} sweep filled={filledMark} /> : paused ? <Layers3 size={20} /> : <Loader2 size={20} className={styles.spinner} />}</span>
       <h2 className={styles.generatingText} role="status" aria-live="polite">{title}</h2>
       {!compact && <p>{detail}</p>}
     </div>

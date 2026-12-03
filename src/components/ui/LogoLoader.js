@@ -12,9 +12,9 @@ export default function LogoLoader({ size = 64, color = "#FFD700", decorative = 
   const stroke = sweep ? `url(#${sweepId})` : color;
   const strokeWidth = sweep ? 5 : 2;
   const sweepBase = filled ? color : "#929591";
-  const sweepOpacity = filled ? .74 : undefined;
+  const sweepOpacity = filled ? .54 : undefined;
   const pathPaint = filled
-    ? { fill: `var(--logo-loader-solid-fill, ${stroke})` }
+    ? { fill: stroke }
     : { fill: "none", stroke, strokeMiterlimit: 10, strokeWidth };
   const style = animated ? `
     @keyframes logo-draw {
@@ -51,14 +51,15 @@ export default function LogoLoader({ size = 64, color = "#FFD700", decorative = 
               x2={filled ? 230 : 100} y2={filled ? 70 : 24}>
               <stop offset="0" stopColor={sweepBase} stopOpacity={sweepOpacity} />
               <stop offset={filled ? ".16" : ".34"} stopColor={sweepBase} stopOpacity={sweepOpacity} />
-              <stop offset=".5" stopColor={color} />
+              <stop offset={filled ? ".43" : ".5"} stopColor={color} />
+              {filled && <stop offset=".57" stopColor={color} />}
               <stop offset={filled ? ".84" : ".66"} stopColor={sweepBase} stopOpacity={sweepOpacity} />
               <stop offset="1" stopColor={sweepBase} stopOpacity={sweepOpacity} />
               <animateTransform attributeName="gradientTransform" type="translate"
                 values={filled ? "-200 0; 530 0" : "-115 0; 510 0; 510 0"}
                 keyTimes={filled ? undefined : "0; .78; 1"}
-                begin={filled ? "-0.18s" : undefined}
-                dur={filled ? ".88s" : "3.6s"} repeatCount="indefinite" />
+                begin={filled ? "-0.38s" : undefined}
+                dur={filled ? "1.65s" : "3.6s"} repeatCount="indefinite" />
             </linearGradient>
           </defs>
         )}

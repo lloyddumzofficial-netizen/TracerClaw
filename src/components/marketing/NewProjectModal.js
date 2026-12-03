@@ -123,15 +123,13 @@ const NewProjectModal = memo(function NewProjectModal({
   const [pairCrops, setPairCrops] = useState(null);
   const [pairSubmitting, setPairSubmitting] = useState(false);
   const [pairError, setPairError] = useState("");
-  const [confirmedDraft, setConfirmedDraft] = useState(null);
   const pairRequest = useRef(null);
   const submitting = useRef(false);
   const router = useAppRouter();
   const showPairCrops = step === "details" && category === "garment" && garmentSides === "pair";
-  const reviewingPair = Boolean(pairCrops && confirmedDraft?.crops === pairCrops
-    && confirmedDraft.mode === traceType && confirmedDraft.name === projectName);
   const [mounted, setMounted] = useState(false);
   const dialogRef = useRef(null);
+  const discardDialog = useRef(null);
 
   useEffect(() => {
     setMounted(true);
@@ -180,7 +178,6 @@ const NewProjectModal = memo(function NewProjectModal({
   const handleClose = () => {
     if (submitting.current) return;
     setPairCrops(null);
-    setConfirmedDraft(null);
     setPairError("");
     setPairCropOpen(false);
     setGarmentSides("single");
@@ -189,8 +186,14 @@ const NewProjectModal = memo(function NewProjectModal({
     onClose();
   };
 
+  function requestClose() {
+    if (submitting.current || pairCropOpen || discardDialog.current?.open) return;
+    if (showPairCrops && pairCrops?.front) discardDialog.current?.showModal();
+    else handleClose();
+  }
+
   async function generatePair() {
-    if (!reviewingPair || pairCropOpen || isUploading || submitting.current) return;
+    if (!showPairCrops || !pairCrops?.back || pairCropOpen || isUploading || submitting.current) return;
     submitting.current = true;
     setPairSubmitting(true);
     setPairError("");
@@ -225,7 +228,7 @@ const NewProjectModal = memo(function NewProjectModal({
     }
   }
 
-  useDialogFocus(show && mounted, dialogRef, handleClose);
+  useDialogFocus(show && mounted, dialogRef, requestClose);
   useEffect(() => {
     if (!show || !mounted) return;
     const selector = step === "details" ? "input:not([disabled])" : "[data-workspace-card]";
@@ -236,7 +239,7 @@ const NewProjectModal = memo(function NewProjectModal({
   return createPortal(
     <div
       className="modal-overlay"
-      onClick={handleClose}
+      onClick={requestClose}
       style={{
         position: "fixed",
         inset: 0,
@@ -271,7 +274,7 @@ const NewProjectModal = memo(function NewProjectModal({
       >
         {/* Close button */}
         <button
-          onClick={handleClose}
+          onClick={requestClose}
           type="button"
           aria-label="Close workspace chooser"
           style={{
@@ -480,24 +483,29 @@ const NewProjectModal = memo(function NewProjectModal({
             </div>
             {showPairCrops && <GarmentPairCrops onCropOpenChange={setPairCropOpen} onCropsReady={setPairCrops} submitting={pairSubmitting} />}
             </div>
-            {showPairCrops && reviewingPair && <section className={modalStyles.pairReview} aria-label="Confirm paired extraction">
-              <p>Generate both sides for <strong>2 Claws</strong>?</p>
-              <button type="button" className="ui-cancel" disabled={pairSubmitting} onClick={() => setConfirmedDraft(null)}>Keep reviewing</button>
-              <button type="button" className="btn-primary" onClick={generatePair} disabled={pairSubmitting || pairCropOpen || isUploading}>
-                {pairSubmitting ? "Starting extraction…" : "Confirm generation"}
-              </button>
-            </section>}
             <div className={category === "garment" ? `modal-actions ${modalStyles.pairFooter}` : "modal-actions"}>
               {showPairCrops && pairError && <p role="alert" className={modalStyles.pairStatus}>{pairError}</p>}
-              <button className="ui-cancel btn-cancel" onClick={handleClose}>Cancel</button>
-              <button type="button" className="btn-primary" onClick={showPairCrops ? () => setConfirmedDraft({ crops: pairCrops, mode: traceType, name: projectName }) : onSelectImage}
-                disabled={isUploading || (showPairCrops && (!pairCrops || pairCropOpen || reviewingPair || pairSubmitting))}>
+              <button className="ui-cancel btn-cancel" onClick={requestClose}>Cancel</button>
+              <button type="button" className="btn-primary" onClick={showPairCrops ? generatePair : onSelectImage}
+                disabled={isUploading || (showPairCrops && (!pairCrops?.back || pairCropOpen || pairSubmitting))}>
                 {showPairCrops ? pairSubmitting ? "Starting extraction…" : "Generate both · 2 Claws" : isUploading ? "Uploading…" : "Select Image & Create →"}
               </button>
             </div>
           </>
         )}
       </div>
+      <dialog ref={discardDialog} className={modalStyles.discardDialog} aria-labelledby="discard-garment-title"
+        aria-describedby="discard-garment-description" onClick={event => event.stopPropagation()}>
+        <h2 id="discard-garment-title">Discard your crops?</h2>
+        <p id="discard-garment-description">Closing this project setup will discard your cropped images.</p>
+        <div>
+          <button type="button" autoFocus onClick={() => discardDialog.current.close()}>Keep editing</button>
+          <button type="button" onClick={() => {
+            discardDialog.current.close();
+            handleClose();
+          }}>Discard crops</button>
+        </div>
+      </dialog>
     </div>,
     document.body
   );

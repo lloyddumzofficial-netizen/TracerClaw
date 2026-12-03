@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { CheckCircleIcon, ClockIcon, DownloadIcon, WarningCircleIcon } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon, ClockIcon, DownloadIcon, SparkleIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react/ssr";
 import { createClient } from "@/utils/supabase/client";
 import StudioShell from "@/components/shared/StudioShell";
 import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";
@@ -79,6 +79,11 @@ export default function GarmentPairResults() {
   useProjectOpeningReady(Boolean(error || current) && !showCompletedWorkspace);
   const retractSidebar = Boolean(processing && processing === current && sidebarPhase !== "open" && !showDuringExtraction);
   const status = current ? statusLabels[current.status] : "Loading extraction status…";
+  const failedSide = ["refunded", "refund_pending"].includes(current?.status);
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    setShowDuringExtraction(false);
+  };
   const download = current?.status === "completed" && current.url && (
     <div className={styles.sidebarDownload}>
       <a href={`/api/proxy?url=${encodeURIComponent(current.url)}&download=garment-${current.side}.${/\.jpe?g(?:$|\?)/i.test(current.url) ? "jpg" : "png"}`}>
@@ -120,17 +125,24 @@ export default function GarmentPairResults() {
         {current?.project ? <SplitViewCanvas key={current.projectId} project={current.project}
           traceState={processing === current && sidebarPhase === "retracted" ? "step1" : "idle"}
           flatExtractLabel={current.side === "front" ? "Front Flat Extract" : "Back Flat Extract"}
-          nodeErrors={["refunded", "refund_pending"].includes(current.status) ? { step1: status } : undefined} />
+          nodeErrors={failedSide ? { step1: status } : undefined} />
           : <div className="empty-state"><h3>{status}</h3></div>}
       </div>
-      {current?.project && <div className={`garment-settings-dock ${styles.pairSidebar}`}
+      {(current?.project || failedSide) && <div className={`garment-settings-dock ${styles.pairSidebar}`}
         aria-label="AI Trace Settings" data-retracted={retractSidebar ? "true" : undefined}
         inert={retractSidebar} hidden={!settingsOpen}>
-        <PropertiesPanel project={current.project} traceState={isProcessing ? "step1" : "idle"}
-          userCredits={null} readOnly compact primaryAction={renderPairActions(false)} onClose={() => {
-            setSettingsOpen(false);
-            setShowDuringExtraction(false);
-          }} />
+        {failedSide ? <aside className="workspace-properties-panel">
+          <div className={`pp-header ${styles.failureHeader}`}>
+            <div><SparkleIcon size={14} aria-hidden="true" /><span>AI Trace Settings</span></div>
+            <button type="button" onClick={closeSettings} aria-label="Close panel"><XIcon size={14} aria-hidden="true" /></button>
+          </div>
+          {renderPairActions(false)}
+          <div className={styles.failureNotice} role="status">
+            <strong><WarningCircleIcon size={16} aria-hidden="true" />{current.side === "front" ? "Front" : "Back"} extraction failed</strong>
+            <p>{current.status === "refunded" ? "1 Claw refunded." : "Refund pending."}</p>
+          </div>
+        </aside> : <PropertiesPanel project={current.project} traceState={isProcessing ? "step1" : "idle"}
+          userCredits={null} readOnly compact primaryAction={renderPairActions(false)} onClose={closeSettings} />}
       </div>}
       {(!settingsOpen || retractSidebar) && <ImageToolSettingsToggle title="AI Trace Settings" onOpen={() => {
         setSettingsOpen(true);

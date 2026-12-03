@@ -64,7 +64,7 @@ function resolveZoomAnchor(anchor, leftPane, rightPane) {
 function WorkspaceOutputLoader({ label = "Loading preview" }) {
   return (
     <div className="workspace-output-loader" role="status" aria-label={label}>
-      <WorkspaceLoadingIndicator label={label} />
+      <WorkspaceLoadingIndicator label={label} logoSize={72} />
     </div>
   );
 }
@@ -824,7 +824,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       </div>
 
       {/* ── Main canvas area ── */}
-      <div ref={canvasPairRef} className="garment-canvas-pair"
+      <div ref={canvasPairRef} className={`garment-canvas-pair${isGarmentWorkspace ? " garment-canvas-grid" : ""}`}
         style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", flex: 1, minWidth: 0, overflow: "hidden", cursor: isGrabbing ? "grabbing" : (zoomLevel > 1 ? "grab" : "var(--dc-cursor-default, default)"), userSelect: "none", touchAction: "none" }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -907,7 +907,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                 {completionRevealKey && (
                   <div className={`workspace-output-transition${previewBackdropUrl ? " has-preview-backdrop" : ""}${previewTransitionPhase === "revealing" ? " is-revealing" : ""}`}
                     role="status" aria-label="Preparing preview">
-                    <WorkspaceLoadingIndicator label="Preparing preview" />
+                    <WorkspaceLoadingIndicator label="Preparing preview" logoSize={72} />
                   </div>
                 )}
               </div>

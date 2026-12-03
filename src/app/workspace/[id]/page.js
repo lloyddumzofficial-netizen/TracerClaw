@@ -193,7 +193,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
       upscaled_image_url: pairedUpscaledUrl || previous.upscaled_image_url,
       svg_url: pairedSvgUrl || previous.svg_url,
     } : previous);
-  }, [entryProjectId, pairedUpscaledUrl, pairedSvgUrl]);
+  }, [entryProjectId, project?.id, pairedUpscaledUrl, pairedSvgUrl]);
 
   // Auto-switch away from loading state (if any was needed)
   useEffect(() => {
@@ -454,7 +454,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   const loadingPairSide = Boolean(pairedSide && project?.id !== projectId);
   const hasProject = !!project;
   const hasSvg = !!project?.svg_url;
-  const settingsRetracted = traceState !== "idle";
+  const settingsRetracted = displayedTraceState !== "idle";
   const workspaceTitle = pairedSide ? "Garment Extract · Front + Back" : getWorkspaceTitle(project?.trace_type);
   const workspaceCommandBar = project ? (
     <WorkspaceCommandBar

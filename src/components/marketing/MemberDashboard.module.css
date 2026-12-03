@@ -4,7 +4,7 @@
 }
 
 .root.root :global(.home-hero-inner) {
-  padding-block-start: clamp(16px, 1.5vw, 24px) !important;
+  padding-block-start: clamp(24px, 2.4vw, 36px) !important;
 }
 
 .root.root:global(.start-screen-container) :global(.home-hero-shell)::before {
@@ -175,7 +175,7 @@
 .root.root :global(.recent-projects-search input)::placeholder { color: #818087 !important; }
 .root.root :global(.recent-projects > .recent-grid) { gap: 6px !important; }
 .root.root :global(.recent-card) { border-width: 2px !important; border-radius: 9px !important; }
-.root.root :global(.recent-name) { color: #F5F7FC !important; font-size: 11px !important; line-height: 14px; font-weight: 800; }
+.root.root :global(.recent-name) { color: #F4F4F1 !important; font-size: 12px !important; line-height: 16px; font-weight: 700; }
 
 .uploadCard {
   width: 100%;

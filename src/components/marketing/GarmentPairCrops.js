@@ -111,6 +111,7 @@ export default function GarmentPairCrops({ onCropOpenChange, onCropsReady, submi
         } else {
           frontBlob.current = blob;
           setFront(preview);
+          onCropsReady({ front: blob });
         }
       }} />,
       document.body,

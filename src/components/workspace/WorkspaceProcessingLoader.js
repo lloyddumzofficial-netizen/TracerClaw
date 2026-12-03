@@ -26,7 +26,7 @@ export default function WorkspaceProcessingLoader({
       <div className={styles.scanner}>
         <div className={styles.scannerFrame} style={scannerSize}>
           {previewUrl && <img src={previewUrl} alt="" referrerPolicy="no-referrer" decoding="async" />}
-          <ArtworkProgressOverlay title={`${label}…`} detail={detail} elapsed={elapsed} label={`${label} progress`} outline />
+          <ArtworkProgressOverlay title={`${label}…`} detail={detail} elapsed={elapsed} label={`${label} progress`} outline filledMark />
         </div>
       </div>
     );

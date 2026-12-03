@@ -1,12 +1,12 @@
 import LogoLoader from "@/components/ui/LogoLoader";
 import styles from "./WorkspaceLoadingIndicator.module.css";
 
-export default function WorkspaceLoadingIndicator({ label, children }) {
+export default function WorkspaceLoadingIndicator({ label, children, logoSize = 64 }) {
   return (
     <div className={styles.indicator}>
       <div className={styles.mark} data-opening-mark aria-hidden="true">
         <span className={styles.frame} />
-        <LogoLoader size={64} color="#F4F4F1" decorative animated={false} filled sweep />
+        <LogoLoader size={logoSize} color="#F4F4F1" decorative animated={false} filled sweep />
       </div>
       <div className={styles.copy}>
         {children}

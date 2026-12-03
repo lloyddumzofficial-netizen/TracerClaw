@@ -334,6 +334,9 @@ test("stage switch keeps the shared animation visible until the preview is decod
   });
 
   await page.goto("/workspace/preview-transition-test");
+  const canvas = page.locator(".garment-canvas-grid .workspace-canvas-surface");
+  await expect(canvas).toHaveCount(2);
+  await expect(canvas.first()).toHaveCSS("background-color", "rgb(11, 11, 11)");
   await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   await expect(page.locator(".garment-canvas-pane.is-output .workspace-output-raster > img")).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "3. VECTOR SVG" }).click();
@@ -347,6 +350,7 @@ test("stage switch keeps the shared animation visible until the preview is decod
     await expect(backdrop).toHaveCSS("filter", "blur(4px)");
     const crest = transition.locator("[data-opening-mark] svg");
     await expect(crest).toBeVisible();
+    await expect(crest).toHaveAttribute("width", "72");
     const dots = transition.locator("[data-opening-dots] > span");
     await expect(dots).toHaveCount(3);
     await expect.poll(

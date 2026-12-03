@@ -295,11 +295,19 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await backCrop.getByRole("button", { name: "Apply back crop" }).click();
   await expect(backCrop.getByRole("status").filter({ hasText: "Back crop ready" })).toBeVisible();
   await expect(generate).toBeEnabled();
+  await setup.getByRole("button", { name: "Close workspace chooser" }).click();
+  const discard = page.getByRole("dialog", { name: "Discard your crops?" });
+  await expect(discard).toBeVisible();
+  const discardBounds = await discard.boundingBox();
+  const viewport = page.viewportSize();
+  expect(discardBounds.x + discardBounds.width / 2).toBeCloseTo(viewport.width / 2, 0);
+  expect(discardBounds.y + discardBounds.height / 2).toBeCloseTo(viewport.height / 2, 0);
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(setup.getByAltText("Front torso crop", { exact: true })).toBeVisible();
+  await expect(setup.getByAltText("Back torso crop", { exact: true })).toBeVisible();
   expect(submissions).toBe(0);
   await generate.click();
-  await expect(page.getByRole("region", { name: "Confirm paired extraction" })).toBeVisible();
-  expect(submissions).toBe(0);
-  await page.getByRole("button", { name: "Confirm generation", exact: true }).click();
+  await expect.poll(() => submissions).toBe(1);
   await expect(page.locator(".garment-workspace-ui .garment-canvas-pair")).toBeVisible();
   const sidebar = page.locator('.garment-settings-dock[aria-label="AI Trace Settings"]');
   await expect(sidebar).not.toHaveAttribute("data-retracted", "true");
@@ -355,19 +363,33 @@ test("paired workspace shows automatic HD and SVG progress without a resume clic
     ] } });
   });
   await page.goto("/garment-pair/automatic-finishing");
+  const dock = page.locator(".garment-settings-dock");
   await expect(page.getByLabel("HD Upscale progress")).toBeVisible();
+  await expect(dock).toHaveAttribute("data-retracted", "true");
+  await expect(page.getByLabel("HD Upscale progress").locator("svg:has(linearGradient) path").first()).toHaveCSS("fill", /url\(/);
   await expect(page.getByLabel("Vector SVG progress")).toBeVisible();
+  await expect(dock).toHaveAttribute("data-retracted", "true");
   await expect(page.getByRole("button", { name: "Export as SVG" })).toBeEnabled();
+  await expect(dock).not.toHaveAttribute("data-retracted", "true");
   await page.setViewportSize({ width: 1440, height: 920 });
   await expect(page.getByRole("button", { name: "Download all (ZIP)" })).toHaveCSS("flex-direction", "column");
   await expect.poll(() => page.locator(".pp-scroll-region").evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 1440, height: 780 });
   const printingGuide = page.getByRole("complementary", { name: "Before printing" });
   await expect(printingGuide).toBeVisible();
-  const guideBounds = await printingGuide.boundingBox();
   const footerBounds = await page.locator(".studio-statusbar").boundingBox();
-  expect(guideBounds.y + guideBounds.height).toBeLessThanOrEqual(footerBounds.y);
+  await expect.poll(async () => {
+    const guideBounds = await printingGuide.boundingBox();
+    return guideBounds.y + guideBounds.height;
+  }).toBeLessThanOrEqual(footerBounds.y);
   expect(await page.locator(".pp-scroll-region").evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+  const sides = page.getByRole("group", { name: "Garment side" });
+  await sides.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByText("Back extraction failed", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 Claw refunded.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Crop Image First" })).toHaveCount(0);
+  await sides.getByRole("button", { name: "Front" }).click();
+  await expect(page.getByRole("button", { name: "Export as SVG" })).toBeEnabled();
 });
 
 test("homepage only highlights and accepts image drops inside the upload box", async ({ page }) => {
@@ -435,12 +457,17 @@ test("project manager shows a single card for a paired garment", async ({ page }
     await expect(page).toHaveURL(/\/garment-pair\/paired-pair$/);
     await expect(loader).toBeVisible();
     await expect(loader.locator("..")).toHaveCSS("animation-name", "none");
-    await expect(loader.locator("[data-opening-dots] > span").first()).toHaveCSS("animation-name", "none");
+    const dot = loader.locator("[data-opening-dots] > span").first();
+    await expect(dot).toHaveCSS("transform", "none");
+    const initialOpacity = await dot.evaluate(element => getComputedStyle(element).opacity);
+    await expect.poll(() => dot.evaluate(element => getComputedStyle(element).opacity)).not.toBe(initialOpacity);
     const crest = loader.locator("[data-opening-mark] svg");
-    await expect(crest.locator("path").first()).toHaveCSS("fill", "rgb(244, 244, 241)");
+    await expect(crest.locator("path").first()).toHaveCSS("fill", /url\(/);
     await expect(crest).toHaveCSS("transform", "none");
-    const initialBrightness = await crest.evaluate(svg => getComputedStyle(svg).opacity);
-    await expect.poll(() => crest.evaluate(svg => getComputedStyle(svg).opacity)).not.toBe(initialBrightness);
+    const wave = crest.locator("linearGradient");
+    const position = () => wave.evaluate(gradient => gradient.gradientTransform.animVal.getItem(0).matrix.e);
+    const initialPosition = await position();
+    await expect.poll(position).not.toBe(initialPosition);
     releaseStatus();
     await expect(loader).toBeHidden();
     await expect(page.locator(".studio-statusbar").getByRole("alert")).toHaveText("Could not load extraction status.");
@@ -492,7 +519,7 @@ test("opening a saved single-side garment keeps the loader until the workspace i
     const dots = loader.locator("[data-opening-dots] > span");
     await expect(dots).toHaveCount(3);
     await expect(dots.last()).toBeVisible();
-    await expect(dots.last()).toHaveCSS("animation-delay", "0.26s");
+    await expect(dots.last()).toHaveCSS("animation-delay", "-0.08s");
     await expect.poll(
       () => dots.evaluateAll(nodes => Math.min(...nodes.map(dot => new DOMMatrix(getComputedStyle(dot).transform).m42))),
       { intervals: [45] }
@@ -563,8 +590,8 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   expect(await measureThumbnails()).toEqual(loadingBounds);
   await expect(page.locator(".home-hero-inner")).toHaveCSS("max-width", "1200px");
   const topSpacing = await page.locator(".home-hero-inner").evaluate(element => parseFloat(getComputedStyle(element).paddingBlockStart));
-  expect(topSpacing).toBeGreaterThanOrEqual(16);
-  expect(topSpacing).toBeLessThanOrEqual(24);
+  expect(topSpacing).toBeGreaterThanOrEqual(24);
+  expect(topSpacing).toBeLessThanOrEqual(36);
   expect(loadingBounds[0].width).toBeGreaterThan(175);
   expect(loadingBounds[0].width).toBeLessThan(195);
   await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toHaveCSS("height", "36px");
@@ -612,8 +639,9 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   await page.locator(".hero-action-bar").getByRole("button", { name: "Design Extract", exact: true }).click();
   expect(await (await designPicker).element().getAttribute("aria-label")).toBe("Upload Design Extract artwork");
   await expect(projectCard.locator(".recent-project-expiry")).toHaveAttribute("datetime", projects[0].expires_at);
-  await expect(projectCard.locator(".recent-project-expiry")).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(projectCard.locator(".recent-tool-label")).toHaveCSS("color", "rgb(171, 180, 197)");
+  await expect(projectCard.locator(".recent-project-expiry")).toHaveCSS("font-weight", "500");
+  await expect(projectCard.locator(".recent-tool-label")).toHaveCSS("color", "rgb(146, 149, 145)");
+  await expect(projectCard.locator(".recent-tool-label")).toHaveCSS("white-space", "nowrap");
   await expect(page.getByRole("button", { name: /Project 1/ }).locator(".recent-project-expiry")).toHaveAttribute("datetime",
     new Date(Date.parse(projects[1].created_at) + 3 * 86400000).toISOString());
   await page.getByRole("button", { name: "View all projects" }).click();
