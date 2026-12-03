@@ -1,0 +1,66 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at center, rgb(17 19 21 / 86%) 0%, rgb(11 11 11 / 68%) 58%);
+  backdrop-filter: blur(9px);
+  animation: overlay-in var(--motion-fast) ease-out both;
+}
+
+.overlay[data-revealing="true"] {
+  pointer-events: none;
+  animation: overlay-out 200ms ease both;
+}
+
+.content {
+  width: min(100%, 470px);
+  color: #F4F4F1;
+  font-family: var(--font-manrope);
+  text-align: center;
+  animation: content-in var(--motion-standard) var(--ease-enter) both;
+}
+
+.workspace {
+  color: #929591;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: .085em;
+  text-transform: uppercase;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: clamp(22px, 4vw, 30px);
+  font-weight: 720;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes content-in {
+  from { transform: translateY(8px); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay, .overlay[data-revealing="true"], .content {
+    animation: none;
+  }
+}

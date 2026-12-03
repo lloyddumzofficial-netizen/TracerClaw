@@ -2,6 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
+import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 
 /**
  * Route-level error boundary. Keeps the root layout mounted so a failure inside
@@ -9,6 +10,7 @@ import { useEffect } from "react";
  * whole application.
  */
 export default function Error({ error, reset }) {
+  useProjectOpeningReady(true);
   useEffect(() => {
     Sentry.captureException(error);
   }, [error]);

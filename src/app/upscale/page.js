@@ -7,6 +7,7 @@ import { CheckCircleIcon as CheckCircle2 } from "@phosphor-icons/react/ssr";
 import { toast } from "@/components/ui/Toast";
 import { createClient } from "@/utils/supabase/client";
 import { useAppRouter } from "@/hooks/useAppRouter";
+import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import { analytics } from "@/lib/analytics";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
 import { safeJson } from "@/lib/safeJson";
@@ -111,6 +112,7 @@ function UpscaleStudio() {
   const { settingsOpen, closeSettings, openSettings, closeButtonRef } = useSettingsPanel();
   const [processingStatus, setProcessingStatus] = useState("Enhancing image");
   const { project: requestedProject, error: projectError } = useUpscaleProject(supabase, user?.id, requestedProjectId);
+  useProjectOpeningReady(Boolean(requestedProjectId && (previewImage || projectError)));
 
   const noCredits = credits < UPSCALE_CREDIT_COST && !upscaleAttemptRef.current;
 

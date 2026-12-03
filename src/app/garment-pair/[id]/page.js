@@ -10,6 +10,7 @@ import PropertiesPanel from "@/components/workspace/PropertiesPanel";
 import ImageToolSettingsToggle from "@/components/image-tools/ImageToolSettingsToggle";
 import Workspace from "../../workspace/[id]/page";
 import { useAppRouter } from "@/hooks/useAppRouter";
+import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import "../../workspace/[id]/garment-workspace.css";
 import styles from "./results.module.css";
 
@@ -74,6 +75,8 @@ export default function GarmentPairResults() {
     };
   }, [id, isProcessing]);
   const current = sides.find(side => side.side === selected) || processing || sides.find(side => side.finishStage) || sides[0];
+  const showCompletedWorkspace = current?.status === "completed" && Boolean(current.projectId);
+  useProjectOpeningReady(Boolean(error || current) && !showCompletedWorkspace);
   const retractSidebar = Boolean(processing && processing === current && sidebarPhase !== "open" && !showDuringExtraction);
   const status = current ? statusLabels[current.status] : "Loading extraction status…";
   const download = current?.status === "completed" && current.url && (
@@ -105,7 +108,7 @@ export default function GarmentPairResults() {
   </div>;
   const renderPairActions = disabled => <div className={styles.sidebarActions}>{sideControls(disabled)}{download}</div>;
 
-  if (current?.status === "completed" && current.projectId) {
+  if (showCompletedWorkspace) {
     return <Workspace pairedSide={current} renderPairActions={renderPairActions} />;
   }
 

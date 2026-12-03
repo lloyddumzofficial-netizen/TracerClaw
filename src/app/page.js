@@ -50,6 +50,7 @@ import GarmentSamplePreview from "@/components/marketing/GarmentSamplePreview";
 import HomeHeaderBrand from "@/components/marketing/HomeHeaderBrand";
 import HomeTrustMarquee from "@/components/marketing/HomeTrustMarquee";
 import HomepageTutorialSection from "@/components/marketing/HomepageTutorialSection";
+import WorkspaceShowcase from "@/components/marketing/WorkspaceShowcase";
 import ReferralModal from "@/components/marketing/ReferralModal";
 import ReferralPromptController from "@/components/marketing/ReferralPromptController";
 import ClawRewardNotice from "@/components/shared/ClawRewardNotice";
@@ -1441,7 +1442,10 @@ export default function StartScreen() {
                   setEditValue={setEditValue}
                   openMenuId={openMenuId}
                   setOpenMenuId={setOpenMenuId}
-                  onNavigate={(proj) => { if (proj.trace_type === "design_extract") seedDesignPreview(user.id, proj); router.push(getProjectWorkspacePath(proj)); }}
+                  onNavigate={(proj, workspace) => {
+                    if (proj.trace_type === "design_extract") seedDesignPreview(user.id, proj);
+                    router.openProject(getProjectWorkspacePath(proj), { name: proj.name || "Untitled Design", workspace });
+                  }}
                   onPrefetch={proj => { if (proj.trace_type === "design_extract") { router.prefetch(getProjectWorkspacePath(proj)); prefetchDesignProject(user.id, proj); } }}
                   onStartEditing={(e, proj) => { e.stopPropagation(); setOpenMenuId(null); setEditingId(proj.id); setEditValue(proj.name); }}
                   onCancelEditing={(e) => { e.stopPropagation(); setEditingId(null); }}
@@ -1670,6 +1674,8 @@ export default function StartScreen() {
         <HowItWorksSection />
 
         <HomepageTutorialSection />
+
+        {!user && <WorkspaceShowcase onOpen={handleLogin} />}
 
         <ProductFeaturesSection
           publicStats={publicStats}

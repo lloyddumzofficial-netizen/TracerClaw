@@ -823,29 +823,6 @@
 
   .garment-workspace-ui .processing-stage-activity i:nth-child(2) { animation-delay: .12s !important; }
   .garment-workspace-ui .processing-stage-activity i:nth-child(3) { animation-delay: .24s !important; }
-
-  .garment-workspace-ui .workspace-output-mark::before {
-    animation-duration: 1.4s !important;
-    animation-iteration-count: infinite !important;
-  }
-
-  .garment-workspace-ui .workspace-output-mark::after,
-  .garment-workspace-ui .workspace-output-mark > svg {
-    animation-duration: 1.8s !important;
-    animation-iteration-count: infinite !important;
-  }
-
-  .garment-workspace-ui .workspace-output-mark .logo-loader-path {
-    animation-duration: 2s, 2s !important;
-    animation-delay: 0s, 2s !important;
-    animation-iteration-count: 1, infinite !important;
-  }
-
-  .garment-workspace-ui .workspace-output-transition > span::after,
-  .garment-workspace-ui .workspace-output-loader > span::after {
-    animation-duration: 1.3s !important;
-    animation-iteration-count: infinite !important;
-  }
 }
 .garment-workspace-ui .workspace-properties-panel.has-artwork-editor .pp-scroll-region {
   justify-content: flex-start;

@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import { useAppRouter } from "@/hooks/useAppRouter";
+import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import dynamic from "next/dynamic";
 
 // ─── Data & Auth ──────────────────────────────────────────────────────────────
@@ -79,6 +80,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
 
   // ─── Core State ───────────────────────────────────────────────────────────
   const [project, setProject] = useState(null);
+  useProjectOpeningReady(project?.id === entryProjectId || Boolean(workspaceError));
   const [user, setUser] = useState(null);
   const [userCredits, setUserCredits] = useState(null);
   const [activeTool, setActiveTool] = useState("pointer");

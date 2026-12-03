@@ -1,4 +1,6 @@
 "use client";
+
+import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -42,6 +44,7 @@ export default function DesignExtract({ projectId }) {
   const seed = useRef(editorSeed(projectId));
   const [referencePreview, setReferencePreview] = useState(seed.current?.thumbnailUrl || null);
   const [access, setAccess] = useState(seed.current && !seed.current.preview && seed.current.billing ? "allowed" : "checking");
+  useProjectOpeningReady(access !== "checking");
   const [project, setProject] = useState(seed.current?.project || { id: projectId, source_url: null, manifest: { width: 240, height: 320, layers: [] } });
   const [openingPlaceholder, setOpeningPlaceholder] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);

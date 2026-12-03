@@ -3,7 +3,7 @@
 import { memo, useRef, useState } from "react";
 import Image from "next/image";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/ssr";
-import { ImageIcon as ImageIcon, DotsThreeVerticalIcon as MoreVertical, PencilSimpleIcon as Edit3, TrashIcon as Trash2, CheckIcon as Check, XIcon as X, ShieldCheckIcon, ClockIcon as Clock, CircleNotchIcon as Loader2, CornersOutIcon as Maximize2 } from "@phosphor-icons/react/ssr";
+import { ImageIcon as ImageIcon, DotsThreeVerticalIcon as MoreVertical, PencilSimpleIcon as Edit3, TrashIcon as Trash2, CheckIcon as Check, XIcon as X, ShieldCheckIcon, ClockIcon as Clock, CornersOutIcon as Maximize2 } from "@phosphor-icons/react/ssr";
 
 const PROJECT_TOOLS = {
   garment_pair: { label: "Garment Extract · Front + Back" },
@@ -30,11 +30,14 @@ function ProjectExpiry({ project }) {
   </time>;
 }
 
-function ProjectToolLabel({ traceType }) {
-  const tool = PROJECT_TOOLS[traceType];
-  if (!tool) return null;
-  const { label } = tool;
-  return <span className="recent-tool-label">{label}</span>;
+function getToolLabel(project) {
+  const traceType = project.garment_pair_role ? "garment_pair" : project.workspaceMode === "refine" ? "design_refined" : project.trace_type;
+  return PROJECT_TOOLS[traceType]?.label;
+}
+
+function ProjectToolLabel({ project }) {
+  const label = getToolLabel(project);
+  return label ? <span className="recent-tool-label">{label}</span> : null;
 }
 
 const RecentProjects = memo(function RecentProjects({
@@ -56,18 +59,9 @@ const RecentProjects = memo(function RecentProjects({
   const [searchQuery, setSearchQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const projectsDialog = useRef(null);
-  // The workspace is a heavy client route, so router.push takes a beat to
-  // resolve. Without this the card's only visual state is border-color on
-  // :hover — already applied while the cursor is on it — so a click changed
-  // nothing on screen and users clicked again and again (observed as rage
-  // clicks in session replay). Track which card was opened so it can show
-  // progress and stop accepting further clicks.
-  const [navigatingId, setNavigatingId] = useState(null);
-
   const handleCardClick = (proj) => {
-    if (navigatingId) return;
-    setNavigatingId(proj.id);
-    onNavigate(proj);
+    if (projectsDialog.current?.open) projectsDialog.current.close();
+    onNavigate(proj, getToolLabel(proj) || "Project");
   };
 
   const visibleProjects = recentProjects.filter(project =>
@@ -102,13 +96,12 @@ const RecentProjects = memo(function RecentProjects({
             {projects.map(proj => (
               <div
                 key={proj.id}
-                className={`recent-card${navigatingId === proj.id ? " is-navigating" : ""}${navigatingId ? " is-locked" : ""}`}
+                className="recent-card"
                 onClick={() => handleCardClick(proj)}
                 onMouseEnter={() => onPrefetch?.(proj)}
                 onFocus={() => onPrefetch?.(proj)}
                 role="button"
                 tabIndex={0}
-                aria-busy={navigatingId === proj.id}
                 onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); handleCardClick(proj); } }}
               >
                 <div className="recent-thumb">
@@ -121,12 +114,6 @@ const RecentProjects = memo(function RecentProjects({
                       src={proj.trace_type === "design_extract" ? proj.original_image_url : `/api/proxy?url=${encodeURIComponent(proj.original_image_url)}`}
                       className="recent-thumb-image"
                     />
-                  )}
-                  {navigatingId === proj.id && (
-                    <div className="recent-opening">
-                      <Loader2 size={18} className="animate-spin" />
-                      <span>Opening…</span>
-                    </div>
                   )}
                 </div>
                 <div className="recent-info">
@@ -147,7 +134,7 @@ const RecentProjects = memo(function RecentProjects({
                     <>
                       <div className="recent-project-copy">
                         <div className="recent-name" title={proj.name}>{proj.name}</div>
-                        <ProjectToolLabel traceType={proj.garment_pair_role ? "garment_pair" : proj.workspaceMode === "refine" ? "design_refined" : proj.trace_type} />
+                        <ProjectToolLabel project={proj} />
                         {Number.isFinite(Date.parse(proj.created_at)) && <time className="recent-project-created" dateTime={proj.created_at}>
                           Date created: {createdDate.format(new Date(proj.created_at))}
                         </time>}

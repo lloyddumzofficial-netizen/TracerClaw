@@ -3,7 +3,7 @@
 import { memo, useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { WarningCircleIcon as AlertCircle, SparkleIcon as Sparkles } from "@phosphor-icons/react/ssr";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
-import LogoLoader from "@/components/ui/LogoLoader";
+import WorkspaceLoadingIndicator from "@/components/shared/WorkspaceLoadingIndicator";
 import WorkspaceProcessingLoader from "./WorkspaceProcessingLoader";
 import { isGarmentProject } from "@/lib/artworkEdits";
 import {
@@ -64,15 +64,12 @@ function resolveZoomAnchor(anchor, leftPane, rightPane) {
 function WorkspaceOutputLoader({ label = "Loading preview" }) {
   return (
     <div className="workspace-output-loader" role="status" aria-label={label}>
-      <div className="workspace-output-mark" aria-hidden="true">
-        <LogoLoader size={78} color="#f4f4ef" decorative />
-      </div>
-      <span>{label}</span>
+      <WorkspaceLoadingIndicator label={label} />
     </div>
   );
 }
 
-function OutputRaster({ proxyUrl, directUrl, onReady, magnify }) {
+function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader }) {
   const [attempt, setAttempt] = useState(0);
   const [retry, setRetry] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -125,7 +122,7 @@ function OutputRaster({ proxyUrl, directUrl, onReady, magnify }) {
 
   return (
     <div className="workspace-output-raster">
-      {!isLoaded && <WorkspaceOutputLoader />}
+      {showLoader && !isLoaded && <WorkspaceOutputLoader />}
       <img
         src={src}
         draggable={false}
@@ -892,13 +889,14 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                       key={`${activeUrl}:${previewRetry}`}
                       url={activeUrl}
                       style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
-                      loadingFallback={<WorkspaceOutputLoader label="Loading vector preview" />}
+                      loadingFallback={completionRevealKey ? null : <WorkspaceOutputLoader label="Loading vector preview" />}
                       onReady={handlePreviewReady}
                       onError={handleVectorPreviewError}
                     />
                   ) : (
                     <OutputRaster
                       key={activeUrl}
+                      showLoader={!completionRevealKey}
                       magnify={isGarmentWorkspace && activeTab === "upscaled"}
                       proxyUrl={activeUrl}
                       directUrl={activeTab === "generated" ? project?.generated_image_url : project?.upscaled_image_url}
@@ -907,11 +905,9 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                   )}
                 </div>
                 {completionRevealKey && (
-                  <div className={`workspace-output-transition${previewBackdropUrl ? " has-preview-backdrop" : ""}${previewTransitionPhase === "revealing" ? " is-revealing" : ""}`} aria-hidden="true">
-                    <div className="workspace-output-mark">
-                      <LogoLoader size={78} color="#f4f4ef" decorative />
-                    </div>
-                    <span>Preparing preview</span>
+                  <div className={`workspace-output-transition${previewBackdropUrl ? " has-preview-backdrop" : ""}${previewTransitionPhase === "revealing" ? " is-revealing" : ""}`}
+                    role="status" aria-label="Preparing preview">
+                    <WorkspaceLoadingIndicator label="Preparing preview" />
                   </div>
                 )}
               </div>

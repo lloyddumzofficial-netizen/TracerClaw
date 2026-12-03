@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { PROJECT_OPENING_EVENT } from "@/hooks/useProjectOpening";
 
 export const NAVIGATION_START_EVENT = "desaynclaw:navigation-start";
 
@@ -35,5 +36,14 @@ export function useAppRouter() {
     return router.replace(href, options);
   }, [router]);
 
-  return useMemo(() => ({ ...router, push, replace }), [router, push, replace]);
+  const openProject = useCallback((href, project) => {
+    if (!isTrackableNavigation(href, window.location.href)) return;
+    const allowed = window.dispatchEvent(new CustomEvent(PROJECT_OPENING_EVENT, {
+      cancelable: true,
+      detail: { ...project, href },
+    }));
+    if (allowed) router.push(href);
+  }, [router]);
+
+  return useMemo(() => ({ ...router, push, replace, openProject }), [router, push, replace, openProject]);
 }

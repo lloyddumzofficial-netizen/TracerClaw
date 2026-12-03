@@ -151,6 +151,8 @@ test("returning home keeps projects and the balance visible during refresh", asy
   let returning = false;
   let releaseRefresh;
   const refresh = new Promise(resolve => { releaseRefresh = resolve; });
+  let releaseOpening;
+  const opening = new Promise(resolve => { releaseOpening = resolve; });
   await page.route("**/rest/v1/profiles*", async route => {
     if (returning) await refresh;
     await route.fulfill({ json: { credits: returning ? 41 : 42 } });
@@ -161,13 +163,23 @@ test("returning home keeps projects and the balance visible during refresh", asy
     if (returning) await refresh;
     return route.fulfill({ json: { projects: [project] } });
   });
-  await page.route("**/api/design-extract/improvements", route => route.fulfill({ json: { project, job: null } }));
+  await page.route("**/api/design-extract/improvements", async route => {
+    await opening;
+    return route.fulfill({ json: { project, job: null } });
+  });
 
   try {
     await page.goto("/");
     await expect(page.getByRole("button", { name: /42 Claws available/ })).toBeVisible();
     await page.getByRole("button", { name: /Returning artwork/ }).click();
+    const loader = page.getByRole("status", { name: "Opening saved project" });
+    await expect(loader.getByText("Returning artwork", { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/design-extract\/improvements$/);
+    await expect(loader).toBeVisible();
+    releaseOpening();
+    const guide = page.getByRole("dialog", { name: "Design Extract", exact: true });
+    await expect(guide).toBeHidden();
+    await expect(loader).toBeHidden();
     await page.getByRole("button", { name: "Close Design Extract guide" }).click();
     returning = true;
     await page.getByRole("button", { name: "Go to Home" }).click();
@@ -175,6 +187,7 @@ test("returning home keeps projects and the balance visible during refresh", asy
     await expect(page.getByRole("button", { name: /42 Claws available/ })).toBeVisible();
     await expect(page.locator(".recent-projects .skeleton-card")).toHaveCount(0);
   } finally {
+    releaseOpening();
     releaseRefresh();
   }
   await expect(page.getByRole("button", { name: /41 Claws available/ })).toBeVisible();
@@ -390,6 +403,7 @@ test("homepage only highlights and accepts image drops inside the upload box", a
 
 test("project manager shows a single card for a paired garment", async ({ page }) => {
   await session(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
     localStorage.setItem("ai_disclaimer_seen", "true");
@@ -398,6 +412,12 @@ test("project manager shows a single card for a paired garment", async ({ page }
     id: `paired-${role}`, name: role === "pair" ? "Paired jersey" : `Hidden ${role}`, trace_type: "mockup",
     garment_pair_role: role, created_at: new Date().toISOString(),
   })) }));
+  let releaseStatus;
+  const status = new Promise(resolve => { releaseStatus = resolve; });
+  await page.route("**/api/garment-pair?id=paired-pair", async route => {
+    await status;
+    return route.fulfill({ status: 404, json: { error: "Could not load extraction status." } });
+  });
   await page.goto("/");
   await expect(page.getByRole("button", { name: /Paired jersey/ })).toHaveCount(1);
   await expect(page.getByText("1 project", { exact: true })).toBeVisible();
@@ -406,8 +426,83 @@ test("project manager shows a single card for a paired garment", async ({ page }
   const dialog = page.getByRole("dialog", { name: "All Projects" });
   await expect(dialog.getByRole("button", { name: /Paired jersey/ })).toHaveCount(1);
   await expect(dialog.getByRole("button", { name: /Hidden (front|back)/ })).toHaveCount(0);
-  await dialog.getByRole("button", { name: /Paired jersey/ }).click();
-  await expect(page).toHaveURL(/\/garment-pair\/paired-pair$/);
+  try {
+    await dialog.getByRole("button", { name: /Paired jersey/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    const loader = page.getByRole("status", { name: "Opening saved project" });
+    await expect(loader.getByText("Garment Extract · Front + Back", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/garment-pair\/paired-pair$/);
+    await expect(loader).toBeVisible();
+    await expect(loader.locator("..")).toHaveCSS("animation-name", "none");
+    await expect(loader.locator("[data-opening-dots] > span").first()).toHaveCSS("animation-name", "none");
+    const crest = loader.locator("[data-opening-mark] svg");
+    await expect(crest.locator("path").first()).toHaveCSS("fill", "rgb(244, 244, 241)");
+    await expect(crest).toHaveCSS("transform", "none");
+    const initialBrightness = await crest.evaluate(svg => getComputedStyle(svg).opacity);
+    await expect.poll(() => crest.evaluate(svg => getComputedStyle(svg).opacity)).not.toBe(initialBrightness);
+    releaseStatus();
+    await expect(loader).toBeHidden();
+    await expect(page.locator(".studio-statusbar").getByRole("alert")).toHaveText("Could not load extraction status.");
+  } finally {
+    releaseStatus();
+  }
+});
+
+test("opening a saved single-side garment keeps the loader until the workspace is ready", async ({ page }) => {
+  await session(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
+    localStorage.setItem("ai_disclaimer_seen", "true");
+  });
+  const project = {
+    id: "saved-jersey",
+    name: "Saved jersey",
+    trace_type: "mockup",
+    created_at: new Date().toISOString(),
+    original_image_url: "https://improvements.test/original.png",
+    generated_image_url: "https://improvements.test/flat.png",
+  };
+  let releaseProject;
+  const loadingProject = new Promise(resolve => { releaseProject = resolve; });
+  await page.route("**/rest/v1/projects?**", async route => {
+    if (!new URL(route.request().url()).searchParams.has("id")) {
+      return route.fulfill({ json: [project] });
+    }
+    await loadingProject;
+    return route.fulfill({ json: project });
+  });
+
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: /Saved jersey/ }).click();
+    const loader = page.getByRole("status", { name: "Opening saved project" });
+    await expect(loader.getByText("Garment Extract", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/workspace\/saved-jersey$/);
+    await expect(loader).toBeVisible();
+    const crest = loader.locator("[data-opening-mark] svg");
+    const scale = () => crest.evaluate(svg => getComputedStyle(svg).transform);
+    const initialScale = await scale();
+    await expect.poll(scale).not.toBe(initialScale);
+    const wave = crest.locator("linearGradient");
+    const position = () => wave.evaluate(gradient => gradient.gradientTransform.animVal.getItem(0).matrix.e);
+    const initialPosition = await position();
+    await expect.poll(position).not.toBe(initialPosition);
+    const dots = loader.locator("[data-opening-dots] > span");
+    await expect(dots).toHaveCount(3);
+    await expect(dots.last()).toBeVisible();
+    await expect(dots.last()).toHaveCSS("animation-delay", "0.26s");
+    await expect.poll(
+      () => dots.evaluateAll(nodes => Math.min(...nodes.map(dot => new DOMMatrix(getComputedStyle(dot).transform).m42))),
+      { intervals: [45] }
+    ).toBeLessThan(-1);
+    releaseProject();
+    await expect(loader).toBeHidden();
+    await expect(page.locator(".garment-canvas-pair")).toBeVisible();
+  } finally {
+    releaseProject();
+  }
 });
 
 test("recent project expiry dates stay aligned during reload and appear in All Projects", async ({ page }) => {

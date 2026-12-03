@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { CheckCircleIcon as CheckCircle2 } from "@phosphor-icons/react/ssr";
 import { useAppRouter } from "@/hooks/useAppRouter";
+import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import { createClient } from "@/utils/supabase/client";
 import { analytics } from "@/lib/analytics";
 import LogoLoader from "@/components/ui/LogoLoader";
@@ -38,6 +39,7 @@ export default function BgRemoverPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  useProjectOpeningReady(project?.id === projectId || Boolean(errorMsg));
   const [previewSurface, setPreviewSurface] = useState("checker");
   const [showTopUp, setShowTopUp] = useState(false);
   const [showLogin, setShowLogin] = useState(false);

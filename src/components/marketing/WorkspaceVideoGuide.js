@@ -2,13 +2,16 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { XIcon } from "@phosphor-icons/react/ssr";
+import { useOpeningProject } from "@/hooks/useProjectOpening";
 import styles from "./OrbitAnnouncement.module.css";
 
 export default function WorkspaceVideoGuide({ title, lead, description, video, aspectRatio, blocked = false }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [dismissed, setDismissed] = useState(false);
-  const visible = !blocked && !dismissed;
+  const openingProject = useOpeningProject();
+  const canShow = !blocked && !openingProject;
+  const visible = canShow && !dismissed;
 
   useEffect(() => {
     if (!visible) return;
@@ -20,7 +23,7 @@ export default function WorkspaceVideoGuide({ title, lead, description, video, a
   const close = () => dialog.current.close();
 
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId}
-    onClose={() => { if (!dialog.current?.open && !blocked) setDismissed(true); }}>
+    onClose={() => { if (!dialog.current?.open && canShow) setDismissed(true); }}>
     <div className={styles.media} style={{ aspectRatio }}>
       {visible && <video aria-label={`${title} walkthrough`} src={video}
         autoPlay muted loop playsInline preload="metadata" style={{ objectFit: "contain" }} />}

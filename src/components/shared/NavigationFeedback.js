@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { isTrackableNavigation, NAVIGATION_START_EVENT } from "@/hooks/useAppRouter";
+import ProjectOpeningFeedback from "./ProjectOpeningFeedback";
 
 const MINIMUM_VISIBLE_MS = 320;
 const COMPLETION_MS = 200;
@@ -113,8 +114,11 @@ export default function NavigationFeedback() {
   }, [complete, routeKey]);
 
   return (
-    <div className="global-navigation-feedback" data-state={phase} aria-hidden="true">
-      <span />
-    </div>
+    <>
+      <div className="global-navigation-feedback" data-state={phase} aria-hidden="true">
+        <span />
+      </div>
+      <ProjectOpeningFeedback routeKey={routeKey} />
+    </>
   );
 }

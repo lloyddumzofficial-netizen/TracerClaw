@@ -301,9 +301,9 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
   expect(handoffs).toBe(1);
 });
 
-test("stage switch keeps the outline loader visible until the preview is decoded", async ({ page }) => {
+test("stage switch keeps the shared animation visible until the preview is decoded", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1000 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => {
     localStorage.setItem("cookie_consent", "declined");
   });
@@ -324,9 +324,11 @@ test("stage switch keeps the outline loader visible until the preview is decoded
     });
   });
 
+  let releaseOutput;
+  const outputReady = new Promise(resolve => { releaseOutput = resolve; });
   await page.route("**/api/proxy?*", async (route) => {
     if (route.request().url().includes("output.svg")) {
-      await new Promise((resolve) => setTimeout(resolve, 700));
+      await outputReady;
     }
     await route.fulfill({ status: 200, contentType: "image/svg+xml", body: portraitSvg });
   });
@@ -336,21 +338,25 @@ test("stage switch keeps the outline loader visible until the preview is decoded
   await expect(page.locator(".garment-canvas-pane.is-output .workspace-output-raster > img")).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "3. VECTOR SVG" }).click();
 
-  const transition = page.locator(".workspace-output-transition");
-  await expect(transition).toBeVisible();
-  const backdrop = page.locator(".workspace-preview-backdrop");
-  await expect(backdrop).toBeVisible();
-  await expect(backdrop).toHaveAttribute("src", /upscaled\.svg/);
-  await expect(backdrop).toHaveCSS("filter", "blur(4px)");
-  const animatedMark = transition.locator(".workspace-output-mark");
-  await expect(animatedMark.locator("svg")).toBeVisible();
-  await expect(transition).toContainText("Preparing preview");
-  await expect(page.locator(".garment-canvas-pane.is-output .workspace-canvas-artwork")).toHaveClass(/is-preview-preparing/);
-
-  const orbitBefore = await animatedMark.evaluate((element) => getComputedStyle(element, "::before").transform);
-  await page.waitForTimeout(140);
-  const orbitAfter = await animatedMark.evaluate((element) => getComputedStyle(element, "::before").transform);
-  expect(orbitAfter).not.toBe(orbitBefore);
+  const transition = page.getByRole("status", { name: "Preparing preview" });
+  try {
+    await expect(transition).toBeVisible();
+    const backdrop = page.locator(".workspace-preview-backdrop");
+    await expect(backdrop).toBeVisible();
+    await expect(backdrop).toHaveAttribute("src", /upscaled\.svg/);
+    await expect(backdrop).toHaveCSS("filter", "blur(4px)");
+    const crest = transition.locator("[data-opening-mark] svg");
+    await expect(crest).toBeVisible();
+    const dots = transition.locator("[data-opening-dots] > span");
+    await expect(dots).toHaveCount(3);
+    await expect.poll(
+      () => dots.evaluateAll(nodes => Math.min(...nodes.map(dot => new DOMMatrix(getComputedStyle(dot).transform).m42))),
+      { intervals: [45] }
+    ).toBeLessThan(-1);
+    await expect(page.locator(".garment-canvas-pane.is-output .workspace-canvas-artwork")).toHaveClass(/is-preview-preparing/);
+  } finally {
+    releaseOutput();
+  }
 
   await expect(transition).toHaveCount(0, { timeout: 2500 });
   await expect(page.locator(".garment-canvas-pane.is-output .workspace-canvas-artwork svg")).toBeVisible();
