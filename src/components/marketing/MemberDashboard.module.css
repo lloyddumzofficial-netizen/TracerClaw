@@ -78,12 +78,18 @@
   font-size: 12px !important;
 }
 .root.root :global(.recent-privacy-note) {
-  background: #181818;
-  border-color: #333333;
-  margin-bottom: 18px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border: 2px solid #333333;
+  border-radius: 9px;
+  background: #1A1C1E;
 }
-.root.root :global(.recent-privacy-note > div) { display: grid; gap: 4px; }
-.root.root :global(.recent-privacy-note p) { white-space: normal; font-size: 10px; line-height: 1.5; }
+.root.root :global(.recent-privacy-note > div) { display: grid; gap: 2px; }
+.root.root :global(.recent-privacy-note > svg) { color: #929591; }
+.root.root :global(.recent-privacy-note strong) { color: #F4F4F1; font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.root.root :global(.recent-privacy-note p) { color: #929591; white-space: normal; font-size: 11px; line-height: 1.4; }
 .root.root :global(.recent-grid) {
   gap: 12px !important;
   scrollbar-gutter: stable;
@@ -108,11 +114,9 @@
 .root.root :global(.recent-projects h3),
 .root.root :global(.recent-name) { color: #ffffff !important; }
 .root.root :global(.recent-projects-retention),
-.root.root :global(.recent-privacy-note p) { color: #a3a3a3 !important; }
 .root.root :global(.recent-projects-search input) { color: #ffffff !important; }
 .root.root :global(.recent-projects-search input)::placeholder { color: #a3a3a3 !important; opacity: 1; }
 .root.root :global(.dots-btn) { color: #a3a3a3 !important; }
-.root.root :global(.recent-privacy-note) { background: #1a1a1a; border-color: #333333; }
 .root.root :global(.recent-card) { background: #1a1a1a !important; }
 .root.root :global(.recent-info) { border-top: 1px solid #333333; }
 .root.root :global(.start-btn):focus-visible,
@@ -149,12 +153,16 @@
 .root.root :global(.recent-projects-view-controls) { font-family: var(--font-manrope), sans-serif !important; }
 .root.root :global(.recent-projects-view-button[aria-haspopup="dialog"] svg) { width: 13px; height: 13px; }
 .root.root :global(.recent-projects-search) {
-  background: url("/icons/project-search.svg") center / 100% 100% no-repeat;
+  background: #1A1C1E;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #333333;
 }
+.root.root :global(.recent-projects-search:focus-within) { box-shadow: inset 0 0 0 2px #929591; }
+.root.root :global(.recent-projects-search .recent-projects-search-decoration) { left: auto; right: 9px; }
 .root.root :global(.recent-projects-search input) {
   min-height: 36px;
   height: 36px;
-  padding-inline: 16.7% 12% !important;
+  padding-inline: 34px 30px !important;
   border-radius: 8px !important;
   border: 0 !important;
   background: transparent !important;
@@ -162,18 +170,12 @@
   font-weight: 400;
 }
 .root.root :global(.recent-projects-search input:focus) { background: transparent !important; }
-.root.root :global(.recent-privacy-note) { margin-bottom: 6px; padding-block: 6px; }
-.root.root :global(.recent-privacy-note > div) { gap: 1px; }
-.root.root :global(.recent-privacy-note > svg) { width: 21px; height: 21px; }
 .root.root :global(.recent-projects-view-controls) { margin-bottom: 5px; }
 .root.root :global(.recent-projects-view-button[aria-haspopup="dialog"]) { background: #1A1A1A; border: 1px solid #333333; color: #FFFFFF; font-weight: 500; }
 .root.root :global(.recent-projects-search input)::placeholder { color: #818087 !important; }
 .root.root :global(.recent-projects > .recent-grid) { gap: 6px !important; }
 .root.root :global(.recent-card) { border-width: 2px !important; border-radius: 9px !important; }
 .root.root :global(.recent-name) { color: #F5F7FC !important; font-size: 11px !important; line-height: 14px; font-weight: 800; }
-.root.root :global(.recent-privacy-note > svg),
-.root.root :global(.recent-privacy-note strong) { color: #B96168 !important; }
-.root.root :global(.recent-privacy-note p) { color: #848284 !important; }
 
 .uploadCard {
   width: 100%;
@@ -224,6 +226,12 @@
   text-align: center;
 }
 .dropZone > svg, .dropZone small { color: #B2B2B2; }
+.dropZone[data-drag-active="true"] {
+  border-color: #F4F4F1;
+  background: #1A1C1E;
+  color: #F4F4F1;
+}
+.dropZone[data-drag-active="true"] > svg { color: #F4F4F1; }
 .dropZone p { margin: 0 0 8px; font-size: 18px; }
 .dropZone small { font-size: 15px; }
 .dropZone button {
@@ -263,3 +271,11 @@
 @media (max-width: 600px) {
   .root.root :global(.hero-action-bar .start-btn) { flex-basis: 30% !important; }
 }
+
+.root.root :global(.hero-action-bar .start-btn:last-child) {
+  flex-basis: 100% !important;
+  background: #F4F4F1 !important;
+  border-color: #F4F4F1 !important;
+  color: #0B0B0B !important;
+}
+.root.root :global(.hero-action-bar .start-btn:last-child svg) { color: inherit !important; }

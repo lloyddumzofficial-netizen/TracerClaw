@@ -39,6 +39,7 @@ import { saveProjectToGoogleDrive } from "@/lib/integrations/clientApi";
 import { getWorkspaceTitle } from "@/lib/workspaceLabels";
 import { computeNudgePlacement } from "@/lib/anchoredNudge";
 import "./garment-workspace.css";
+import pairStyles from "../../garment-pair/[id]/results.module.css";
 
 // ─── Supabase client — created ONCE at module level, not inside the component ─
 const supabase = createClient();
@@ -64,10 +65,16 @@ function normalizeProjectForWorkspace(project) {
   };
 }
 
-export default function Workspace() {
+export default function Workspace({ pairedSide, renderPairActions } = {}) {
   const router = useAppRouter();
   const params = useParams();
-  const projectId = params.id;
+  const entryProjectId = pairedSide?.projectId || params.id;
+  const isPairedView = Boolean(pairedSide);
+  const projectId = entryProjectId;
+  const [workspaceError, setWorkspaceError] = useState("");
+  const automaticTraceState = pairedSide?.finishStage || null;
+  const pairedUpscaledUrl = pairedSide?.project?.upscaled_image_url;
+  const pairedSvgUrl = pairedSide?.project?.svg_url;
   const isMobileDevice = useIsMobileDevice();
 
   // ─── Core State ───────────────────────────────────────────────────────────
@@ -118,43 +125,73 @@ export default function Workspace() {
   // ─── Data Fetching ────────────────────────────────────────────────────────
   useEffect(() => {
     if (isMobileDevice !== false) return;
-    if (!projectId) return;
+    if (!entryProjectId) return;
+    setWorkspaceError("");
+    let active = true;
     const fetchData = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
+        if (!active) return;
         if (session) {
           setUser(session.user);
           analytics.authSession(session.user, { source: "workspace" });
         }
 
         const { data: projData, error: projError } = await supabase
-          .from("projects").select("*").eq("id", projectId).single();
+          .from("projects").select("*").eq("id", entryProjectId).single();
 
+        if (!active) return;
         if (projError || !projData) {
           router.push("/");
           return;
         }
+        if (projData.garment_pair_role === "pair") {
+          router.replace(`/garment-pair/${entryProjectId}`);
+          return;
+        }
+        if (!isPairedView && ["front", "back"].includes(projData.garment_pair_role)) {
+          if (!session) throw new Error("Sign in to open this Front + Back project.");
+          const response = await fetch(`/api/garment-pair?sideId=${encodeURIComponent(entryProjectId)}`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          if (!active) return;
+          if (!response.ok) throw new Error("Could not open this Front + Back project.");
+          const { pairId } = await response.json();
+          if (!pairId) throw new Error("Could not find the linked Front + Back project.");
+          if (active) router.replace(`/garment-pair/${encodeURIComponent(pairId)}?side=${projData.garment_pair_role}`);
+          return;
+        }
         const normalizedProject = normalizeProjectForWorkspace(projData);
         setProject(normalizedProject);
-
-        if (!normalizedProject.generated_image_url) {
+        if (!normalizedProject.generated_image_url && !projData.garment_pair_role) {
           setShowCropModal(true);
         }
 
         if (session?.user) {
           const { data: profile } = await supabase
             .from("profiles").select("credits").eq("id", session.user.id).single();
-          if (profile) {
+          if (active && profile) {
             setUserCredits(profile.credits);
           }
         }
       } catch (err) {
+        if (active) setWorkspaceError(err.message || "Could not open this workspace.");
         console.error("[Workspace] Data fetch error:", err);
-        analytics.error(err, { area: "workspace_fetch", project_id: projectId });
+        analytics.error(err, { area: "workspace_fetch", project_id: entryProjectId });
       }
     };
     fetchData();
-  }, [isMobileDevice, projectId, router]);
+    return () => { active = false; };
+  }, [isMobileDevice, entryProjectId, router, isPairedView]);
+
+  useEffect(() => {
+    if (!pairedUpscaledUrl && !pairedSvgUrl) return;
+    setProject(previous => previous?.id === entryProjectId ? {
+      ...previous,
+      upscaled_image_url: pairedUpscaledUrl || previous.upscaled_image_url,
+      svg_url: pairedSvgUrl || previous.svg_url,
+    } : previous);
+  }, [entryProjectId, pairedUpscaledUrl, pairedSvgUrl]);
 
   // Auto-switch away from loading state (if any was needed)
   useEffect(() => {
@@ -410,11 +447,13 @@ export default function Workspace() {
   }, []);
 
   // ─── Render ───────────────────────────────────────────────────────────────
-  const isBusy = traceState !== "idle" || isSavingCrop || artworkEditing.busy;
+  const displayedTraceState = automaticTraceState || traceState;
+  const isBusy = displayedTraceState !== "idle" || isSavingCrop || artworkEditing.busy;
+  const loadingPairSide = Boolean(pairedSide && project?.id !== projectId);
   const hasProject = !!project;
   const hasSvg = !!project?.svg_url;
   const settingsRetracted = traceState !== "idle";
-  const workspaceTitle = getWorkspaceTitle(project?.trace_type);
+  const workspaceTitle = pairedSide ? "Garment Extract · Front + Back" : getWorkspaceTitle(project?.trace_type);
   const workspaceCommandBar = project ? (
     <WorkspaceCommandBar
       activeTool={activeTool}
@@ -422,7 +461,7 @@ export default function Workspace() {
       hasProject={hasProject}
       hasSvg={hasSvg}
       onSelectTool={setActiveTool}
-      onOpenCrop={() => setShowCropModal(true)}
+      onOpenCrop={pairedSide ? undefined : () => setShowCropModal(true)}
       onOpenCompare={() => setShowCompare(true)}
       onOpenPalettePreview={() => setShowPalettePreview(true)}
     />
@@ -435,20 +474,20 @@ export default function Workspace() {
   return (
     <>
       <StudioShell
-        className="garment-workspace-ui"
+        className={`garment-workspace-ui${pairedSide ? " garment-pair-workspace" : ""}`}
         title={workspaceTitle}
         credits={userCredits}
         onHome={() => router.push("/")}
         onCreditsClick={() => setShowTopUpModal(true)}
         onShortcuts={() => setShowShortcuts(true)}
-        statusLeft={project?.svg_url ? (
+        statusLeft={workspaceError ? <span role="alert">{workspaceError}</span> : project?.svg_url ? (
           <>
             <CheckCircle2 size={12} color="#4ade80" />
             <span style={{ color: "#4ade80" }}>Vectorization complete</span>
             <small>Clean shapes, optimized paths, and high quality output.</small>
           </>
         ) : project ? (
-          <span>{traceState !== "idle" ? "Processing trace..." : "Ready"}</span>
+          <span>{displayedTraceState !== "idle" ? "Processing trace..." : pairedSide?.finishFailed ? "Flat Extract ready · HD or SVG needs a retry" : "Ready"}</span>
         ) : null}
         statusRight={(
           <>
@@ -468,25 +507,28 @@ export default function Workspace() {
               <h3>Loading Document...</h3>
             </div>
           ) : (
+            <div key={project.id} className={pairedSide ? pairStyles.sideCanvasIn : undefined} style={{ height: "100%", width: "100%" }}>
             <SplitViewCanvas
               project={project}
-              traceState={traceState}
+              traceState={displayedTraceState}
               nodeErrors={nodeErrors}
               commandBar={workspaceCommandBar}
             />
+            </div>
           )}
         </div>
 
         {/* Right Properties Panel */}
         <div
           className="garment-settings-dock"
+          aria-label={pairedSide ? "AI Trace Settings" : undefined}
           data-retracted={settingsRetracted ? "true" : undefined}
           inert={settingsRetracted}
           hidden={!settingsOpen}
         >
         <PropertiesPanel
           project={project}
-          traceState={traceState}
+          traceState={displayedTraceState}
           isSavingCrop={isSavingCrop}
           isEditingArtwork={artworkEditing.busy}
           artworkEditingEnabled={artworkEditing.enabled}
@@ -500,10 +542,13 @@ export default function Workspace() {
           onDownloadAll={handleDownloadAll}
           onOpenCompare={() => setShowCompare(true)}
           onOpenPalettePreview={() => setShowPalettePreview(true)}
-          onOpenCrop={() => setShowCropModal(true)}
+          onOpenCrop={pairedSide ? undefined : () => setShowCropModal(true)}
           onOpenTopUp={() => setShowTopUpModal(true)}
           onClose={closeSettings}
           closeButtonRef={closeButtonRef}
+          primaryAction={renderPairActions?.(traceState !== "idle" || isSavingCrop || artworkEditing.busy || loadingPairSide)}
+          readOnly={loadingPairSide}
+          compact={Boolean(pairedSide)}
         />
         </div>
         {!settingsOpen && <ImageToolSettingsToggle title="AI Trace Settings" onOpen={openSettings} />}
@@ -546,7 +591,7 @@ export default function Workspace() {
       </StudioShell>
 
       {/* ─── Modals ─────────────────────────────────────────────────────────── */}
-      {isGarmentProject(project) && <WorkspaceVideoGuide
+      {!pairedSide && !project?.garment_pair_role && isGarmentProject(project) && <WorkspaceVideoGuide
         key={project.id}
         title="Export as PSD"
         lead="Take your garment artwork into Photoshop."

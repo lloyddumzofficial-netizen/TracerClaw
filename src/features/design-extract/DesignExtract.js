@@ -14,7 +14,7 @@ import MaskEditor from "./MaskEditor";
 import { uploadDesignFile } from "./upload";
 import { selectVariant } from "@/lib/designExtractVariants";
 import useEditorShortcuts from "./useEditorShortcuts";
-import { artworkBounds, boardElementBounds, canvasFitHeight, layerBounds, frameArtwork } from "./editorGeometry";
+import { artworkBounds, boardElementBounds, canvasFitHeight, layerBounds, frameArtwork, scaleLayerFromCorner } from "./editorGeometry";
 import useCanvasNavigation from "./useCanvasNavigation";
 import useOpeningFrame from "./useOpeningFrame";
 import { bakeLayerColor, layerColorFilter } from "@/lib/designLayerColor";
@@ -703,15 +703,47 @@ export default function DesignExtract({ projectId }) {
                 if (event.button !== 0 || maskEditing) return;
                 if (previewing) { setReviewSelected(layer.id); return; }
                 if (compare || previewing) return;
-                selectLayer(layer.id);
-                if (disabled || layer.locked) return;
+                if (selected !== layer.id) selectLayer(layer.id);
+                if (disabled || layer.locked || drag.current) return;
                 event.currentTarget.setPointerCapture(event.pointerId);
-                drag.current = { id: layer.id, x: event.clientX, y: event.clientY, placement, before: layers };
+                drag.current = {
+                  id: layer.id, pointerId: event.pointerId, view, zoom,
+                  x: event.clientX, y: event.clientY, placement, before: layers,
+                  corner: event.target.dataset.resizeCorner,
+                };
               }}
-              onPointerMove={event => { const d = drag.current; if (!d || d.id !== layer.id) return; setLayers(d.before.map(item => item.id === d.id ? { ...item, [view]: { ...d.placement, x: d.placement.x + (event.clientX - d.x) / zoom, y: d.placement.y + (event.clientY - d.y) / zoom } } : item)); }}
-              onPointerUp={() => { if (drag.current) { forgetDesignProject(projectId); history.current.past.push(drag.current.before); if (history.current.past.length > 40) history.current.past.shift(); history.current.future = []; drag.current = null; setHistoryVersion(value => value + 1); } }}
-              onPointerCancel={() => { if (drag.current) setLayers(drag.current.before); drag.current = null; }}>
+              onPointerMove={event => {
+                const gesture = drag.current;
+                if (gesture?.pointerId !== event.pointerId || gesture.id !== layer.id) return;
+                const dx = (event.clientX - gesture.x) / gesture.zoom;
+                const dy = (event.clientY - gesture.y) / gesture.zoom;
+                const next = gesture.corner
+                  ? scaleLayerFromCorner(gesture.placement, layer.width, layer.height, gesture.corner, dx, dy)
+                  : { ...gesture.placement, x: gesture.placement.x + dx, y: gesture.placement.y + dy };
+                gesture.changed = ["x", "y", "scale"].some(key => next[key] !== gesture.placement[key]);
+                setLayers(gesture.changed ? gesture.before.map(item => item.id === gesture.id ? { ...item, [gesture.view]: next } : item) : gesture.before);
+              }}
+              onPointerUp={event => {
+                const gesture = drag.current;
+                if (gesture?.pointerId !== event.pointerId) return;
+                drag.current = null;
+                if (gesture.changed) {
+                  forgetDesignProject(projectId);
+                  history.current.past.push(gesture.before);
+                  if (history.current.past.length > 40) history.current.past.shift();
+                  history.current.future = [];
+                }
+                setHistoryVersion(value => value + 1);
+              }}
+              onLostPointerCapture={event => {
+                if (drag.current?.pointerId !== event.pointerId) return;
+                setLayers(drag.current.before);
+                drag.current = null;
+                setHistoryVersion(value => value + 1);
+              }}>
               <img src={layer.url} alt={layer.name} draggable={false} style={{ filter: layer.kind === "svg" ? undefined : layerColorFilter(layer.colorAdjustments) }} />
+              {selected === layer.id && !previewing && !compare && !disabled && !layer.locked &&
+                ["nw", "ne", "sw", "se"].map(corner => <span key={corner} className={styles.resizeHandle} data-resize-corner={corner} aria-hidden="true" />)}
               {upscaling === layer.id && <ExtractionProgress status="upscaling" operationId={`upscale-${layer.id}`} compact />}
               {removingBackground === layer.id && <ExtractionProgress status="removing-background" operationId={`remove-bg-${layer.id}`} compact />}
               {vectorizing === layer.id && <ExtractionProgress status="vectorizing" operationId={`svg-${layer.id}`} compact />}

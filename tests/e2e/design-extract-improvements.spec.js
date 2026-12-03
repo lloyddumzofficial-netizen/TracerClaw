@@ -23,6 +23,41 @@ async function session(page) {
 const layer = { id: "element", url: "https://improvements.test/layer.png", name: "Artwork", width: 40, height: 60, visible: true, locked: false, composition: { x: 10, y: 20, scale: 1 }, layout: { x: 300, y: 0, scale: 2 } };
 const document = layers => ({ id: "improvements", revision: 0, source_url: "https://improvements.test/source.png", manifest: { version: 1, width: 400, height: 600, layers } });
 
+test("canvas corner resize preserves proportions and saves the new scale", async ({ page }) => {
+  await session(page);
+  let project = document([layer]);
+  await page.route("**/api/design-extract/improvements", route => {
+    if (route.request().method() === "PATCH") {
+      project = { ...project, revision: project.revision + 1, manifest: { ...project.manifest, layers: route.request().postDataJSON().layers } };
+    }
+    return route.fulfill({ json: { project, job: null } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const artwork = page.getByRole("button", { name: "Select Artwork", exact: true });
+  await artwork.click();
+  const corner = artwork.locator('[data-resize-corner="nw"]');
+  await expect(corner).toBeVisible();
+  await corner.hover();
+  const before = await artwork.boundingBox();
+  const handle = await corner.boundingBox();
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - before.width / 2, y - before.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const after = await artwork.boundingBox();
+  expect(after.x + after.width).toBeCloseTo(before.x + before.width, 0);
+  expect(after.y + after.height).toBeCloseTo(before.y + before.height, 0);
+  expect(after.width / before.width).toBeCloseTo(1.5);
+  expect(after.height / before.height).toBeCloseTo(1.5);
+  await expect.poll(() => project.revision).toBeGreaterThan(0);
+  expect(project.manifest.layers[0].layout.scale).toBeCloseTo(3);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => project.manifest.layers[0].layout.scale).toBe(2);
+});
+
 test("Design Extract guide loops and only the toolbar submits extraction", async ({ page }) => {
   await session(page);
   const project = document([]);
@@ -145,6 +180,236 @@ test("returning home keeps projects and the balance visible during refresh", asy
   await expect(page.getByRole("button", { name: /41 Claws available/ })).toBeVisible();
 });
 
+test("garment pair opens the shared crop dialog before showing a preview", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const png = await session(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
+    localStorage.setItem("ai_disclaimer_seen", "true");
+  });
+  await page.goto("/");
+  await page.locator(".hero-action-bar").getByRole("button", { name: "New Project" }).click();
+  await page.locator('[data-workspace-card="garment"]').click();
+  const setup = page.getByRole("dialog", { name: "New project details", includeHidden: true });
+  await setup.getByRole("button", { name: "Front + Back" }).click();
+  const file = { name: "front.png", mimeType: "image/png", buffer: png };
+  await setup.locator('input[type="file"]').setInputFiles(file);
+  await expect(setup.getByAltText("Front torso crop", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click({ timeout: 15000 });
+  const crop = page.getByRole("dialog", { name: "Crop front torso" });
+  await expect(crop.getByText("Front + Back · Step 1 of 2")).toBeVisible();
+  const source = crop.getByAltText("Crop source");
+  await expect(source).toHaveCSS("opacity", "1");
+  const { x, y, width, height } = await source.boundingBox();
+  await page.mouse.move(x + width * .2, y + height * .2);
+  await page.mouse.down();
+  await page.mouse.move(x + width * .8, y + height * .8, { steps: 5 });
+  await page.mouse.up();
+  await crop.getByRole("button", { name: "Apply front crop" }).click();
+  await expect(crop.getByRole("status").filter({ hasText: "Front crop ready" })).toBeVisible();
+  await expect(crop).toBeHidden();
+  await expect(setup.getByText("Crop ready", { exact: true })).toBeVisible();
+  await expect(setup.getByAltText("Front torso crop", { exact: true })).toHaveCount(0);
+  await expect(setup.getByRole("button", { name: "Browse file for back" })).toBeVisible();
+  const backImage = await page.evaluateHandle(bytes => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(bytes)], "back.png", { type: "image/png" }));
+    return transfer;
+  }, [...png]);
+  await setup.locator("[data-drag-active]").dispatchEvent("drop", { dataTransfer: backImage });
+  await expect(setup.getByAltText("Back torso crop", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click({ timeout: 15000 });
+  const backCrop = page.getByRole("dialog", { name: "Crop back torso" });
+  await expect(backCrop.getByText("Front + Back · Step 2 of 2")).toBeVisible();
+  await backCrop.getByRole("button", { name: "Close crop modal" }).click();
+  await expect(setup.getByText("Crop ready", { exact: true })).toBeVisible();
+  await expect(setup.getByRole("button", { name: "Browse file for back" })).toBeVisible();
+  const generate = setup.getByRole("button", { name: "Generate both · 2 Claws" });
+  await expect(generate).toBeDisabled();
+  await setup.locator('input[type="file"]').setInputFiles({ ...file, name: "back.png" });
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click({ timeout: 15000 });
+  const backSource = backCrop.getByAltText("Crop source");
+  await expect(backSource).toHaveCSS("opacity", "1");
+  const box = await backSource.boundingBox();
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .8, box.y + box.height * .8, { steps: 5 });
+  await page.mouse.up();
+  await page.route("**/api/upload-url", route => {
+    const data = route.request().postDataJSON();
+    expect(data.purpose).toBe("standard");
+    return route.fulfill({ json: { uploadUrl: `https://pair.test/${data.fileName}`, publicUrl: `https://pair.test/users/improvements-admin/${data.fileName}` } });
+  });
+  await page.route("https://pair.test/**", route => route.fulfill({ status: 200 }));
+  let submissions = 0;
+  let statusPolls = 0;
+  await page.route("**/api/garment-pair**", route => {
+    if (route.request().method() === "POST") {
+      submissions++;
+      const { id, front, back, mode } = route.request().postDataJSON();
+      expect(front).toMatch(/garment-front\.jpg$/);
+      expect(back).toMatch(/garment-back\.jpg$/);
+      expect(mode).toBe("mockup_erase");
+      return route.fulfill({ json: { id }, status: 202 });
+    }
+    const poll = statusPolls++;
+    return route.fulfill({ json: { pairId: "paired-project", sides: ["front", "back"].map(side => {
+      const status = poll >= (side === "front" ? 1 : 2) ? "completed" : "processing";
+      const url = `https://improvements.test/${side}.png`;
+      const projectId = `${side}-project`;
+      return { side, status, url, projectId, project: { id: projectId, trace_type: "mockup",
+        original_image_url: url, generated_image_url: status === "completed" ? url : null } };
+    }) } });
+  });
+  await page.route("**/rest/v1/projects?**", route => {
+    const id = new URL(route.request().url()).searchParams.get("id")?.slice(3);
+    const url = `https://improvements.test/${id}.png`;
+    return route.fulfill({ json: { id, trace_type: "mockup", garment_pair_role: id === "back-project" ? "back" : "front",
+      generated_image_url: url, original_image_url: url } });
+  });
+  const finishStages = [];
+  await page.route("**/api/trace", route => {
+    const input = route.request().postDataJSON();
+    finishStages.push([input.projectId, input.step]);
+    return route.fulfill({ json: { fileUrl: "https://improvements.test/upscaled.png", persisted: true } });
+  });
+  await page.route("**/api/trace-step3", route => {
+    const input = route.request().postDataJSON();
+    finishStages.push([input.projectId, "svg"]);
+    return route.fulfill({ json: { svg_url: "https://improvements.test/result.svg" } });
+  });
+  await backCrop.getByRole("button", { name: "Apply back crop" }).click();
+  await expect(backCrop.getByRole("status").filter({ hasText: "Back crop ready" })).toBeVisible();
+  await expect(generate).toBeEnabled();
+  expect(submissions).toBe(0);
+  await generate.click();
+  await expect(page.getByRole("region", { name: "Confirm paired extraction" })).toBeVisible();
+  expect(submissions).toBe(0);
+  await page.getByRole("button", { name: "Confirm generation", exact: true }).click();
+  await expect(page.locator(".garment-workspace-ui .garment-canvas-pair")).toBeVisible();
+  const sidebar = page.locator('.garment-settings-dock[aria-label="AI Trace Settings"]');
+  await expect(sidebar).not.toHaveAttribute("data-retracted", "true");
+  await expect(page.getByLabel("Front Flat Extract progress")).toBeVisible();
+  await expect(sidebar).toHaveAttribute("data-retracted", "true");
+  await expect(page.getByLabel("Back Flat Extract progress")).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Download front" })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  const backDownload = sidebar.getByRole("link", { name: "Download back" });
+  await expect(backDownload).toBeVisible();
+  await expect(backDownload).toHaveAttribute("href", /[?&]download=garment-back\.png$/);
+  await expect(sidebar.getByRole("button", { name: "Front", exact: true })).toBeVisible();
+  await expect(sidebar.getByText("Automatically balances detail and performance for the best vector output.")).toBeVisible();
+  await expect(sidebar.getByRole("complementary", { name: "Before tracing" })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 780 });
+  const tracingGuide = await sidebar.getByRole("complementary", { name: "Before tracing" }).boundingBox();
+  const tracingFooter = await page.locator(".studio-statusbar").boundingBox();
+  expect(tracingGuide.y + tracingGuide.height).toBeLessThanOrEqual(tracingFooter.y);
+  await expect.poll(() => sidebar.locator(".pp-scroll-region").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await sidebar.getByRole("button", { name: /Resume HD \+ SVG/ }).click();
+  await expect.poll(() => finishStages).toEqual([["back-project", 2], ["back-project", "svg"]]);
+  await expect(page.getByRole("link", { name: "Open workspace" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/garment-pair\/[^/?]+\?side=back$/);
+  expect(submissions).toBe(1);
+  await page.goto("/workspace/back-project");
+  await expect(page.locator(".garment-workspace-ui .garment-canvas-pair")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Export as PSD" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/garment-pair\/paired-project\?side=back$/);
+  await expect(page.getByRole("heading", { name: "Garment Extract · Front + Back" })).toBeVisible();
+  await expect(page.locator(".studio-topbar").getByRole("group", { name: "Garment side" })).toHaveCount(0);
+  const sidebarSwitch = sidebar.getByRole("group", { name: "Garment side" });
+  await sidebarSwitch.getByRole("button", { name: "Front" }).click();
+  await expect(sidebarSwitch.getByRole("button", { name: "Front" })).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(sidebarSwitch.getByRole("button", { name: "Front" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("paired workspace shows automatic HD and SVG progress without a resume click", async ({ page }) => {
+  await session(page);
+  const resultUrl = "https://improvements.test/front.png";
+  const project = { id: "front-project", trace_type: "mockup", garment_pair_role: "front",
+    original_image_url: resultUrl, generated_image_url: resultUrl };
+  await page.route("**/rest/v1/projects?**", route => route.fulfill({ json: project }));
+  let poll = 0;
+  await page.route("**/api/garment-pair?**", route => {
+    const stage = poll++;
+    return route.fulfill({ json: { sides: [
+      { side: "front", status: "completed", projectId: project.id, url: resultUrl,
+        finishStage: stage === 0 ? "step2" : stage === 1 ? "step3" : null,
+        project: { ...project, upscaled_image_url: stage > 0 ? "https://improvements.test/hd.png" : null,
+          svg_url: stage > 1 ? "https://improvements.test/vector.svg" : null } },
+      { side: "back", status: "refunded", projectId: "back-project" },
+    ] } });
+  });
+  await page.goto("/garment-pair/automatic-finishing");
+  await expect(page.getByLabel("HD Upscale progress")).toBeVisible();
+  await expect(page.getByLabel("Vector SVG progress")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export as SVG" })).toBeEnabled();
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await expect(page.getByRole("button", { name: "Download all (ZIP)" })).toHaveCSS("flex-direction", "column");
+  await expect.poll(() => page.locator(".pp-scroll-region").evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1440, height: 780 });
+  const printingGuide = page.getByRole("complementary", { name: "Before printing" });
+  await expect(printingGuide).toBeVisible();
+  const guideBounds = await printingGuide.boundingBox();
+  const footerBounds = await page.locator(".studio-statusbar").boundingBox();
+  expect(guideBounds.y + guideBounds.height).toBeLessThanOrEqual(footerBounds.y);
+  expect(await page.locator(".pp-scroll-region").evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+test("homepage only highlights and accepts image drops inside the upload box", async ({ page }) => {
+  await session(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
+    localStorage.setItem("ai_disclaimer_seen", "true");
+  });
+  await page.goto("/");
+  const upload = page.getByRole("region", { name: "Upload files" });
+  const outside = upload.locator("header");
+  const zone = upload.locator("[data-drag-active]");
+  const chooser = page.getByText("What are you creating?", { exact: true });
+  await expect(zone).toBeVisible();
+  const image = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["artwork"], "artwork.webp", { type: "image/webp" }));
+    return transfer;
+  });
+  await outside.dispatchEvent("dragover", { dataTransfer: image });
+  await expect(zone).toHaveAttribute("data-drag-active", "false");
+  await zone.dispatchEvent("dragover", { dataTransfer: image });
+  await expect(zone).toHaveAttribute("data-drag-active", "true");
+  await expect(page.getByText("Drop your image anywhere")).toHaveCount(0);
+  await zone.dispatchEvent("dragleave", { dataTransfer: image });
+  await expect(zone).toHaveAttribute("data-drag-active", "false");
+  await outside.dispatchEvent("drop", { dataTransfer: image });
+  await expect(chooser).toBeHidden();
+  await zone.dispatchEvent("drop", { dataTransfer: image });
+  await expect(chooser).toBeVisible();
+  await expect(zone).toHaveAttribute("data-drag-active", "false");
+});
+
+test("project manager shows a single card for a paired garment", async ({ page }) => {
+  await session(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("desaynclaw:orbit:last-seen:improvements-admin", String(Date.now()));
+    localStorage.setItem("ai_disclaimer_seen", "true");
+  });
+  await page.route("**/rest/v1/projects?**", route => route.fulfill({ json: ["pair", "front", "back"].map(role => ({
+    id: `paired-${role}`, name: role === "pair" ? "Paired jersey" : `Hidden ${role}`, trace_type: "mockup",
+    garment_pair_role: role, created_at: new Date().toISOString(),
+  })) }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Paired jersey/ })).toHaveCount(1);
+  await expect(page.getByText("1 project", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Hidden (front|back)/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /View all projects/i }).click();
+  const dialog = page.getByRole("dialog", { name: "All Projects" });
+  await expect(dialog.getByRole("button", { name: /Paired jersey/ })).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: /Hidden (front|back)/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: /Paired jersey/ }).click();
+  await expect(page).toHaveURL(/\/garment-pair\/paired-pair$/);
+});
+
 test("recent project expiry dates stay aligned during reload and appear in All Projects", async ({ page }) => {
   await session(page);
   await page.addInitScript(() => {
@@ -217,14 +482,15 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   expect(Math.abs(uploadBottom - gridBottom)).toBeLessThan(2);
   const newProject = page.locator(".hero-action-bar").getByRole("button", { name: "New Project", exact: true });
   await expect(newProject).toHaveCSS("background-image", "none");
-  await expect(newProject).toHaveCSS("background-color", "rgb(26, 28, 30)");
+  await expect(newProject).toHaveCSS("background-color", "rgb(244, 244, 241)");
   await newProject.click();
   const workspacePicker = page.getByRole("dialog", { name: "Choose a workspace" });
   expect(await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
-    cards.slice(-2).map(card => card.dataset.workspaceCard))).toEqual(["garment", "design_extract"]);
+    cards.map(card => card.dataset.workspaceCard))).toEqual(["garment", "design_extract", "logo", "pattern", "bg_remover"]);
   const pickerRows = await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
-    cards.map(card => card.getBoundingClientRect().top));
-  expect(pickerRows[3]).toBeGreaterThan(pickerRows[0]);
+    cards.map(card => card.offsetTop));
+  expect(pickerRows[1]).toBe(pickerRows[0]);
+  expect(pickerRows[2]).toBeGreaterThan(pickerRows[0]);
   for (const name of ["Garment Extract", "Design Extract"]) {
     const card = workspacePicker.getByRole("button", { name, exact: true });
     expect((await card.boundingBox()).height).toBeGreaterThanOrEqual(172);

@@ -2,10 +2,14 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { TShirtIcon as Shirt, XIcon as X, CaretLeftIcon as ChevronLeft, ArrowRightIcon as ArrowRight } from "@phosphor-icons/react/ssr";
+import { TShirtIcon as Shirt, XIcon as X, CaretLeftIcon as ChevronLeft, ArrowRightIcon as ArrowRight, PenNibIcon as LogoIcon, GridFourIcon as PatternIcon } from "@phosphor-icons/react/ssr";
 import useDialogFocus from "@/hooks/useDialogFocus";
 import modalStyles from "./NewProjectModal.module.css";
 import WorkspaceToolThumbnail from "./WorkspaceToolThumbnail";
+import GarmentPairCrops from "./GarmentPairCrops";
+import { createClient } from "@/utils/supabase/client";
+import { uploadDesignFile } from "@/features/design-extract/upload";
+import { useAppRouter } from "@/hooks/useAppRouter";
 
 function activateOnKeyboard(event, activate) {
   if (event.key === "Enter" || event.key === " ") {
@@ -13,21 +17,6 @@ function activateOnKeyboard(event, activate) {
     activate();
   }
 }
-
-/* ─── SVG Icons ─────────────────────────────────────────────── */
-const LogoIcon = ({ size = 38 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10"/>
-    <path d="M8 9h8M8 12h5M8 15h3"/>
-  </svg>
-);
-
-const PatternIcon = ({ size = 38 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 7.5 8.5 3 14 7.5 19.5 3 22 5v5.5L16.5 15 11 10.5 5.5 15 2 12.2V9z" />
-    <path d="m2 16 3.5 2.8 5.5-4.5 5.5 4.5 5.5-4.5" />
-  </svg>
-);
 
 /* ─── Radio option card (details step) ─────────────────────── */
 function TraceOptionCard({ value, current, onChange, title, description, badge, featureNote }) {
@@ -129,6 +118,18 @@ const NewProjectModal = memo(function NewProjectModal({
 }) {
   const [step, setStep] = useState("category");
   const [category, setCategory] = useState(null);
+  const [garmentSides, setGarmentSides] = useState("single");
+  const [pairCropOpen, setPairCropOpen] = useState(false);
+  const [pairCrops, setPairCrops] = useState(null);
+  const [pairSubmitting, setPairSubmitting] = useState(false);
+  const [pairError, setPairError] = useState("");
+  const [confirmedDraft, setConfirmedDraft] = useState(null);
+  const pairRequest = useRef(null);
+  const submitting = useRef(false);
+  const router = useAppRouter();
+  const showPairCrops = step === "details" && category === "garment" && garmentSides === "pair";
+  const reviewingPair = Boolean(pairCrops && confirmedDraft?.crops === pairCrops
+    && confirmedDraft.mode === traceType && confirmedDraft.name === projectName);
   const [mounted, setMounted] = useState(false);
   const dialogRef = useRef(null);
 
@@ -169,15 +170,60 @@ const NewProjectModal = memo(function NewProjectModal({
   };
 
   const handleBack = () => {
+    if (submitting.current) return;
+    setPairCrops(null);
+    setGarmentSides("single");
     setStep("category");
     setCategory(null);
   };
 
   const handleClose = () => {
+    if (submitting.current) return;
+    setPairCrops(null);
+    setConfirmedDraft(null);
+    setPairError("");
+    setPairCropOpen(false);
+    setGarmentSides("single");
     setStep("category");
     setCategory(null);
     onClose();
   };
+
+  async function generatePair() {
+    if (!reviewingPair || pairCropOpen || isUploading || submitting.current) return;
+    submitting.current = true;
+    setPairSubmitting(true);
+    setPairError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Sign in to generate both sides.");
+      if (pairRequest.current?.crops !== pairCrops) {
+        pairRequest.current = { id: crypto.randomUUID(), crops: pairCrops };
+      }
+      const draft = pairRequest.current;
+      if (!draft.urls) {
+        draft.urls = await Promise.all(["front", "back"].map(side => uploadDesignFile({
+          token, purpose: "standard", file: new File([pairCrops[side]], `garment-${side}.jpg`, { type: "image/jpeg" }),
+        })));
+      }
+      const response = await fetch("/api/garment-pair", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ id: draft.id, name: projectName, mode: traceType, front: draft.urls[0], back: draft.urls[1] }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not start paired extraction.");
+      submitting.current = false;
+      handleClose();
+      router.push(`/garment-pair/${result.id}`);
+    } catch (error) {
+      setPairError(error.message || "Could not generate both sides.");
+    } finally {
+      submitting.current = false;
+      setPairSubmitting(false);
+    }
+  }
 
   useDialogFocus(show && mounted, dialogRef, handleClose);
   useEffect(() => {
@@ -208,13 +254,13 @@ const NewProjectModal = memo(function NewProjectModal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        inert={pairCropOpen}
         aria-label={step === "category" ? "Choose a workspace" : "New project details"}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
-          maxWidth: step === "category" ? 960 : 480,
+          maxWidth: step === "category" || showPairCrops ? 960 : 480,
           position: "relative",
-          transition: "max-width 0.32s cubic-bezier(0.4,0,0.2,1)",
           width: "calc(100vw - 32px)",
           padding: "26px 26px 24px",
           background: "#111213",
@@ -263,6 +309,13 @@ const NewProjectModal = memo(function NewProjectModal({
 
             <div className={"new-project-category-grid " + modalStyles.categoryGrid}>
               <CategoryCard
+                onClick={() => handleCategorySelect("garment")}
+                artwork="garment"
+                title="Garment Extract"
+                description="Turn a jersey or shirt mockup into flat artwork. Upscale the result or export it as an editable SVG for print prep."
+              />
+              {designExtractEnabled && <CategoryCard onClick={() => { onSelectDesignExtract?.(); handleClose(); }} artwork="design_extract" title={designRefined ? "Design Refined" : "Design Extract"} description={designRefined ? "Clean up flat artwork and compare three refined versions with the original before choosing what to export." : "Separate flat artwork into reusable graphics and a background. Rearrange the layers on the canvas and export them as a layered PSD."} />}
+              <CategoryCard
                 onClick={() => handleCategorySelect("logo")}
                 artwork="logo"
                 title="Logo Vectorizer"
@@ -281,13 +334,6 @@ const NewProjectModal = memo(function NewProjectModal({
                 description="Create clean transparent cutouts for products and graphics."
                 badge="AI"
               />
-              <CategoryCard
-                onClick={() => handleCategorySelect("garment")}
-                artwork="garment"
-                title="Garment Extract"
-                description="Turn a jersey or shirt mockup into flat artwork. Upscale the result or export it as an editable SVG for print prep."
-              />
-              {designExtractEnabled && <CategoryCard onClick={() => { onSelectDesignExtract?.(); handleClose(); }} artwork="design_extract" title={designRefined ? "Design Refined" : "Design Extract"} description={designRefined ? "Clean up flat artwork and compare three refined versions with the original before choosing what to export." : "Separate flat artwork into reusable graphics and a background. Rearrange the layers on the canvas and export them as a layered PSD."} />}
             </div>
 
           </>
@@ -296,11 +342,12 @@ const NewProjectModal = memo(function NewProjectModal({
         {/* ── STEP 2: Details ──────────────────────────────── */}
         {step === "details" && (
           <>
+            <div className={category === "garment" ? modalStyles.pairHeader : undefined}>
             <button
               onClick={handleBack}
               style={{
                 background: "none", border: "none", color: "#555", cursor: "var(--dc-cursor-pointer, pointer)",
-                fontSize: "11px", padding: "0 0 18px 0",
+                fontSize: "11px", padding: category === "garment" ? "6px 0" : "0 0 18px 0",
                 display: "flex", alignItems: "center", gap: 5,
                 textTransform: "uppercase", letterSpacing: "0.8px", fontWeight: 700,
                 transition: "color 0.18s",
@@ -312,7 +359,7 @@ const NewProjectModal = memo(function NewProjectModal({
               Back
             </button>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 22 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: category === "garment" ? 0 : 22 }}>
               <div className="new-project-detail-icon" style={{
                 display: "flex", alignItems: "center", justifyContent: "center",
                 width: 34, height: 34, borderRadius: 9,
@@ -320,16 +367,19 @@ const NewProjectModal = memo(function NewProjectModal({
                 color: "#ecece8", flexShrink: 0,
               }}>
                 {category === "logo"
-                  ? <LogoIcon size={17} />
+                  ? <LogoIcon size={19} weight="duotone" />
                   : category === "pattern"
-                    ? <PatternIcon size={17} />
-                    : <Shirt size={17} weight="light" />}
+                    ? <PatternIcon size={19} weight="duotone" />
+                    : <Shirt size={19} weight="duotone" />}
               </div>
               <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, letterSpacing: "-0.3px", color: "#fff" }}>
                 {category === "logo" ? "Logo Vectorizer" : category === "pattern" ? "Pattern Rebuilder" : "Garment Extract"}
               </h2>
             </div>
+            </div>
 
+            <div className={showPairCrops ? modalStyles.pairLayout : undefined}>
+            <div className={showPairCrops ? modalStyles.pairSettings : undefined}>
             <div className="form-group" style={{ marginBottom: 18 }}>
               <label style={{
                 display: "block", marginBottom: 8, color: "#555",
@@ -346,6 +396,16 @@ const NewProjectModal = memo(function NewProjectModal({
                 autoFocus
               />
             </div>
+
+            {category === "garment" && (
+              <fieldset className={modalStyles.garmentSides}>
+                <legend>Garment sides</legend>
+                <div>
+                  <button type="button" disabled={pairSubmitting} aria-pressed={garmentSides === "single"} onClick={() => { setGarmentSides("single"); setPairCrops(null); setPairError(""); }}>Single side</button>
+                  <button type="button" disabled={pairSubmitting} aria-pressed={garmentSides === "pair"} onClick={() => setGarmentSides("pair")}>Front + Back</button>
+                </div>
+              </fieldset>
+            )}
 
             {category === "garment" && (
               <div className="form-group" style={{ marginBottom: 18 }}>
@@ -417,10 +477,22 @@ const NewProjectModal = memo(function NewProjectModal({
               </div>
             )}
 
-            <div className="modal-actions">
+            </div>
+            {showPairCrops && <GarmentPairCrops onCropOpenChange={setPairCropOpen} onCropsReady={setPairCrops} submitting={pairSubmitting} />}
+            </div>
+            {showPairCrops && reviewingPair && <section className={modalStyles.pairReview} aria-label="Confirm paired extraction">
+              <p>Generate both sides for <strong>2 Claws</strong>?</p>
+              <button type="button" className="ui-cancel" disabled={pairSubmitting} onClick={() => setConfirmedDraft(null)}>Keep reviewing</button>
+              <button type="button" className="btn-primary" onClick={generatePair} disabled={pairSubmitting || pairCropOpen || isUploading}>
+                {pairSubmitting ? "Starting extraction…" : "Confirm generation"}
+              </button>
+            </section>}
+            <div className={category === "garment" ? `modal-actions ${modalStyles.pairFooter}` : "modal-actions"}>
+              {showPairCrops && pairError && <p role="alert" className={modalStyles.pairStatus}>{pairError}</p>}
               <button className="ui-cancel btn-cancel" onClick={handleClose}>Cancel</button>
-              <button className="btn-primary" onClick={onSelectImage} disabled={isUploading}>
-                {isUploading ? "Uploading…" : "Select Image & Create →"}
+              <button type="button" className="btn-primary" onClick={showPairCrops ? () => setConfirmedDraft({ crops: pairCrops, mode: traceType, name: projectName }) : onSelectImage}
+                disabled={isUploading || (showPairCrops && (!pairCrops || pairCropOpen || reviewingPair || pairSubmitting))}>
+                {showPairCrops ? pairSubmitting ? "Starting extraction…" : "Generate both · 2 Claws" : isUploading ? "Uploading…" : "Select Image & Create →"}
               </button>
             </div>
           </>

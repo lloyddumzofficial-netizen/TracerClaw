@@ -1,4 +1,19 @@
 import { layerVisible } from "@/lib/designLayerTypes";
+
+export function scaleLayerFromCorner(placement, width, height, corner, dx, dy) {
+  const left = corner.endsWith("w");
+  const top = corner.startsWith("n");
+  const diagonalX = left ? -width : width;
+  const diagonalY = top ? -height : height;
+  const delta = (dx * diagonalX + dy * diagonalY) / (width ** 2 + height ** 2);
+  const scale = Math.max(.01, Math.min(20, placement.scale + delta));
+  return {
+    ...placement,
+    scale,
+    x: placement.x + (left ? width * (placement.scale - scale) : 0),
+    y: placement.y + (top ? height * (placement.scale - scale) : 0),
+  };
+}
 export function layerBounds(layer, view) {
   const placement = layer?.[view];
   if (!placement || ![placement.x, placement.y, placement.scale, layer.width, layer.height].every(Number.isFinite) || placement.scale <= 0) return null;

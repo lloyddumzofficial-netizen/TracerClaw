@@ -31,7 +31,7 @@ const OnboardingModal = memo(function OnboardingModal({ show, onClose }) {
       <section className={styles.card} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="onboarding-title" aria-describedby="onboarding-description" tabIndex={-1} onClick={event => event.stopPropagation()}>
         <div className={styles.preview} aria-hidden="true" data-step={step}>
           <div className={styles.previewGrid} />
-          <div className={styles.previewMark} key={step}><Icon size={46} weight="light" /></div>
+          <div className={styles.previewMark} key={step}><Icon size={46} weight="duotone" /></div>
           <span className={styles.previewCaption}>{["DESAYNCLAW WORKSPACE", "YOUR NEXT PROJECT", "FRAME WHAT MATTERS", "READY FOR PRODUCTION"][step]}</span>
           {step === 1 && <div className={styles.fileHint}>PNG <span>·</span> JPG <span>·</span> WEBP</div>}
           {step === 2 && <div className={styles.cropFrame}><i /><i /><i /><i /></div>}

@@ -72,3 +72,4 @@ that older refund/credit approach.
 - `044_design_extract_finish_bundle.sql` — Adds the opt-in 1-Claw Upscale + SVG allowance for accepted Nano Banana batches in local paid Design Extract. Apply after 043.
 - `045_polar_payments.sql` — Adds the Polar checkout ledger and atomic Claw fulfillment for signed paid orders.
 - `046_paddle_sandbox_claws.sql` — Records one isolated sandbox Claw grant per completed Paddle test transaction.
+- `047_garment_pair_claims.sql` — Adds paired Garment projects and atomic per-side Claw reservations. Apply before enabling `GARMENT_PAIR_ENABLED=1`.

@@ -81,6 +81,7 @@ async function reconcileGenerationAttempts(results) {
     .select('id, user_id, project_id, operation, created_at')
     .eq('status', 'processing')
     .neq('operation', 'artwork_edit')
+    .neq('operation', 'garment_pair')
     .lt('created_at', staleBefore)
     .order('created_at', { ascending: true })
     .limit(GENERATION_RECONCILE_LIMIT);

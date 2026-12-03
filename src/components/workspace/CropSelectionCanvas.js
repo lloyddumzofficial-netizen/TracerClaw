@@ -13,6 +13,7 @@ const CropSelectionCanvas = memo(function CropSelectionCanvas({
   imageReady,
   resetVersion,
   onImageLoad,
+  onImageError,
   onCropStart,
   onCropComplete,
 }) {
@@ -50,6 +51,7 @@ const CropSelectionCanvas = memo(function CropSelectionCanvas({
         }}
         crossOrigin="anonymous"
         onLoad={onImageLoad}
+        onError={onImageError}
       />
     </ReactCrop>
   );

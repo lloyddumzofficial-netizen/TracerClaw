@@ -12,6 +12,7 @@ import viewportStyles from "./CropViewport.module.css";
 import "react-image-crop/dist/ReactCrop.css";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
 import { safeJson } from "@/lib/safeJson";
+import useDialogFocus from "@/hooks/useDialogFocus";
 
 // Opens at 90%, not 50%. The crop modal opens automatically right after upload,
 // and at 50% the artwork was small enough that users had to zoom in before they
@@ -129,15 +130,38 @@ const CropModal = memo(function CropModal({
   onClose,
   onCropApplied,
   onLoginRequired,
+  localSource,
+  garmentSide,
+  onLocalCrop,
 }) {
   const [cropResetVersion, setCropResetVersion] = useState(0);
   const [completedCrop, setCompletedCrop] = useState(null);
   const [cropError, setCropError] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
+  const [saving, setIsSaving] = useState(false);
+  const [cropConfirmation, setCropConfirmation] = useState(null);
+  const [showCropCheck, setShowCropCheck] = useState(false);
+  const isSaving = saving || Boolean(cropConfirmation);
+  useEffect(() => {
+    if (!cropConfirmation) return;
+    const check = window.setTimeout(() => setShowCropCheck(true), 240);
+    return () => window.clearTimeout(check);
+  }, [cropConfirmation]);
+  useEffect(() => {
+    if (!cropConfirmation || !showCropCheck) return;
+    const close = window.setTimeout(() => {
+      onLocalCrop(cropConfirmation);
+      onClose();
+    }, 1150);
+    return () => window.clearTimeout(close);
+  }, [cropConfirmation, showCropCheck, onLocalCrop, onClose]);
+  const localDialogRef = useRef(null);
   const [cropZoom, setCropZoom] = useState(DEFAULT_CROP_ZOOM);
   const [imageSize, setImageSize] = useState(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [showCropGuideIntro, setShowCropGuideIntro] = useState(true);
+  useDialogFocus(Boolean(show && localSource && !showCropGuideIntro), localDialogRef, () => {
+    if (!isSaving) onClose();
+  });
   const [cropTool, setCropTool] = useState("crop");
   const [spaceHeld, setSpaceHeld] = useState(false);
   const imgRef = useRef(null);
@@ -457,6 +481,16 @@ const CropModal = memo(function CropModal({
         throw new Error(`Cropped image is too large. Maximum allowed size is ${formatUploadLimit(maxUploadBytes)}.`);
       }
 
+      if (localSource) {
+        if (garmentSide) {
+          setCropConfirmation(blob);
+          return;
+        }
+        onLocalCrop(blob);
+        onClose();
+        return;
+      }
+
       const sessionRes = await supabase.auth.getSession();
       const token = sessionRes.data.session?.access_token;
       if (!token) {
@@ -487,9 +521,9 @@ const CropModal = memo(function CropModal({
     } finally {
       setIsSaving(false);
     }
-  }, [completedCrop, isSaving, project, supabase, onClose, onCropApplied, onLoginRequired, stopZoom]);
+  }, [completedCrop, isSaving, project, supabase, onClose, onCropApplied, onLoginRequired, stopZoom, localSource, onLocalCrop, garmentSide]);
 
-  if (!show || !project) return null;
+  if (!show || (!project && !localSource)) return null;
 
   const cropSizeLabel = completedCrop?.width && completedCrop?.height && imageSize
     ? `${Math.round((completedCrop.width / 100) * imageSize.width)} x ${Math.round((completedCrop.height / 100) * imageSize.height)} px`
@@ -497,11 +531,20 @@ const CropModal = memo(function CropModal({
   const sourceMetaLabel = imageSize ? `JPG · ${imageSize.width} x ${imageSize.height}px` : "Loading image";
   const isLogoMode = project?.trace_type === 'logo';
   const isPatternMode = project?.trace_type === 'pattern';
+  const cropTitle = garmentSide ? `Crop ${garmentSide.toLowerCase()} torso` : "Crop artwork";
+  const cropSubtitle = garmentSide
+    ? `Front + Back · Step ${garmentSide === "Front" ? 1 : 2} of 2`
+    : isPatternMode ? "Prepare the exact retrace canvas" : isLogoMode ? "Isolate the complete mark" : "Isolate one printable garment panel";
 
   return (
-    <div className="modal-overlay crop-workspace-overlay" translate="no">
+    <div translate="no"
+      className={`modal-overlay crop-workspace-overlay ${showCropCheck ? viewportStyles.confirmedOverlay : ""}`}
+      style={localSource ? { zIndex: 2147483001 } : undefined}
+      onClick={localSource ? event => event.stopPropagation() : undefined}>
       {showCropGuideIntro && <CropGuideIntro mode={isLogoMode ? "logo" : isPatternMode ? "pattern" : "garment"} onContinue={() => setShowCropGuideIntro(false)} />}
-      <div inert={showCropGuideIntro} className={`crop-workspace-modal ${isPatternMode ? "is-pattern-workspace" : isLogoMode ? `is-logo-workspace ${logoGuideStyles.workspace}` : "is-garment-workspace"}`}>
+      <div ref={localDialogRef} role={localSource ? "dialog" : undefined} aria-modal={localSource ? true : undefined}
+        aria-label={localSource ? cropTitle : undefined} tabIndex={localSource ? -1 : undefined}
+        inert={showCropGuideIntro} className={`crop-workspace-modal ${isPatternMode ? "is-pattern-workspace" : isLogoMode ? `is-logo-workspace ${logoGuideStyles.workspace}` : "is-garment-workspace"}`}>
         <div className="crop-workspace-header">
           <div className="crop-workspace-title">
             <div className="crop-tool-mark">
@@ -509,8 +552,8 @@ const CropModal = memo(function CropModal({
             </div>
             <div>
               <div className="crop-title-line">
-                <h3>Crop artwork</h3>
-                <span>{isPatternMode ? "Prepare the exact retrace canvas" : isLogoMode ? "Isolate the complete mark" : "Isolate one printable garment panel"}</span>
+                <h3>{cropTitle}</h3>
+                <span>{cropSubtitle}</span>
               </div>
             </div>
           </div>
@@ -525,7 +568,7 @@ const CropModal = memo(function CropModal({
               <div className="crop-source-meta">
                 <ScanLine size={14} />
                 <div>
-                  <strong>Source Image</strong>
+                  <strong>{garmentSide ? `${garmentSide} source image` : "Source Image"}</strong>
                   <span>{sourceMetaLabel}</span>
                 </div>
               </div>
@@ -568,7 +611,8 @@ const CropModal = memo(function CropModal({
               >
                 <CropSelectionCanvas
                   imageRef={imgRef}
-                  sourceUrl={`/api/proxy?url=${encodeURIComponent(project.original_image_url)}`}
+                  sourceUrl={localSource || `/api/proxy?url=${encodeURIComponent(project.original_image_url)}`}
+                  onImageError={localSource ? () => setCropError("This image could not be read. Close the crop modal and choose another file.") : undefined}
                   displayWidth={displayWidth}
                   displayHeight={displayHeight}
                   imageReady={Boolean(imageSize)}
@@ -666,12 +710,20 @@ const CropModal = memo(function CropModal({
               </>
             ) : (
               <>
-                {isPatternMode ? "Apply Crop & Retrace" : "Apply Crop & Extract"}
+                {garmentSide ? `Apply ${garmentSide.toLowerCase()} crop` : localSource ? "Apply Crop" : isPatternMode ? "Apply Crop & Retrace" : "Apply Crop & Extract"}
                 <ArrowRight size={14} />
               </>
             )}
           </button>
         </div>
+        {localSource && garmentSide && isSaving && (
+        <div className={viewportStyles.cropConfirmation} role="status">
+          {showCropCheck
+            ? <CheckCircle2 className={viewportStyles.cropConfirmationCheck} size={44} weight="duotone" aria-hidden="true" />
+            : <Loader2 className="crop-saving-spinner" size={38} aria-hidden="true" />}
+          <strong>{showCropCheck ? `${garmentSide} crop ready` : `Preparing ${garmentSide.toLowerCase()} crop…`}</strong>
+        </div>
+        )}
       </div>
     </div>
   );

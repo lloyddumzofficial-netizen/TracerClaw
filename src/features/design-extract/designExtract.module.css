@@ -275,7 +275,37 @@
 .element { border-radius: 5px; outline-color: #333333; background-color: #111315; background-image: conic-gradient(#F4F4F106 25%, transparent 0 50%, #F4F4F106 0 75%, transparent 0); background-size: 18px 18px; }
 .element:hover { outline-color: #929591; }
 .element:focus-visible { outline: 2px solid #FFD700; outline-offset: 3px; }
-.selected, .selected:hover { outline: 1.5px solid #FFD700; box-shadow: none; }
+.selected, .selected:hover {
+  outline: calc(1px * var(--label-scale, 1)) solid #929591;
+  box-shadow: 0 0 0 calc(2px * var(--label-scale, 1)) #111315;
+}
+.selected:focus-visible {
+  outline: calc(2px * var(--label-scale, 1)) solid #FFD700;
+}
+.resizeHandle {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: calc(20px * var(--label-scale, 1));
+  height: calc(20px * var(--label-scale, 1));
+}
+.resizeHandle::before {
+  content: "";
+  box-sizing: border-box;
+  width: calc(8px * var(--label-scale, 1));
+  height: calc(8px * var(--label-scale, 1));
+  border: calc(1px * var(--label-scale, 1)) solid #111315;
+  border-radius: 50%;
+  background: #F4F4F1;
+  box-shadow: 0 0 0 calc(1px * var(--label-scale, 1)) #111315;
+  pointer-events: none;
+}
+.resizeHandle:hover::before { background: #FFD700; }
+.resizeHandle[data-resize-corner="nw"] { top: 0; left: 0; transform: translate(-50%, -50%); cursor: nwse-resize; }
+.resizeHandle[data-resize-corner="ne"] { top: 0; right: 0; transform: translate(50%, -50%); cursor: nesw-resize; }
+.resizeHandle[data-resize-corner="sw"] { bottom: 0; left: 0; transform: translate(-50%, 50%); cursor: nesw-resize; }
+.resizeHandle[data-resize-corner="se"] { bottom: 0; right: 0; transform: translate(50%, 50%); cursor: nwse-resize; }
 .elementLabel,
 .reference figcaption {
   display: flex;

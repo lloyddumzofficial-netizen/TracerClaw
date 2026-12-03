@@ -1,0 +1,61 @@
+.sides {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 2px solid #333333;
+  border-radius: 8px;
+  background: #111315;
+}
+.sides button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 88px;
+  min-height: 32px;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #929591;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sides button[aria-pressed="true"] {
+  background: #F4F4F1;
+  color: #0B0B0B;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sideCanvasIn { animation: sideCanvasFade 260ms ease-out both; }
+}
+@keyframes sideCanvasFade { from { opacity: .55; } to { opacity: 1; } }
+.sides button[aria-pressed="false"]:hover { background: #1A1C1E; color: #F4F4F1; }
+.sides button:focus-visible { outline: 2px solid #929591; outline-offset: 1px; }
+.sides button:is([data-status="refunded"], [data-status="refund_pending"])[aria-pressed="false"] svg { color: #D98484; }
+.sidebarActions { display: grid; flex-shrink: 0; gap: 6px; padding: 8px 14px; border-bottom: 1px solid #333333; }
+.sidebarActions .sides button { flex: 1; min-width: 0; }
+@media (max-width: 900px) {
+  .sides button { min-width: 64px; padding-inline: 8px; }
+}
+.sidebarDownload a {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid #F4F4F1;
+  border-radius: 8px;
+  background: #F4F4F1;
+  color: #0B0B0B;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.sidebarDownload a:hover { background: #111315; color: #F4F4F1; }
+.sidebarDownload a:focus-visible { outline: 2px solid #929591; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .pairSidebar.pairSidebar:global(.garment-settings-dock) { --settings-slide-duration: 0ms; }
+}

@@ -17,7 +17,10 @@ import {
   ListChecksIcon as ListChecks,
   PaletteIcon as Palette,
   ColumnsIcon as SplitSquareHorizontal,
-  CheckCircleIcon as CheckCircle2
+  CheckCircleIcon as CheckCircle2,
+  CirclesThreeIcon,
+  BezierCurveIcon,
+  FileZipIcon,
 } from "@phosphor-icons/react/ssr";
 import GoogleDriveMark from "./integrations/GoogleDriveMark";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
@@ -44,42 +47,6 @@ const LOGO_AGENT = {
   image: "/tool-agent-cutouts/yellow-v2/02-logo-agent.png",
 };
 
-/* ─── Custom Icons ──────────────────────────────────────────────────────── */
-
-const IconColorRings = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="9" r="5" />
-    <circle cx="8" cy="14" r="5" />
-    <circle cx="16" cy="14" r="5" />
-  </svg>
-);
-
-const IconBezier = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    {/* The curved arc */}
-    <path d="M5 14c4-8 10-8 14 0" />
-    {/* Left node and handle */}
-    <circle cx="5" cy="14" r="1.5" />
-    <path d="M5 15.5v3.5" />
-    <circle cx="5" cy="20" r="1" />
-    {/* Right node and handle */}
-    <circle cx="19" cy="14" r="1.5" />
-    <path d="M19 15.5v3.5" />
-    <circle cx="19" cy="20" r="1" />
-  </svg>
-);
-
-const IconFileZip = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 22h14a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2z" />
-    <polyline points="14 2 14 8 20 8" />
-    <path d="M10 12v2" />
-    <path d="M10 16v2" />
-    <path d="M14 12v6" />
-    <path d="M10 12h4" />
-    <path d="M10 14h4" />
-  </svg>
-);
 
 
 /* ─── Component ───────────────────────────────────────────────────────────── */
@@ -103,6 +70,9 @@ const PropertiesPanel = memo(function PropertiesPanel({
   onOpenTopUp,
   onClose,
   closeButtonRef,
+  readOnly = false,
+  primaryAction,
+  compact = false,
 }) {
   const [vectorColors, setVectorColors] = useState("auto");
   const [svgEngine, setSvgEngine] = useState("standard");
@@ -171,9 +141,11 @@ const PropertiesPanel = memo(function PropertiesPanel({
     ? "Crop to the exact artwork boundary before retracing."
     : isLogoWorkspace
     ? "Crop tightly around the mark and remove empty background."
-    : completeDesign
-    ? "Crop one garment side at a time."
-    : "If image shows front AND back of a shirt, use Crop Tool to isolate one side.";
+    : compact || project?.garment_pair_role
+      ? null
+      : completeDesign
+        ? "Crop one garment side at a time."
+        : "If image shows front AND back of a shirt, use Crop Tool to isolate one side.";
   const hasCurrentDriveExport = String(project?.google_drive_export_signature || "").startsWith("gdrive:v2:");
   const driveFolderUrl = hasCurrentDriveExport ? project?.google_drive_folder_url || "" : "";
   const projectReadyForDrive = Boolean(project?.svg_url || project?.upscaled_image_url || project?.generated_image_url || project?.zip_url);
@@ -304,7 +276,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
                 : `${isPatternWorkspace ? "Run Pattern Retrace" : "Run Auto-Trace"}  (−${creditCost} Claw${creditCost > 1 ? "s" : ""})`;
 
   return (
-    <aside className={`${panelStyles.panel} workspace-properties-panel${completeDesign ? " has-artwork-editor" : ""}`} style={{
+    <aside className={`${panelStyles.panel} workspace-properties-panel${completeDesign ? " has-artwork-editor" : ""}${compact ? ` ${panelStyles.compact}` : ""}`} style={{
       width: "280px",
       background: "#161616",
       borderLeft: "1px solid #222",
@@ -482,12 +454,13 @@ const PropertiesPanel = memo(function PropertiesPanel({
         </button>
       </div>
 
-      <div className="pp-scroll-region">
+      {primaryAction}
+      <div className="pp-scroll-region" inert={readOnly}>
       {/* ── COLOR DETAIL ─────────────────────────────────── */}
       <div className="pp-section pp-color-section" style={{ padding: "8px 14px", flexShrink: 0 }}>
         <label className="pp-lbl" htmlFor="trace-color-detail">Color Detail</label>
         <div className="pp-sel-wrap">
-          <span className="pp-sel-ico"><IconColorRings /></span>
+          <span className="pp-sel-ico"><CirclesThreeIcon size={14} aria-hidden="true" /></span>
           <select id="trace-color-detail" value={vectorColors} onChange={e => setVectorColors(e.target.value)} className="pp-sel">
             <option value="auto" style={{ background: "#161616" }}>Auto (Precision Balance)</option>
             <option value="16" style={{ background: "#161616" }}>16 Colors (High Details)</option>
@@ -509,7 +482,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <button type="button" className={`pp-card${svgEngine === "standard" ? " on" : ""}`}
             aria-pressed={svgEngine === "standard"} onClick={() => setSvgEngine("standard")}>
             <div className="pp-plan-icon" style={{ color: svgEngine === "standard" ? "#FFD700" : "#a1a1aa", flexShrink: 0, display: "flex" }}>
-              <IconBezier />
+              <BezierCurveIcon size={16} aria-hidden="true" />
             </div>
             <div className="pp-plan-copy" style={{ flex: 1, textAlign: "left" }}>
               <div className="pp-plan-title">
@@ -593,9 +566,9 @@ const PropertiesPanel = memo(function PropertiesPanel({
           Requires {creditCost} Claw{creditCost === 1 ? "" : "s"}. Your balance: {userCredits} Claw{userCredits === 1 ? "" : "s"}.
         </p>}
 
-        <div className="pp-warn" style={{ marginBottom: "6px" }}>
+        {cropWarningCopy && <div className="pp-warn" style={{ marginBottom: "6px" }}>
           <AlertCircle size={14} color="#A3A3A3" style={{ flexShrink: 0, marginTop: "1px" }} /><span>{cropWarningCopy}</span>
-        </div>
+        </div>}
 
         <div className={onDownloadPsd || completeDesign ? panelStyles.artworkActions : undefined}>
         {completeDesign && <button data-ai-outline className={`pp-svg-btn ${aiOutlineStyles.outline}`} onClick={onOpenArtworkEditor}
@@ -633,7 +606,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
             aria-label="Download all (ZIP)" title="Download all (ZIP)"
             onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
             disabled={!project?.original_image_url || !!downloading}>
-            {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span> : <IconFileZip />}
+            {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span> : <FileZipIcon size={15} aria-hidden="true" />}
             <span>Download ZIP</span>
           </button>
           <button className="pp-sec"

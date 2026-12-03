@@ -1,31 +1,12 @@
 .thumbnail {
   flex: 0 0 auto;
+  display: grid;
+  place-items: center;
   width: 142px;
   height: 147px;
-  background-image: url("/workspace-card-thumbnails.png");
-  background-repeat: no-repeat;
-  background-size: 847px 282px;
-  background-position: var(--thumbnail-x, -35px) -73px;
+  border: 2px solid #333333;
+  border-radius: 18px;
+  background: #F4F4F1;
+  color: #111315;
   pointer-events: none;
-  /* Preserve the original white tiles and dark artwork from the supplied assets. */
-  filter: none;
-}
-
-.thumbnail[data-tool-thumbnail="logo"] { --thumbnail-x: -194px; }
-.thumbnail[data-tool-thumbnail="bg_remover"] { --thumbnail-x: -512px; }
-
-.thumbnail[data-tool-thumbnail="pattern"] {
-  background-size: 142px 147px;
-  background-position: center;
-}
-
-.thumbnail[data-tool-thumbnail="pattern"] {
-  background-image: url("/icons/workspace/pattern-rebuilder.svg");
-}
-
-
-.thumbnail[data-tool-thumbnail="design_extract"] {
-  background-image: url("/icons/workspace/design-extract.svg");
-  background-size: 142px 147px;
-  background-position: center;
 }

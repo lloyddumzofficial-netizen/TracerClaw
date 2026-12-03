@@ -161,6 +161,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   traceState,
   nodeErrors,
   commandBar,
+  flatExtractLabel = "Flat Extract",
 }) {
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isGarmentWorkspace = isGarmentProject(project);
@@ -688,7 +689,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       const stepMeta = traceState === "step1"
         ? isPatternWorkspace
           ? { label: "Pattern Retrace", detail: "Rebuilding the cropped flat artwork at maximum fidelity" }
-          : { label: "Flat Extract", detail: "Separating the artwork from the source" }
+          : { label: flatExtractLabel, detail: "Separating the artwork from the source" }
         : traceState === "step2"
           ? { label: "HD Upscale", detail: "Refining contours and print definition" }
           : { label: "Vector SVG", detail: "Building clean, production-ready paths" };
@@ -745,7 +746,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
             pointerEvents: 'none', userSelect: 'none',
           }}
         >
-          <Sparkles size={30} color="#3a3a3a" weight="light" />
+          <Sparkles size={30} color="#3a3a3a" weight="duotone" />
           <div>
             <p style={{ margin: '0 0 6px', fontSize: '12px', fontWeight: 600, color: '#5a5a5a', letterSpacing: '0.3px' }}>
               Your {rightLabel.toLowerCase()} will appear here

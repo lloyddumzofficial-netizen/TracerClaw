@@ -26,7 +26,7 @@ const WorkspaceCommandBar = memo(function WorkspaceCommandBar({
         <button
           className={`workspace-command-btn is-accent ${activeTool === "crop" ? "is-active" : ""}`}
           onClick={() => openTool("crop", onOpenCrop)}
-          disabled={!hasProject || isBusy}
+          disabled={!hasProject || isBusy || !onOpenCrop}
           title="Crop pattern region"
         >
           <Scissors size={13} />

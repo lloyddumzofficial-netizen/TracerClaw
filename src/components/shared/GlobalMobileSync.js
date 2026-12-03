@@ -4,15 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAppRouter } from "@/hooks/useAppRouter";
 import { createClient } from "@/utils/supabase/client";
-import { XIcon as X, TShirtIcon as Shirt, ScissorsIcon as Scissors } from "@phosphor-icons/react/ssr";
-
-/* ─── SVG Icons ─────────────────────────────────────────────── */
-const LogoIcon = ({ size = 40 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10"/>
-    <path d="M8 9h8M8 12h5M8 15h3"/>
-  </svg>
-);
+import { XIcon as X, TShirtIcon as Shirt, ScissorsIcon as Scissors, PenNibIcon as LogoIcon } from "@phosphor-icons/react/ssr";
 
 export default function GlobalMobileSync() {
   const router = useAppRouter();
@@ -99,7 +91,7 @@ export default function GlobalMobileSync() {
               onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#FFD700"; e.currentTarget.style.background = "rgba(255,215,0,0.06)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
             >
-              <div style={{ color: "#FFD700" }}><Shirt size={40} weight="light" /></div>
+              <div style={{ color: "#FFD700" }}><Shirt size={40} weight="duotone" /></div>
               <div>
                 <p style={{ margin: "0 0 4px 0", color: "#fff", fontSize: "15px", fontWeight: 700 }}>Garment Workspace</p>
                 <p style={{ margin: 0, fontSize: "11px", color: "#888", lineHeight: 1.5 }}>Extract the flat pattern as SVG.</p>
@@ -126,7 +118,7 @@ export default function GlobalMobileSync() {
               onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
             >
               <div style={{ position: "absolute", top: 8, right: 8, background: "#FFD700", color: "#000", fontSize: "9px", fontWeight: 800, padding: "2px 6px", borderRadius: 4, letterSpacing: "0.5px" }}>AI</div>
-              <div style={{ color: "#FFD700" }}><Scissors size={40} weight="light" /></div>
+              <div style={{ color: "#FFD700" }}><Scissors size={40} weight="duotone" /></div>
               <div>
                 <p style={{ margin: "0 0 4px 0", color: "#fff", fontSize: "15px", fontWeight: 700 }}>BG Remover Studio</p>
                 <p style={{ margin: 0, fontSize: "11px", color: "#888", lineHeight: 1.5 }}>Remove backgrounds instantly.</p>

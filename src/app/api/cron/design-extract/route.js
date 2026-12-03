@@ -4,6 +4,8 @@ import { recoverDesignBilling } from '@/server/designExtract/billing';
 import { recoverLegacyDesignJobs } from '@/server/designExtract/recovery';
 import { recoverDesignFinishing } from '@/server/designExtract/finishRecovery';
 import { logger } from '@/lib/logger';
+import { recoverGarmentPairLaunches } from '@/server/garmentPairLauncher';
+import { recoverGarmentPairRefunds } from '@/server/garmentPair';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -19,6 +21,8 @@ export async function GET(request) {
     await maintainDesignWorkflows();
     await recoverLegacyDesignJobs();
     await recoverDesignFinishing();
+    await recoverGarmentPairLaunches();
+    await recoverGarmentPairRefunds();
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (process.env.DESIGN_EXTRACT_ENABLED !== 'true' && ['42P01', 'PGRST205'].includes(error.code)) return NextResponse.json({ enabled: false });

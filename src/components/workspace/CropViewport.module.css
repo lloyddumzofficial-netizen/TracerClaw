@@ -13,6 +13,30 @@
 .stage[data-tool="hand"] :global(.designer-crop) { pointer-events: none; }
 .stage[data-panning="true"], .stage[data-panning="true"] * { cursor: grabbing !important; user-select: none; }
 .stage img { -webkit-user-drag: none; user-select: none; }
+.cropConfirmation {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  background: rgba(11, 11, 11, .9);
+  color: #F4F4F1;
+  animation: cropConfirmationIn 180ms ease-out both;
+}
+.cropConfirmationCheck { animation: cropCheckIn 340ms cubic-bezier(.22, 1, .36, 1) both; }
+.confirmedOverlay { animation: cropConfirmationOut 240ms ease-in 890ms both; }
+@keyframes cropConfirmationIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cropConfirmationOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes cropCheckIn {
+  from { opacity: 0; transform: scale(.78); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cropConfirmation, .cropConfirmationCheck, .confirmedOverlay { animation: none; }
+  .cropConfirmation :global(.crop-saving-spinner) { animation: none; }
+}
 @media (max-width: 700px) {
   .toolbar :global(.crop-toolbar-right) { flex-wrap: wrap; gap: 8px; }
   .toolbar :global(.crop-toolbar-right > span) { display: none; }

@@ -1,0 +1,138 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { CheckCircleIcon, ClockIcon, DownloadIcon, WarningCircleIcon } from "@phosphor-icons/react/ssr";
+import { createClient } from "@/utils/supabase/client";
+import StudioShell from "@/components/shared/StudioShell";
+import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";
+import PropertiesPanel from "@/components/workspace/PropertiesPanel";
+import ImageToolSettingsToggle from "@/components/image-tools/ImageToolSettingsToggle";
+import Workspace from "../../workspace/[id]/page";
+import { useAppRouter } from "@/hooks/useAppRouter";
+import "../../workspace/[id]/garment-workspace.css";
+import styles from "./results.module.css";
+
+const statusLabels = {
+  processing: "Queued or processing",
+  completed: "Ready",
+  refunded: "Could not extract · 1 Claw refunded",
+  refund_pending: "Could not extract · Refund pending",
+};
+
+export default function GarmentPairResults() {
+  const { id } = useParams();
+  const router = useAppRouter();
+  const [sides, setSides] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState("");
+  const [sidebarPhase, setSidebarPhase] = useState("open");
+  const [settingsOpen, setSettingsOpen] = useState(true);
+  const [showDuringExtraction, setShowDuringExtraction] = useState(false);
+
+  useEffect(() => {
+    const requestedSide = new URLSearchParams(window.location.search).get("side");
+    setSelected(["front", "back"].includes(requestedSide) ? requestedSide : null);
+    let active = true;
+    let timer;
+    const controller = new AbortController();
+    async function poll() {
+      try {
+        const { data } = await createClient().auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) throw new Error("Sign in to view your extraction.");
+        const response = await fetch(`/api/garment-pair?id=${encodeURIComponent(id)}`, {
+          headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        if (!active) return;
+        setError("");
+        setSides(result.sides);
+        if (result.sides.some(side => side.finishStage || ["processing", "refund_pending"].includes(side.status))) timer = setTimeout(poll, 5000);
+      } catch (err) {
+        if (!active) return;
+        setError(err.message || "Could not load extraction status.");
+        timer = setTimeout(poll, 10000);
+      }
+    }
+    poll();
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [id]);
+
+  const processing = sides.find(side => side.status === "processing");
+  const isProcessing = Boolean(processing);
+  useEffect(() => {
+    if (!isProcessing) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const retract = window.setTimeout(() => setSidebarPhase("retracting"), 1000);
+    const finish = window.setTimeout(() => setSidebarPhase("retracted"), reduced ? 1000 : 1560);
+    return () => {
+      window.clearTimeout(retract);
+      window.clearTimeout(finish);
+      setSidebarPhase("open");
+    };
+  }, [id, isProcessing]);
+  const current = sides.find(side => side.side === selected) || processing || sides.find(side => side.finishStage) || sides[0];
+  const retractSidebar = Boolean(processing && processing === current && sidebarPhase !== "open" && !showDuringExtraction);
+  const status = current ? statusLabels[current.status] : "Loading extraction status…";
+  const download = current?.status === "completed" && current.url && (
+    <div className={styles.sidebarDownload}>
+      <a href={`/api/proxy?url=${encodeURIComponent(current.url)}&download=garment-${current.side}.${/\.jpe?g(?:$|\?)/i.test(current.url) ? "jpg" : "png"}`}>
+        <DownloadIcon size={16} aria-hidden="true" />
+        Download {current.side}
+      </a>
+    </div>
+  );
+  const sideControls = (disabled = false) => <div className={styles.sides} aria-label="Garment side" role="group">
+    {sides.map(({ side, status: sideStatus, finishStage, finishFailed }) => {
+      const Icon = finishFailed ? WarningCircleIcon : finishStage || sideStatus === "processing" ? ClockIcon
+        : sideStatus === "completed" ? CheckCircleIcon : WarningCircleIcon;
+      const description = finishFailed ? "Flat Extract ready · HD or SVG needs a retry"
+        : finishStage === "step2" ? "HD Upscale" : finishStage === "step3" ? "Vector SVG" : statusLabels[sideStatus] || "Status unavailable";
+      return <button key={side} type="button" disabled={disabled} aria-pressed={current?.side === side}
+        aria-description={description} title={description} data-status={sideStatus}
+        onClick={() => {
+          const url = new URL(window.location.href);
+          url.searchParams.set("side", side);
+          window.history.replaceState(null, "", url);
+          setSelected(side);
+        }}>
+        <Icon size={14} weight="duotone" aria-hidden="true" />
+        {side === "front" ? "Front" : "Back"}
+      </button>;
+    })}
+  </div>;
+  const renderPairActions = disabled => <div className={styles.sidebarActions}>{sideControls(disabled)}{download}</div>;
+
+  if (current?.status === "completed" && current.projectId) {
+    return <Workspace pairedSide={current} renderPairActions={renderPairActions} />;
+  }
+
+  return <StudioShell className="garment-workspace-ui garment-pair-workspace" title="Garment Extract · Front + Back"
+    onHome={() => router.push("/")} showCredits={false}
+    statusLeft={<span role={error ? "alert" : "status"}>{error || status}</span>}>
+    <main className="main-workspace" style={{ padding: 0 }}>
+      <div className="canvas-area" style={{ padding: 0 }}>
+        {current?.project ? <SplitViewCanvas key={current.projectId} project={current.project}
+          traceState={processing === current && sidebarPhase === "retracted" ? "step1" : "idle"}
+          flatExtractLabel={current.side === "front" ? "Front Flat Extract" : "Back Flat Extract"}
+          nodeErrors={["refunded", "refund_pending"].includes(current.status) ? { step1: status } : undefined} />
+          : <div className="empty-state"><h3>{status}</h3></div>}
+      </div>
+      {current?.project && <div className={`garment-settings-dock ${styles.pairSidebar}`}
+        aria-label="AI Trace Settings" data-retracted={retractSidebar ? "true" : undefined}
+        inert={retractSidebar} hidden={!settingsOpen}>
+        <PropertiesPanel project={current.project} traceState={isProcessing ? "step1" : "idle"}
+          userCredits={null} readOnly compact primaryAction={renderPairActions(false)} onClose={() => {
+            setSettingsOpen(false);
+            setShowDuringExtraction(false);
+          }} />
+      </div>}
+      {(!settingsOpen || retractSidebar) && <ImageToolSettingsToggle title="AI Trace Settings" onOpen={() => {
+        setSettingsOpen(true);
+        setShowDuringExtraction(true);
+      }} />}
+    </main>
+  </StudioShell>;
+}

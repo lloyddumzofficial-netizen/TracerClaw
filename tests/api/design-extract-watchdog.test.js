@@ -4,6 +4,8 @@ vi.mock('@/server/designExtract/processing/launcher',()=>({maintainDesignWorkflo
 vi.mock('@/server/designExtract/billing',()=>({recoverDesignBilling:mocks.billing}));
 vi.mock('@/server/designExtract/recovery',()=>({recoverLegacyDesignJobs:mocks.legacy}));
 vi.mock('@/server/designExtract/finishRecovery',()=>({recoverDesignFinishing:mocks.finishing}));
+vi.mock('@/server/garmentPairLauncher',()=>({recoverGarmentPairLaunches:vi.fn()}));
+vi.mock('@/server/garmentPair',()=>({recoverGarmentPairRefunds:vi.fn()}));
 vi.mock('@/lib/logger',()=>({logger:{warn:vi.fn()}}));
 import {GET} from '@/app/api/cron/design-extract/route';
 beforeEach(()=>{vi.resetAllMocks();vi.stubEnv('CRON_SECRET','test-cron');vi.stubEnv('DESIGN_EXTRACT_ENABLED','true');});

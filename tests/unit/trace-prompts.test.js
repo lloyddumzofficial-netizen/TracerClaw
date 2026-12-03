@@ -7,6 +7,29 @@ import {
   NANO_BANANA_EDIT_MODEL,
   resolveTracePromptMode,
 } from "@/lib/tracePrompts";
+import { buildFlatTraceRequest } from "@/lib/flatTraceRequest";
+
+describe("garment flat extraction provider input", () => {
+  it.each(["ERASE_LOGOS", "PRESERVE_LOGOS"])("uses the existing %s provider contract for each crop", aiPrompt => {
+    for (const [side, metadata, aspectRatio] of [
+      ["front", { width: 600, height: 800 }, "3:4"],
+      ["back", { width: 800, height: 600 }, "4:3"],
+    ]) {
+      const sourceUrl = `https://example.test/${side}.jpg`;
+      expect(buildFlatTraceRequest({ traceType: "mockup", aiPrompt, sourceUrl, metadata })).toEqual({
+        model: "google/nano-banana-2.1/edit",
+        input: {
+          image_urls: [sourceUrl],
+          prompt: buildNanoBananaPrompt(aiPrompt),
+          system_prompt: buildNanoBananaSystemPrompt(aiPrompt),
+          aspect_ratio: aspectRatio,
+          ...getNanoBananaInputTuning(aiPrompt),
+          resolution: "1K",
+        },
+      });
+    }
+  });
+});
 
 describe("trace prompt source fidelity", () => {
   it("only appends garment guidance without removing existing instructions", () => {

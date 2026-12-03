@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef } from "react";
-import { CheckCircleIcon as CheckCircle, XIcon as X, FolderOpenIcon as FolderDown, DownloadIcon as Download } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon as CheckCircle, XIcon as X, FolderOpenIcon as FolderDown, DownloadIcon as Download, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/ssr";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 
 /**
@@ -180,8 +180,8 @@ const CompareModal = memo(function CompareModal({
               className="compare-modal-divider"
             >
               <div className="compare-modal-divider-handle">
-                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6" /></svg>
-                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18l6-6-6-6" /></svg>
+                <CaretLeftIcon size={9} aria-hidden="true" />
+                <CaretRightIcon size={9} aria-hidden="true" />
               </div>
             </div>
 

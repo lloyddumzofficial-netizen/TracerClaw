@@ -485,3 +485,53 @@
     flex-direction: column !important;
   }
 }
+.compact.compact.compact.compact :global(.pp-scroll-region) { overflow: hidden !important; }
+@container (max-height: 900px) {
+  .compact.compact.compact.compact :global(.pp-section) { padding-block: 5px !important; }
+  .compact.compact.compact.compact .artworkActions .exportFormat,
+  .compact.compact.compact.compact :global(.pp-actions-section) .exportGrid > :global(.pp-sec) {
+    min-height: 44px !important;
+  }
+  .compact .printChecklistSlot { padding-block: 5px; }
+  .compact .printChecklist { padding-block: 6px; }
+  .compact:has(.printChecklist:not([data-print-ready])) :global(.pp-desc) { display: none; }
+  .compact:has(.printChecklist:not([data-print-ready])) .printNote { display: none; }
+}
+@container (760px < height <= 900px) {
+  .compact.compact.compact.compact:has(.printChecklist[data-print-ready]) :global(.pp-actions-section) .exportGrid > :global(.pp-sec) {
+    min-height: 52px !important;
+    padding-block: 4px !important;
+    flex-direction: column !important;
+  }
+}
+@container (max-height: 760px) {
+  .compact.compact.compact.compact :global(.pp-scroll-region) { justify-content: flex-start; }
+  .compact.compact.compact.compact :global(.pp-section) { padding: 3px 12px !important; }
+  .compact :global(.pp-desc) { display: none; }
+  .compact:has(.printChecklist[data-print-ready]) :global(.pp-warn) { display: none; }
+  .compact.compact.compact.compact :global(.pp-mode-options .pp-card) {
+    min-height: 38px !important;
+    padding-block: 4px !important;
+  }
+  .compact.compact.compact.compact .artworkActions .exportFormat,
+  .compact.compact.compact.compact :global(.pp-actions-section) .exportGrid > :global(.pp-sec) {
+    min-height: 34px !important;
+    flex-direction: row !important;
+  }
+  .compact .exportGrid { gap: 5px; }
+  .compact .printChecklistSlot { padding-block: 3px; }
+  .compact .printChecklist { padding-block: 4px; }
+}
+@container (max-height: 700px) {
+  .compact :global(.pp-warn), .compact .printNote { display: none; }
+}
+
+.panel :global(.pp-actions-section):has(+ .printChecklistSlot .printChecklist[data-print-ready]) {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+.panel :global(.pp-actions-section):has(+ .printChecklistSlot .printChecklist[data-print-ready]) .exportGrid {
+  flex-grow: 1;
+  grid-auto-rows: minmax(min-content, 1fr);
+}

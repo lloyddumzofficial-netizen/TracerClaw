@@ -22,7 +22,7 @@ import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
 
-import { ImageIcon as ImageIcon, MonitorIcon as Monitor, SignInIcon as LogIn, FilePlusIcon as FilePlus, UserIcon as User, TrashIcon as Trash2, SignOutIcon as LogOut, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, PlayIcon as Play, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, GiftIcon as Gift, CloudArrowUpIcon as CloudUpload } from "@phosphor-icons/react/ssr";
+import { ImageIcon as ImageIcon, MonitorIcon as Monitor, SignInIcon as LogIn, FilePlusIcon as FilePlus, UserIcon as User, TrashIcon as Trash2, SignOutIcon as LogOut, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, PlayIcon as Play, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, GiftIcon as Gift, CloudArrowUpIcon as CloudUpload, PrinterIcon, StarIcon, ShieldCheckIcon, MagicWandIcon } from "@phosphor-icons/react/ssr";
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 import "./home.css";
@@ -58,6 +58,10 @@ import { markReferralPromptSeen } from "@/lib/referralPrompt";
 const TopUpModal = dynamic(() => import("@/components/ui/TopUpModal"), { ssr: false });
 const QRCode = dynamic(() => import("react-qr-code"), { ssr: false });
 const PUBLIC_STATS_CACHE_KEY = "desaynclaw-public-stats-v2";
+
+function isDashboardImage({ type }) {
+  return type === "image/png" || type === "image/jpeg" || type === "image/webp";
+}
 // Keep only a presentation hint across client-side workspace navigation.
 let lastHomeViewWasMember = false;
 let homeDashboardSnapshot = null;
@@ -561,7 +565,7 @@ export default function StartScreen() {
   // ─── UI State ───────────────────────────────────────────────────────────────
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStage, setUploadStage] = useState("Preparing your workspace");
-  const [isDraggingGlobal, setIsDraggingGlobal] = useState(false);
+  const [isDraggingUpload, setIsDraggingUpload] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [initialProjectCategory, setInitialProjectCategory] = useState(null);
   const [showTopUpModal, setShowTopUpModal] = useState(false);
@@ -635,7 +639,7 @@ export default function StartScreen() {
     rootRef: homeRootRef,
     view: showDashboardPlaceholder ? "returning" : user ? "member" : "guest",
     blocked: Boolean(showModal || showTopUpModal || showLoginModal || showReferralModal
-      || showOnboarding || showQrModal || projectToDelete || isUploading || isDraggingGlobal),
+      || showOnboarding || showQrModal || projectToDelete || isUploading || isDraggingUpload),
   });
 
   useEffect(() => {
@@ -703,19 +707,10 @@ export default function StartScreen() {
       }
     });
 
-    const handleGlobalDragOver = (e) => {
-      e.preventDefault();
-      if (e.dataTransfer.types.includes("Files")) {
-        setIsDraggingGlobal(true);
-      }
-    };
-    window.addEventListener("dragover", handleGlobalDragOver);
-
     return () => {
       live = false;
       projectLoadRef.current.generation++;
       subscription.unsubscribe();
-      window.removeEventListener("dragover", handleGlobalDragOver);
     };
   }, []);
 
@@ -1241,10 +1236,22 @@ export default function StartScreen() {
     }
   };
 
-  const handleDrop = (e) => {
-    e.preventDefault();
-    if (!user) { setShowLoginModal(true); return; }
-    if (e.dataTransfer.files?.length > 0) handleFileUpload(e.dataTransfer.files[0]);
+  const preventOutsideFileDrop = event => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "none";
+    setIsDraggingUpload(false);
+  };
+
+  const handleUploadDrag = event => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // File contents are unavailable until drop. Some browsers omit MIME types here.
+    const files = Array.from(event.dataTransfer.items).filter(item => item.kind === "file");
+    const supported = !isUploading && (!files.length || files.some(item => !item.type || isDashboardImage(item)));
+    event.dataTransfer.dropEffect = supported ? "copy" : "none";
+    setIsDraggingUpload(supported);
   };
 
   // Open type-selection modal with a pre-selected file (from drop or file picker)
@@ -1277,30 +1284,10 @@ export default function StartScreen() {
   }
 
   return (
-    <div ref={homeRootRef} id="start" className={`start-screen-container ${motionStyles.root}${user ? ` ${dashboardStyles.root}` : " has-guest-home"}`} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop} onClick={() => setOpenMenuId(null)}>
+    <div ref={homeRootRef} id="start" className={`start-screen-container ${motionStyles.root}${user ? ` ${dashboardStyles.root}` : " has-guest-home"}`} onDragOver={preventOutsideFileDrop} onDrop={preventOutsideFileDrop} onClick={() => setOpenMenuId(null)}>
       {user && <h1 style={{ position: "absolute", width: "1px", height: "1px", padding: 0, margin: "-1px", overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 }}>
         DesaynClaw AI Vector Tracer and Sublimation Design Extractor
       </h1>}
-      {/* Global Drag & Drop Overlay */}
-      {isDraggingGlobal && (
-        <div
-          style={{ position: "fixed", inset: 0, background: "rgba(26,26,26,0.95)", zIndex: 99999, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", border: "4px dashed #FFD700" }}
-          onDragOver={(e) => e.preventDefault()}
-          onDragLeave={() => setIsDraggingGlobal(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDraggingGlobal(false);
-            if (e.dataTransfer.files?.length > 0) {
-              openModalWithFile(e.dataTransfer.files[0]);
-            }
-          }}
-        >
-          <div style={{ background: "#FFD700", padding: "24px", borderRadius: "50%", marginBottom: "24px" }}><ImageIcon size={48} color="#000" /></div>
-          <h2 style={{ color: "#FFD700", fontSize: "32px", margin: 0, fontWeight: "800" }}>Drop your image anywhere</h2>
-          <p style={{ color: "#aaa", fontSize: "16px", marginTop: "12px" }}>Release to start tracing instantly.</p>
-        </div>
-      )}
-
       {/* Top Navigation Bar */}
       {user && <header className="home-topbar">
 
@@ -1392,8 +1379,8 @@ export default function StartScreen() {
               </div>
 
               <div className="hero-action-bar">
-                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } setInitialProjectCategory(null); setShowModal(true); }} disabled={isUploading}>
-                  {isUploading ? <><Monitor size={15} className="animate-pulse" /> Creating...</> : <><FilePlus size={15} /> New Project</>}
+                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } router.push("/bg-remover"); }} disabled={isUploading}>
+                  <Scissors size={15} /> BG Remover
                 </button>
                 <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } fileInputRef.current.click(); }} disabled={isUploading}>
                   {isUploading ? <><Monitor size={15} className="animate-pulse" /> Uploading...</> : <><Monitor size={15} /> Open PC</>}
@@ -1407,24 +1394,32 @@ export default function StartScreen() {
                 <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } router.push('/upscale'); }} disabled={isUploading}>
                   <ImageIcon size={15} /> Image Upscale
                 </button>
-                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } router.push("/bg-remover"); }} disabled={isUploading}>
-                  <Scissors size={15} /> BG Remover
+                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } setInitialProjectCategory(null); setShowModal(true); }} disabled={isUploading}>
+                  {isUploading ? <><Monitor size={15} className="animate-pulse" /> Creating...</> : <><FilePlus size={15} /> New Project</>}
                 </button>
               </div>
 
-              <section className={dashboardStyles.uploadCard} aria-label="Upload files"
-                onDragOver={event => { event.preventDefault(); event.stopPropagation(); }}
-                onDrop={event => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (event.dataTransfer.files?.length) openModalWithFile(event.dataTransfer.files[0]);
-                }}>
+              <section className={dashboardStyles.uploadCard} aria-label="Upload files">
                 <header className={dashboardStyles.uploadHeading}>
-                  <span><CloudUpload size={19} aria-hidden="true" /></span>
+                  <span><CloudUpload size={19} weight="duotone" aria-hidden="true" /></span>
                   <div><h2>Upload files</h2><p>Select an image to start a project.</p></div>
                 </header>
-                <div className={dashboardStyles.dropZone}>
-                  <CloudUpload size={25} aria-hidden="true" />
+                <div className={dashboardStyles.dropZone} data-drag-active={isDraggingUpload}
+                  onDragEnter={handleUploadDrag}
+                  onDragOver={handleUploadDrag}
+                  onDragLeave={event => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) setIsDraggingUpload(false);
+                  }}
+                  onDrop={event => {
+                    if (!event.dataTransfer.types.includes("Files")) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setIsDraggingUpload(false);
+                    if (isUploading) return;
+                    const file = Array.from(event.dataTransfer.files).find(isDashboardImage);
+                    if (file) openModalWithFile(file);
+                  }}>
+                  <CloudUpload size={28} weight="duotone" aria-hidden="true" />
                   <div><p>Choose a file or drag &amp; drop it here</p><small>PNG, JPG, JPEG, and WebP</small></div>
                   <button type="button" disabled={isUploading} onClick={event => {
                     event.stopPropagation();
@@ -1721,7 +1716,7 @@ export default function StartScreen() {
             <article className="great-for-card">
               <div className="great-for-card-top">
                 <div className="great-for-icon">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
+                  <PrinterIcon size={20} weight="duotone" aria-hidden="true" />
                 </div>
                 <span className="great-for-tag">Print Ready</span>
               </div>
@@ -1735,7 +1730,7 @@ export default function StartScreen() {
             <article className="great-for-card">
               <div className="great-for-card-top">
                 <div className="great-for-icon">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                  <StarIcon size={20} weight="duotone" aria-hidden="true" />
                 </div>
                 <span className="great-for-tag">SVG Export</span>
               </div>
@@ -1749,7 +1744,7 @@ export default function StartScreen() {
             <article className="great-for-card">
               <div className="great-for-card-top">
                 <div className="great-for-icon">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+                  <ShieldCheckIcon size={20} weight="duotone" aria-hidden="true" />
                 </div>
                 <span className="great-for-tag">Team Orders</span>
               </div>
@@ -1763,7 +1758,7 @@ export default function StartScreen() {
             <article className="great-for-card">
               <div className="great-for-card-top">
                 <div className="great-for-icon">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4V2" /><path d="M15 16v-2" /><path d="M8 9h2" /><path d="M20 9h2" /><path d="M17.8 11.8 19 13" /><path d="M15 9h.01" /><path d="M17.8 6.2 19 5" /><path d="m3 21 9-9" /><path d="M12.2 6.2 11 5" /></svg>
+                  <MagicWandIcon size={20} weight="duotone" aria-hidden="true" />
                 </div>
                 <span className="great-for-tag">Freelance</span>
               </div>
@@ -1889,7 +1884,7 @@ export default function StartScreen() {
           <div className="modal-overlay">
             <div className="modal-content" style={{ maxWidth: "400px", textAlign: "center" }}>
               <div className="modal-icon text-danger" style={{ marginBottom: "15px" }}>
-                <Trash2 size={48} weight="light" color="#ff4444" />
+                <Trash2 size={48} weight="duotone" color="#D98484" />
               </div>
               <h3 style={{ marginBottom: "10px" }}>Delete Project?</h3>
               <p style={{ color: "#888", marginBottom: "25px", fontSize: "13px" }}>

@@ -4897,54 +4897,33 @@
 .home-topbar-brand img { display: block; width: 137px; height: auto; }
 
 .home-account-actions { margin-left: auto; display: flex; align-items: center; gap: 9px; }
-.home-tutorial-button {
-  height: 34px;
-  padding: 0 12px;
+.home-tutorial-button,
+.home-referral-button {
+  min-height: 34px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  border: 1px solid rgba(255, 255, 255, .12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .035);
-  color: rgba(255, 255, 255, .78);
-  font: 700 10px/1 var(--font-manrope), 'Segoe UI', Arial, sans-serif;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  border: 2px solid #333333;
+  border-radius: 8px;
+  background: #111315;
+  color: #F4F4F1;
+  font: 650 11px/1 var(--font-manrope), 'Segoe UI', Arial, sans-serif;
+  white-space: nowrap;
   cursor: var(--dc-cursor-pointer, pointer);
-  transition: border-color .2s ease, color .2s ease, background .2s ease, transform .2s ease;
+  transition: border-color 160ms ease, background-color 160ms ease;
 }
-.home-tutorial-button svg { color: #e7cb45; }
+:is(.home-tutorial-button, .home-referral-button) svg { flex-shrink: 0; color: #929591; }
 .home-tutorial-button span {
   padding-left: 7px;
-  border-left: 1px solid rgba(255, 255, 255, .13);
-  color: rgba(255, 255, 255, .38);
-  font-size: 8px;
+  border-left: 1px solid #333333;
+  color: #929591;
+  font-size: 10px;
+  font-weight: 600;
 }
-.home-tutorial-button:hover {
-  transform: translateY(-1px);
-  border-color: rgba(255, 215, 0, .34);
-  background: rgba(255, 215, 0, .055);
-  color: #fff;
-}
-.home-tutorial-button:focus-visible { outline: 2px solid rgba(255, 224, 82, .8); outline-offset: 3px; }
-.home-referral-button {
-  height: 34px;
-  padding: 0 11px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 7px;
-  background: rgba(255, 255, 255, .038);
-  color: #bbbcb8;
-  font: 680 10px/1 var(--font-manrope), 'Segoe UI', Arial, sans-serif;
-  letter-spacing: .03em;
-  cursor: var(--dc-cursor-pointer, pointer);
-  transition: border-color .2s ease, background .2s ease, color .2s ease;
-}
-.home-referral-button svg { color: #cbb54b; }
-.home-referral-button:hover { border-color: rgba(203, 181, 75, .34); background: rgba(203, 181, 75, .055); color: #f0f0ed; }
-.home-referral-button:focus-visible { outline: 2px solid rgba(255, 224, 82, .8); outline-offset: 3px; }
+:is(.home-tutorial-button, .home-referral-button):hover { border-color: #929591; background: #1A1C1E; }
+:is(.home-tutorial-button, .home-referral-button):focus-visible { outline: 2px solid #929591; outline-offset: 2px; }
 .home-credit-pill,
 .home-profile-pill {
   min-height: 34px;
@@ -5080,8 +5059,8 @@
 .signed-in-trust-marquee .marquee-content:hover { animation-play-state: running !important; }
 .signed-in-trust-marquee .marquee-content > div { height: 48px !important; min-width: max-content !important; padding: 0 38px !important; display: flex !important; align-items: center !important; justify-content: center !important; gap: 8px !important; border: 0 !important; }
 .signed-in-trust-marquee .marquee-content > div:nth-child(n + 5) { display: flex !important; }
-.signed-in-trust-marquee .marquee-content svg { width: 12px !important; height: 12px !important; color: rgba(255, 255, 255, .58) !important; }
-.signed-in-trust-marquee .marquee-content span { color: rgba(255, 255, 255, .64) !important; font-size: 9px !important; font-weight: 680 !important; letter-spacing: .1em !important; text-transform: uppercase !important; }
+.signed-in-trust-marquee .marquee-content svg { width: 17px !important; height: 17px !important; color: #929591 !important; }
+.signed-in-trust-marquee .marquee-content span { color: #F4F4F1 !important; font-size: 13px !important; font-weight: 650 !important; line-height: 1.3 !important; letter-spacing: .035em !important; text-transform: none !important; }
 
 @media (max-width: 980px) {
   .start-screen-container:not(.has-guest-home) .recent-projects { max-width: 600px !important; }
@@ -6878,12 +6857,12 @@
   }
 
   .marquee-container:not(.guest-trust-marquee) .marquee-content svg {
-    width: 13px !important;
-    height: 13px !important;
+    width: 15px !important;
+    height: 15px !important;
   }
 
   .marquee-container:not(.guest-trust-marquee) .marquee-content span {
-    font-size: 9.5px !important;
+    font-size: 11.5px !important;
     line-height: 1.15 !important;
     letter-spacing: 0.04em !important;
   }

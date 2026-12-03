@@ -2,9 +2,11 @@
 
 import { memo, useRef, useState } from "react";
 import Image from "next/image";
-import { ImageIcon as ImageIcon, DotsThreeVerticalIcon as MoreVertical, PencilSimpleIcon as Edit3, TrashIcon as Trash2, CheckIcon as Check, XIcon as X, ShieldWarningIcon as ShieldAlert, ClockIcon as Clock, CircleNotchIcon as Loader2, CornersOutIcon as Maximize2 } from "@phosphor-icons/react/ssr";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/ssr";
+import { ImageIcon as ImageIcon, DotsThreeVerticalIcon as MoreVertical, PencilSimpleIcon as Edit3, TrashIcon as Trash2, CheckIcon as Check, XIcon as X, ShieldCheckIcon, ClockIcon as Clock, CircleNotchIcon as Loader2, CornersOutIcon as Maximize2 } from "@phosphor-icons/react/ssr";
 
 const PROJECT_TOOLS = {
+  garment_pair: { label: "Garment Extract · Front + Back" },
   design_extract: { label: "Design Extract workspace" },
   design_refined: { label: "Design Refined" },
   logo: { label: "Logo Vectorizer" },
@@ -68,13 +70,16 @@ const RecentProjects = memo(function RecentProjects({
     onNavigate(proj);
   };
 
-  if (isLoadingProjects || recentProjects.length > 0) {
-    const loading = isLoadingProjects && recentProjects.length === 0;
+  const visibleProjects = recentProjects.filter(project =>
+    project.garment_pair_role !== "front" && project.garment_pair_role !== "back");
+  if (isLoadingProjects || visibleProjects.length > 0) {
+    const loading = isLoadingProjects && visibleProjects.length === 0;
     const query = searchQuery.trim().toLowerCase();
-    const filteredProjects = recentProjects.filter(p => (p.name || "Untitled Design").toLowerCase().includes(query));
+    const filteredProjects = visibleProjects.filter(p => (p.name || "Untitled Design").toLowerCase().includes(query));
     const recentMatches = query ? filteredProjects : filteredProjects.slice(0, 6);
     const renderSearch = (label) => (
       <div className="recent-projects-search">
+        <MagnifyingGlassIcon size={16} aria-hidden="true" />
         <input
           type="search"
           aria-label={label}
@@ -83,6 +88,7 @@ const RecentProjects = memo(function RecentProjects({
           disabled={loading}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
+        <MoreVertical className="recent-projects-search-decoration" size={16} aria-hidden="true" />
       </div>
     );
 
@@ -141,7 +147,7 @@ const RecentProjects = memo(function RecentProjects({
                     <>
                       <div className="recent-project-copy">
                         <div className="recent-name" title={proj.name}>{proj.name}</div>
-                        <ProjectToolLabel traceType={proj.workspaceMode === "refine" ? "design_refined" : proj.trace_type} />
+                        <ProjectToolLabel traceType={proj.garment_pair_role ? "garment_pair" : proj.workspaceMode === "refine" ? "design_refined" : proj.trace_type} />
                         {Number.isFinite(Date.parse(proj.created_at)) && <time className="recent-project-created" dateTime={proj.created_at}>
                           Date created: {createdDate.format(new Date(proj.created_at))}
                         </time>}
@@ -181,10 +187,10 @@ const RecentProjects = memo(function RecentProjects({
           {renderSearch("Search recent projects")}
         </div>
         <div className="recent-privacy-note">
-          <ShieldAlert size={14} aria-hidden="true" />
+          <ShieldCheckIcon size={18} weight="duotone" aria-hidden="true" />
           <div>
-            <strong>Privacy first</strong>
-            <p>Uploaded and generated projects are permanently deleted after 3 days.</p>
+            <strong>Project privacy</strong>
+            <p>Projects are private and permanently deleted after 3 days.</p>
           </div>
         </div>
         <div className="recent-projects-view-controls">
