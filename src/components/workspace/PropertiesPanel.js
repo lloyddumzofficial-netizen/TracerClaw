@@ -21,6 +21,7 @@ import {
   CirclesThreeIcon,
   BezierCurveIcon,
   FileZipIcon,
+  StackIcon,
 } from "@phosphor-icons/react/ssr";
 import GoogleDriveMark from "./integrations/GoogleDriveMark";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
@@ -72,6 +73,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
   closeButtonRef,
   readOnly = false,
   primaryAction,
+  outputUnavailable = false,
   compact = false,
 }) {
   const [vectorColors, setVectorColors] = useState("auto");
@@ -135,7 +137,9 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isBusy = traceState !== "idle" || isSavingCrop || isEditingArtwork;
   const hasSvg = Boolean(project?.svg_url);          // ← permanent gate: SVG already exists
   const canUsePaletteStudio = hasSvg;
-  const checklistTitle = hasSvg ? "Before printing" : "Before tracing";
+  const showPrintingGuide = hasSvg || outputUnavailable;
+  const checklistTitle = showPrintingGuide ? "Before printing" : "Before tracing";
+  const showPsdExport = Boolean(onDownloadPsd || outputUnavailable);
 
   const cropWarningCopy = isPatternWorkspace
     ? "Crop to the exact artwork boundary before retracing."
@@ -455,13 +459,13 @@ const PropertiesPanel = memo(function PropertiesPanel({
       </div>
 
       {primaryAction}
-      <div className="pp-scroll-region" inert={readOnly}>
+      <div className="pp-scroll-region" inert={readOnly} data-output-unavailable={outputUnavailable || undefined}>
       {/* ── COLOR DETAIL ─────────────────────────────────── */}
       <div className="pp-section pp-color-section" style={{ padding: "8px 14px", flexShrink: 0 }}>
         <label className="pp-lbl" htmlFor="trace-color-detail">Color Detail</label>
         <div className="pp-sel-wrap">
           <span className="pp-sel-ico"><CirclesThreeIcon size={14} aria-hidden="true" /></span>
-          <select id="trace-color-detail" value={vectorColors} onChange={e => setVectorColors(e.target.value)} className="pp-sel">
+          <select id="trace-color-detail" value={vectorColors} onChange={e => setVectorColors(e.target.value)} className="pp-sel" disabled={outputUnavailable}>
             <option value="auto" style={{ background: "#161616" }}>Auto (Precision Balance)</option>
             <option value="16" style={{ background: "#161616" }}>16 Colors (High Details)</option>
             <option value="8" style={{ background: "#161616" }}>8 Colors (Medium Details)</option>
@@ -480,7 +484,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
 
           {/* Standard */}
           <button type="button" className={`pp-card${svgEngine === "standard" ? " on" : ""}`}
-            aria-pressed={svgEngine === "standard"} onClick={() => setSvgEngine("standard")}>
+            aria-pressed={svgEngine === "standard"} onClick={() => setSvgEngine("standard")} disabled={outputUnavailable}>
             <div className="pp-plan-icon" style={{ color: svgEngine === "standard" ? "#FFD700" : "#a1a1aa", flexShrink: 0, display: "flex" }}>
               <BezierCurveIcon size={16} aria-hidden="true" />
             </div>
@@ -502,7 +506,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
 
           {/* Precision */}
           <button type="button" className={`pp-card${svgEngine === "precision" ? " on" : ""}`}
-            aria-pressed={svgEngine === "precision"} onClick={() => setSvgEngine("precision")}>
+            aria-pressed={svgEngine === "precision"} onClick={() => setSvgEngine("precision")} disabled={outputUnavailable}>
             <div className="pp-plan-icon" style={{ color: svgEngine === "precision" ? "#FFD700" : "#a1a1aa", flexShrink: 0, display: "flex" }}>
               <Sparkles size={16} />
             </div>
@@ -537,7 +541,11 @@ const PropertiesPanel = memo(function PropertiesPanel({
         <span className="pp-lbl">Actions</span>
 
         {/* ── RUN AUTO-TRACE — always visible ── */}
-        {hasSvg && !isBusy && onDownloadPsd && project.generated_image_url && project.generated_image_url !== "REFUNDED" ? (
+        {outputUnavailable ? (
+          <button className="pp-trace-btn" type="button" disabled>
+            <StackIcon size={15} aria-hidden="true" /> Extract design elements
+          </button>
+        ) : hasSvg && !isBusy && onDownloadPsd && project.generated_image_url && project.generated_image_url !== "REFUNDED" ? (
           <DesignExtractEntry sourceProjectId={project.id}
             className={`pp-trace-btn ${panelStyles.extractHandoff}`}
             badge={<span className="ui-new-badge ui-new-badge-overlay" aria-hidden="true">New</span>}
@@ -570,28 +578,28 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <AlertCircle size={14} color="#A3A3A3" style={{ flexShrink: 0, marginTop: "1px" }} /><span>{cropWarningCopy}</span>
         </div>}
 
-        <div className={onDownloadPsd || completeDesign ? panelStyles.artworkActions : undefined}>
-        {completeDesign && <button data-ai-outline className={`pp-svg-btn ${aiOutlineStyles.outline}`} onClick={onOpenArtworkEditor}
+        <div className={showPsdExport || completeDesign ? panelStyles.artworkActions : undefined}>
+        {completeDesign && !outputUnavailable && <button data-ai-outline className={`pp-svg-btn ${aiOutlineStyles.outline}`} onClick={onOpenArtworkEditor}
           disabled={isBusy || !artworkEditingEnabled || !project?.generated_image_url || project.generated_image_url === "REFUNDED"}
           title={!project?.generated_image_url || project.generated_image_url === "REFUNDED" ? "Available after flat extraction finishes" : !artworkEditingEnabled ? "Artwork editing is not enabled for this account yet" : isBusy ? "Wait for processing to finish" : "Select areas and edit your extracted artwork"}>
           <span className={`pp-edit-artwork-label ${aiOutlineStyles.label}`}><ImagePlus size={16} /> Edit artwork</span>
         </button>}
         {/* Export as SVG */}
-        <button className={`pp-svg-btn${onDownloadPsd ? ` ${panelStyles.exportFormat}` : ""}`}
+        <button className={`pp-svg-btn${showPsdExport ? ` ${panelStyles.exportFormat}` : ""}`}
           onClick={event => handleDownloadClick("svg", onDownloadSvg, event.currentTarget)}
-          disabled={!project?.svg_url || !!downloading}
-          style={completeDesign || onDownloadPsd ? undefined : { marginBottom: "6px" }}>
+          disabled={outputUnavailable || !project?.svg_url || !!downloading}
+          style={completeDesign || showPsdExport ? undefined : { marginBottom: "6px" }}>
           {downloading === "svg"
             ? <span className="pp-spin"><Loader2 size={16} /></span>
-            : onDownloadPsd ? <span className={panelStyles.exportMarks} aria-hidden="true">
+            : showPsdExport ? <span className={panelStyles.exportMarks} aria-hidden="true">
               <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-illustrator.svg" width={20} height={20} alt="" /></span>
               <span className={panelStyles.exportMark}><Image src="/brand-logos/coreldraw-color.png" width={20} height={20} alt="" /></span>
             </span> : <Download size={16} />}
           Export as SVG
         </button>
-        {onDownloadPsd && <button className={`pp-svg-btn ${panelStyles.exportFormat}`} type="button"
+        {showPsdExport && <button className={`pp-svg-btn ${panelStyles.exportFormat}`} type="button"
           onClick={event => handleDownloadClick("psd", onDownloadPsd, event.currentTarget)}
-          disabled={!hasSvg || isBusy || !!downloading}
+          disabled={outputUnavailable || !hasSvg || isBusy || !!downloading}
           aria-busy={downloading === "psd"}
           title="Download the final SVG as a Photoshop document">
           {downloading === "psd"
@@ -605,25 +613,26 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <button className="pp-sec"
             aria-label="Download all (ZIP)" title="Download all (ZIP)"
             onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
-            disabled={!project?.original_image_url || !!downloading}>
+            disabled={outputUnavailable || !project?.original_image_url || !!downloading}>
             {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span> : <FileZipIcon size={15} aria-hidden="true" />}
             <span>Download ZIP</span>
           </button>
           <button className="pp-sec"
-            aria-label={driveButtonLabel} title={driveButtonLabel}
+            aria-label={outputUnavailable ? "Save to Drive" : driveButtonLabel}
+            title={outputUnavailable ? "Available after extraction" : driveButtonLabel}
             onClick={handleDriveClick}
-            disabled={driveButtonDisabled}>
+            disabled={outputUnavailable || driveButtonDisabled}>
             {downloading === "drive"
               ? <span className="pp-spin"><Loader2 size={15} /></span>
               : <GoogleDriveMark className="pp-google-drive-icon" size={17} />}
-            <span>{driveButtonText}</span>
+            <span>{outputUnavailable ? "Save to Drive" : driveButtonText}</span>
           </button>
           <button className="pp-sec"
             // Anchor target for the "Palette Studio ready" nudge, which measures
             // this button's position instead of using fixed offsets.
             data-palette-preview-anchor="true"
             onClick={onOpenPalettePreview}
-            disabled={!project?.svg_url}
+            disabled={outputUnavailable || !project?.svg_url}
             title={canUsePaletteStudio ? "Open Palette Studio" : "Generate SVG first"}>
             <Palette size={15} />
             <span>Palette preview</span>
@@ -631,7 +640,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <button className="pp-sec"
             aria-label="Before / After Compare"
             onClick={onOpenCompare}
-            disabled={!project?.svg_url}>
+            disabled={outputUnavailable || !project?.svg_url}>
             <SplitSquareHorizontal size={15} />
             <span>Compare results</span>
           </button>
@@ -670,15 +679,15 @@ const PropertiesPanel = memo(function PropertiesPanel({
 
       {!agent && (
         <div className={panelStyles.printChecklistSlot}>
-          <aside className={panelStyles.printChecklist} data-print-ready={hasSvg || undefined} aria-label={checklistTitle}>
+          <aside className={panelStyles.printChecklist} data-print-ready={showPrintingGuide || undefined} aria-label={checklistTitle}>
             <h3><ListChecks size={15} aria-hidden="true" /> {checklistTitle}</h3>
             <ul role="list">
-              <li><CheckIcon size={13} aria-hidden="true" /><span>{hasSvg ? "Check details at print size." : "Keep the full design inside the crop."}</span></li>
-              <li><CheckIcon size={13} aria-hidden="true" /><span>{hasSvg ? "Check fit on your panel template." : completeDesign ? "Leave room around fine details." : "Leave room around small text and thin lines."}</span></li>
+              <li><CheckIcon size={13} aria-hidden="true" /><span>{showPrintingGuide ? "Check details at print size." : "Keep the full design inside the crop."}</span></li>
+              <li><CheckIcon size={13} aria-hidden="true" /><span>{showPrintingGuide ? "Check fit on your panel template." : completeDesign ? "Leave room around fine details." : "Leave room around small text and thin lines."}</span></li>
             </ul>
-            {hasSvg && <p className={panelStyles.printNote}>Confirm final dimensions with your print shop.</p>}
+            {showPrintingGuide && <p className={panelStyles.printNote}>Confirm final dimensions with your print shop.</p>}
           </aside>
-          {!hasSvg && <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>}
+          {!showPrintingGuide && <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>}
         </div>
       )}
       {agent && <aside className="pp-agent-card" aria-label={agent.label}>

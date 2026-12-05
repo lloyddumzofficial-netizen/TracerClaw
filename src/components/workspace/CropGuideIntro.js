@@ -39,10 +39,11 @@ export default function CropGuideIntro({ mode, onContinue }) {
       : "Crop one front or back body panel. Leave out sleeves, background, and extra side margins.";
   const canContinue = ready && remaining === 0;
   const StatusIcon = canContinue ? CircleCheck : Timer;
+  const isLogoGuide = mode === "logo";
 
   return (
     <div className={styles.overlay}>
-      <section className={styles.card} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="crop-guide-title" aria-describedby="crop-guide-description" tabIndex={-1}>
+      <section className={`${styles.card}${isLogoGuide ? ` ${styles.logoCard}` : ""}`} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="crop-guide-title" aria-describedby="crop-guide-description" tabIndex={-1}>
         <button type="button" className={`${orbit.close} ${styles.close}`} onClick={continueToCrop} disabled={!canContinue} aria-label="Close crop guide and continue to crop"><X size={17} aria-hidden="true" /></button>
         <div className={styles.body}>
           {mode === "garment" && !imageFailed && (
@@ -50,12 +51,12 @@ export default function CropGuideIntro({ mode, onContinue }) {
               <img src="/guides/garment-crop/crop-it-right.jpg" width={1254} height={1254} alt="Wrong crop includes sleeves and extra margins. Right crop focuses on the main garment body, without sleeves or side margins." onLoad={() => setReady(true)} onError={() => { setImageFailed(true); setReady(true); }} />
             </figure>
           )}
-          {mode === "logo" && <div className={styles.logoGuide}><LogoCropGuide /></div>}
-          <div className={orbit.content}>
+          <div className={isLogoGuide ? styles.logoHeading : orbit.content}>
             <h2 id="crop-guide-title">{title}</h2>
             <p className={orbit.lead} id="crop-guide-description">{description}</p>
             {(mode === "pattern" || imageFailed) && <p>Keep the original proportions and check all four edges before applying your crop.</p>}
           </div>
+          {isLogoGuide && <LogoCropGuide comparison />}
         </div>
         <footer className={styles.footer}>
           <button type="button" className={`${orbit.action} ${styles.continue}`} disabled={!canContinue} onClick={continueToCrop}>

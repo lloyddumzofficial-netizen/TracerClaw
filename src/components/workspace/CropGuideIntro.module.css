@@ -30,7 +30,12 @@
 .body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .visual { margin: 0; overflow: hidden; border-radius: 11px; background: #111315; }
 .visual img { display: block; width: 100%; height: auto; max-height: 50dvh; object-fit: contain; }
-.logoGuide { padding: 12px 46px 0 12px; }
+.logoCard { width: min(600px, 100%); }
+.logoCard .body { padding: 12px 12px 16px; }
+.logoHeading { padding-right: 36px; margin-bottom: 16px; }
+.logoHeading h2 { margin: 0 0 4px; color: #F4F4F1; font-size: 20px; line-height: 1.25; }
+.logoHeading p { margin: 0; color: #929591; font-size: 13px; line-height: 1.4; }
+.logoCard .footer { padding-inline: 12px; }
 .footer { display: grid; gap: 11px; padding: 4px 16px 12px; }
 .status { display: flex; justify-content: center; align-items: center; gap: 6px; color: #929591; font-size: 12px; }
 .status svg { flex-shrink: 0; }

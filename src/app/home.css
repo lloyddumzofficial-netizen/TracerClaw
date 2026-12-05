@@ -5510,6 +5510,22 @@
   font-weight: 400;
 }
 
+.site-footer-address {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 20px;
+  color: #929591;
+  font-size: 14px;
+  font-style: normal;
+  line-height: 1.45;
+}
+
+.site-footer-address strong {
+  margin-bottom: 3px;
+  color: #F4F4F1;
+  font-weight: 600;
+}
+
 .site-footer-socials {
   display: flex;
   align-items: center;

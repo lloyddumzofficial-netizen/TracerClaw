@@ -1989,6 +1989,11 @@ export default function StartScreen() {
             <div className="site-footer-brand">
               <img src="/logo.png" alt="DesaynClaw Logo" />
               <p>AI-powered production tools for clean SVG tracing, background removal, upscaling, and print-ready artwork delivery.</p>
+              <address className="site-footer-address">
+                <strong>Headquarters</strong>
+                <span>Guihing, Hagonoy</span>
+                <span>Davao del Sur 8006, Philippines</span>
+              </address>
               <div className="site-footer-socials" aria-label="DesaynClaw social links">
                 <a href="https://www.facebook.com/profile.php?id=61564332563389" target="_blank" rel="noreferrer" aria-label="Follow DesaynClaw on Facebook" title="Facebook">
                   <Image src="/social/facebook.svg" alt="" width={18} height={18} aria-hidden="true" />

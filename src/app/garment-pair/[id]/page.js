@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CheckCircleIcon, ClockIcon, DownloadIcon, SparkleIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon, ClockIcon, DownloadIcon, WarningCircleIcon } from "@phosphor-icons/react/ssr";
 import { createClient } from "@/utils/supabase/client";
 import StudioShell from "@/components/shared/StudioShell";
 import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";
@@ -80,11 +81,23 @@ export default function GarmentPairResults() {
   const retractSidebar = Boolean(processing && processing === current && sidebarPhase !== "open" && !showDuringExtraction);
   const status = current ? statusLabels[current.status] : "Loading extraction status…";
   const failedSide = ["refunded", "refund_pending"].includes(current?.status);
+  const savedCrop = failedSide ? current.project?.original_image_url : null;
+  const cropExtension = savedCrop?.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] || "png";
+  const sideName = current?.side === "front" ? "Front" : "Back";
+  const failureActions = failedSide && <div className={styles.failureActions}>
+    {savedCrop && <a className={styles.failureAction}
+      href={`/api/proxy?url=${encodeURIComponent(savedCrop)}&download=garment-${current.side}-crop.${cropExtension}`}>
+      Download {current.side} crop
+    </a>}
+    <Link href="/#start" className={styles.failureAction}>Return to projects</Link>
+  </div>;
   const closeSettings = () => {
     setSettingsOpen(false);
     setShowDuringExtraction(false);
   };
-  const download = current?.status === "completed" && current.url && (
+  const download = failedSide ? <div className={styles.sidebarDownload}>
+    <button type="button" disabled><DownloadIcon size={16} aria-hidden="true" /> Download {current.side}</button>
+  </div> : current?.status === "completed" && current.url && (
     <div className={styles.sidebarDownload}>
       <a href={`/api/proxy?url=${encodeURIComponent(current.url)}&download=garment-${current.side}.${/\.jpe?g(?:$|\?)/i.test(current.url) ? "jpg" : "png"}`}>
         <DownloadIcon size={16} aria-hidden="true" />
@@ -125,24 +138,16 @@ export default function GarmentPairResults() {
         {current?.project ? <SplitViewCanvas key={current.projectId} project={current.project}
           traceState={processing === current && sidebarPhase === "retracted" ? "step1" : "idle"}
           flatExtractLabel={current.side === "front" ? "Front Flat Extract" : "Back Flat Extract"}
-          nodeErrors={failedSide ? { step1: status } : undefined} />
-          : <div className="empty-state"><h3>{status}</h3></div>}
+          nodeErrors={failedSide ? { step1: `${sideName} extraction failed. ${current.status === "refunded" ? "1 Claw refunded." : "Refund pending."}` } : undefined}
+          failureActions={failureActions} />
+          : <div className="empty-state"><h3>{status}</h3>{failureActions}</div>}
       </div>
       {(current?.project || failedSide) && <div className={`garment-settings-dock ${styles.pairSidebar}`}
         aria-label="AI Trace Settings" data-retracted={retractSidebar ? "true" : undefined}
         inert={retractSidebar} hidden={!settingsOpen}>
-        {failedSide ? <aside className="workspace-properties-panel">
-          <div className={`pp-header ${styles.failureHeader}`}>
-            <div><SparkleIcon size={14} aria-hidden="true" /><span>AI Trace Settings</span></div>
-            <button type="button" onClick={closeSettings} aria-label="Close panel"><XIcon size={14} aria-hidden="true" /></button>
-          </div>
-          {renderPairActions(false)}
-          <div className={styles.failureNotice} role="status">
-            <strong><WarningCircleIcon size={16} aria-hidden="true" />{current.side === "front" ? "Front" : "Back"} extraction failed</strong>
-            <p>{current.status === "refunded" ? "1 Claw refunded." : "Refund pending."}</p>
-          </div>
-        </aside> : <PropertiesPanel project={current.project} traceState={isProcessing ? "step1" : "idle"}
-          userCredits={null} readOnly compact primaryAction={renderPairActions(false)} onClose={closeSettings} />}
+        <PropertiesPanel project={current.project} traceState={isProcessing ? "step1" : "idle"}
+          userCredits={null} readOnly={!failedSide} compact outputUnavailable={failedSide} onClose={closeSettings}
+          primaryAction={renderPairActions(false)} />
       </div>}
       {(!settingsOpen || retractSidebar) && <ImageToolSettingsToggle title="AI Trace Settings" onOpen={() => {
         setSettingsOpen(true);

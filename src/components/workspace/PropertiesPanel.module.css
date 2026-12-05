@@ -486,6 +486,12 @@
   }
 }
 .compact.compact.compact.compact :global(.pp-scroll-region) { overflow: hidden !important; }
+.panel :global([data-output-unavailable]) :is(button, select):disabled {
+  cursor: not-allowed;
+}
+.panel :global([data-output-unavailable]) :is(:global(.pp-card), :global(.pp-sel)):disabled {
+  opacity: .6;
+}
 @container (max-height: 900px) {
   .compact.compact.compact.compact :global(.pp-section) { padding-block: 5px !important; }
   .compact.compact.compact.compact .artworkActions .exportFormat,

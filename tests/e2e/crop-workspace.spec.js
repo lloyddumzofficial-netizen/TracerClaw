@@ -93,7 +93,27 @@ test("crop reminder requires five seconds and appears again on every crop", asyn
 });
 
 test("logo crop guide stays fixed with both examples visible", async ({ page }) => {
-  await setupCrop(page, "logo");
+  await setupCrop(page, "logo", false);
+  const guide = page.getByRole("dialog", { name: "Keep the complete logo." });
+  const correct = guide.getByRole("region", { name: "Recommended logo crop" });
+  const incorrect = guide.getByRole("region", { name: "Logo crop to avoid" });
+  const continueButton = guide.getByRole("button", { name: /^Continue/ });
+  for (const [width, height] of [[1920, 950], [1366, 650], [800, 480]]) {
+    await page.setViewportSize({ width, height });
+    await expect(correct.getByRole("img")).toBeInViewport({ ratio: 1 });
+    await expect(incorrect.getByRole("img")).toBeInViewport({ ratio: 1 });
+    const [first, second, action] = await Promise.all(
+      [correct, incorrect, continueButton].map(locator => locator.boundingBox()),
+    );
+    expect(first.y).toBeCloseTo(second.y, 0);
+    expect(first.x + first.width).toBeLessThan(second.x);
+    expect(Math.max(first.y + first.height, second.y + second.height)).toBeLessThan(action.y);
+    await expect(continueButton).toBeInViewport({ ratio: 1 });
+    if (width === 1366) await guide.screenshot({ path: "test-results/logo-crop-intro.png" });
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await guide.getByRole("button", { name: "Continue to crop", exact: true }).click();
+  await expect(guide).toHaveCount(0);
   const panel = page.locator(".is-logo-workspace .crop-guide-panel");
   await expect(panel.getByRole("heading", { name: "Frame the complete logo." })).toBeVisible();
   await expect(panel.getByRole('img', { name: /Correct crop:.*lion logo/ })).toBeVisible();

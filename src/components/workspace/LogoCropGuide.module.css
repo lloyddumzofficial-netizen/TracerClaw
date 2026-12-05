@@ -33,6 +33,25 @@
 .preview { display: block; width: 100%; height: 100%; min-height: 0; overflow: hidden; object-fit: contain; background: #393939; }
 .demo figcaption { padding: 7px 10px; border-top: 1px solid #252728; color: #929591; font-size: 11px; line-height: 1.4; }
 
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.comparison .example { grid-template-rows: auto 1fr; }
+.comparison .exampleHeading { gap: 4px; }
+.comparison .exampleHeading strong { font-size: 13px; color: #F4F4F1; }
+.comparison .correct { --guide-indicator: #F4F4F1; --guide-indicator-border: #333333; }
+.comparison .incorrect { --guide-indicator: #D98484; --guide-indicator-border: #333333; }
+.comparison .demo { grid-template-rows: auto 1fr; border-width: 2px; background: #1A1C1E; }
+.comparison .preview {
+  height: auto;
+  max-height: min(36dvh, 248px);
+  aspect-ratio: 1;
+  background: #111315;
+}
+.comparison .demo figcaption { border-top-color: #333333; }
+
 @media (max-height: 740px) {
   .guide { padding: 10px 12px; gap: 10px; }
   .intro h3 { font-size: 15px; margin-bottom: 3px; }

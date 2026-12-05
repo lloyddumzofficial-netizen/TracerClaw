@@ -348,6 +348,7 @@ test("garment pair opens the shared crop dialog before showing a preview", async
 test("paired workspace shows automatic HD and SVG progress without a resume click", async ({ page }) => {
   await session(page);
   const resultUrl = "https://improvements.test/front.png";
+  const backCropUrl = "https://improvements.test/back.webp";
   const project = { id: "front-project", trace_type: "mockup", garment_pair_role: "front",
     original_image_url: resultUrl, generated_image_url: resultUrl };
   await page.route("**/rest/v1/projects?**", route => route.fulfill({ json: project }));
@@ -359,7 +360,8 @@ test("paired workspace shows automatic HD and SVG progress without a resume clic
         finishStage: stage === 0 ? "step2" : stage === 1 ? "step3" : null,
         project: { ...project, upscaled_image_url: stage > 0 ? "https://improvements.test/hd.png" : null,
           svg_url: stage > 1 ? "https://improvements.test/vector.svg" : null } },
-      { side: "back", status: "refunded", projectId: "back-project" },
+      { side: "back", status: "refunded", projectId: "back-project",
+        project: { id: "back-project", trace_type: "mockup", original_image_url: backCropUrl } },
     ] } });
   });
   await page.goto("/garment-pair/automatic-finishing");
@@ -385,8 +387,23 @@ test("paired workspace shows automatic HD and SVG progress without a resume clic
   expect(await page.locator(".pp-scroll-region").evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
   const sides = page.getByRole("group", { name: "Garment side" });
   await sides.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByText("Back extraction failed", { exact: true })).toBeVisible();
-  await expect(page.getByText("1 Claw refunded.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Back extraction failed. 1 Claw refunded." })).toBeVisible();
+  await expect(dock.getByLabel("Color Detail")).toBeDisabled();
+  await expect(dock.getByText("SVG Mode", { exact: true })).toBeVisible();
+  for (const name of [/Standard SVG/, /Precision SVG/, "Download back", "Extract design elements", "Export as SVG",
+    "Export as PSD", "Download all (ZIP)", "Save to Drive", "Palette preview", "Before / After Compare"]) {
+    const control = dock.getByRole("button", { name });
+    await expect(control).toBeVisible();
+    await expect(control).toBeDisabled();
+  }
+  await expect(printingGuide).toBeVisible();
+  await expect.poll(async () => {
+    const guideBounds = await printingGuide.boundingBox();
+    return guideBounds.y + guideBounds.height;
+  }).toBeLessThanOrEqual(footerBounds.y);
+  await expect(page.getByRole("link", { name: "Return to projects" })).toHaveAttribute("href", "/#start");
+  await expect(page.getByRole("link", { name: "Download back crop" })).toHaveAttribute("href",
+    `/api/proxy?url=${encodeURIComponent(backCropUrl)}&download=garment-back-crop.webp`);
   await expect(page.getByRole("button", { name: "Crop Image First" })).toHaveCount(0);
   await sides.getByRole("button", { name: "Front" }).click();
   await expect(page.getByRole("button", { name: "Export as SVG" })).toBeEnabled();

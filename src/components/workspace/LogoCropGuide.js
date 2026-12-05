@@ -2,17 +2,17 @@ import { CheckIcon as Check, XIcon as X } from "@phosphor-icons/react/ssr";
 import Image from "next/image";
 import styles from "./LogoCropGuide.module.css";
 
-export default function LogoCropGuide() {
+export default function LogoCropGuide({ comparison = false }) {
   return (
-    <div className={styles.guide}>
-      <div className={styles.intro}>
+    <div className={comparison ? styles.comparison : styles.guide}>
+      {!comparison && <div className={styles.intro}>
         <h3>Frame the complete logo.</h3>
         <p>Keep every detail, with only a small margin around the artwork.</p>
-      </div>
+      </div>}
 
       <section className={`${styles.example} ${styles.correct}`} aria-label="Recommended logo crop">
         <div className={styles.exampleHeading}>
-          <span>01 <strong>Correct crop</strong></span>
+          <span>{!comparison && "01 "}<strong>Correct crop</strong></span>
           <Check size={18} aria-hidden="true" />
         </div>
         <figure className={styles.demo}>
@@ -23,7 +23,7 @@ export default function LogoCropGuide() {
 
       <section className={`${styles.example} ${styles.incorrect}`} aria-label="Logo crop to avoid">
         <div className={styles.exampleHeading}>
-          <span>02 <strong>Wrong crop</strong></span>
+          <span>{!comparison && "02 "}<strong>Wrong crop</strong></span>
           <X size={18} aria-hidden="true" />
         </div>
         <figure className={styles.demo}>

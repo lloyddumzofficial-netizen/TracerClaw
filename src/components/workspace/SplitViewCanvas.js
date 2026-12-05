@@ -157,6 +157,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   project,
   traceState,
   nodeErrors,
+  failureActions,
   commandBar,
   flatExtractLabel = "Flat Extract",
 }) {
@@ -715,8 +716,9 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
             {project?.generated_image_url && project.generated_image_url !== 'REFUNDED'
               ? 'Your saved artwork is still available.'
               : 'Your source image is still available.'}
-            {' '}Nothing will run again until you choose to continue.
+            {!failureActions && ' Nothing will run again until you choose to continue.'}
           </span>
+          {failureActions}
         </div>
       );
     }
