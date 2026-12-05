@@ -178,7 +178,7 @@ export default function ClawRewardNotice({
       </button>
 
       <div className={styles.icon} aria-hidden="true">
-        <Image src="/Claws/Claws.webp" alt="" width={42} height={42} />
+        <Image src="/new-logo/claw-credit.svg" alt="" width={42} height={42} />
         <span><Check size={11} weight="bold" /></span>
       </div>
 

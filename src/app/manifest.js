@@ -12,12 +12,12 @@ export default function manifest() {
     theme_color: "#050505",
     icons: [
       {
-        src: "/favicon.png",
-        sizes: "any",
+        src: "/new-logo/icon-192.png",
+        sizes: "192x192",
         type: "image/png",
       },
       {
-        src: "/logo.png",
+        src: "/new-logo/icon-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",

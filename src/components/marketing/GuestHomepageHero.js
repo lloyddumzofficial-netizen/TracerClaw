@@ -34,7 +34,7 @@ export default function GuestHomepageHero({ onStart, publicStats }) {
       <header className="guest-landing-nav" aria-label="Main navigation">
         <a className="guest-landing-brand" href="#start" aria-label="DesaynClaw home">
           <Image
-            src="/nav bar logo.png"
+            src="/new-logo/wordmark-manrope.png"
             alt="DesaynClaw"
             width={188}
             height={40}

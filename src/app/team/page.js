@@ -61,7 +61,7 @@ export default function TeamPage() {
     <main className="team-page">
       <header className="team-nav">
         <Link href="/" className="team-logo-link" aria-label="Back to DesaynClaw homepage">
-          <Image src="/nav bar logo.png" alt="DesaynClaw" width={188} height={40} priority />
+          <Image src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" width={188} height={32} priority />
         </Link>
         <Link href="/" className="team-home-link">
           Return home <ArrowUpRight size={14} />

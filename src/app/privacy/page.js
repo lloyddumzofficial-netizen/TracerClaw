@@ -52,7 +52,7 @@ export default function PrivacyPolicy() {
     <div className="policy-privacy-page">
       <header className="policy-privacy-topbar">
         <Link className="policy-privacy-brand" href="/" aria-label="DesaynClaw home">
-          <img src="/nav bar logo.png" alt="DesaynClaw" />
+          <img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" />
         </Link>
         <Link className="policy-privacy-back" href="/"><ArrowLeft size={15} /> Back to home</Link>
       </header>
@@ -145,7 +145,7 @@ export default function PrivacyPolicy() {
       </main>
 
       <footer className="policy-privacy-footer">
-        <img src="/logo.png" alt="DesaynClaw" />
+        <img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" />
         <p>Private-by-default tools for real production work.</p>
         <nav aria-label="Legal links"><Link href="/terms">Terms</Link><Link href="/refunds">Refunds</Link><Link href="/copyright">Copyright</Link></nav>
       </footer>

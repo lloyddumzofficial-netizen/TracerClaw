@@ -92,6 +92,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
   const [fallbackSupabase] = useState(() => createClient());
   const supabase = supabaseProp || fallbackSupabase;
   const [step, setStep] = useState(1);
+  const [plansDialogHeight, setPlansDialogHeight] = useState(null);
   const [form, setForm] = useState({ plan: "pro" });
   const [isStartingDodo, setIsStartingDodo] = useState(false);
   const [isStartingPayMongo, setIsStartingPayMongo] = useState(false);
@@ -378,12 +379,12 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
         justifyContent: 'center',
       }}
     >
-      <div className="modal-content top-up-modal" style={{ maxWidth: '960px', width: '100%', maxHeight: 'calc(100vh - 48px)', padding: '0', overflow: 'hidden', borderRadius: '0', border: '1px solid #444', background: '#262626', display: 'flex', flexDirection: 'column', position: 'relative', zIndex: 1, boxShadow: '0 30px 90px rgba(0,0,0,0.85)' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal-content top-up-modal" style={{ "--top-up-plans-height": plansDialogHeight ? `${plansDialogHeight}px` : undefined, maxWidth: '960px', width: '100%', maxHeight: 'calc(100vh - 48px)', padding: '0', overflow: 'hidden', borderRadius: '0', border: '1px solid #444', background: '#262626', display: 'flex', flexDirection: 'column', position: 'relative', zIndex: 1, boxShadow: '0 30px 90px rgba(0,0,0,0.85)' }} onClick={(e) => e.stopPropagation()}>
         
         {/* Modal Header */}
         <div className="top-up-modal-header" style={{ background: 'linear-gradient(180deg, #171717, #121212)', borderBottom: '1px solid rgba(255,255,255,0.09)', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <div className="top-up-modal-brand" style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
-            <Image className="top-up-modal-claw-icon" src="/Claws/Claws.webp" alt="" width={22} height={22} aria-hidden="true" />
+            <Image className="top-up-modal-claw-icon" src="/new-logo/claw-credit.svg" alt="" width={22} height={22} aria-hidden="true" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
               <span style={{ fontWeight: '650', fontSize: '14px', color: '#f3f3f3' }}>Get More Traces</span>
               <span style={{ fontWeight: '500', fontSize: '11px', color: '#7d7d7d' }}>Top up claws for production work</span>
@@ -509,7 +510,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
 
                     <div className="top-up-plan-claws">
                       <strong>{p.traces}</strong>
-                      <span className="top-up-plan-claw-label"><Image src="/Claws/Claws.webp" alt="" width={14} height={14} aria-hidden="true" />Claws</span>
+                      <span className="top-up-plan-claw-label"><Image src="/new-logo/claw-credit.svg" alt="" width={14} height={14} aria-hidden="true" />Claws</span>
                       <small>{formatLocalizedPrice(p.amount / p.traces, primaryPricing)} each</small>
                     </div>
 
@@ -523,12 +524,13 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
 
                     <button
                       disabled={unavailable}
-                      onClick={() => {
+                      onClick={(event) => {
                         if (unavailable) return;
                         if (!user) {
                           onLoginRequired?.();
                           return;
                         }
+                        setPlansDialogHeight(event.currentTarget.closest(".top-up-modal").offsetHeight);
                         setForm(f => ({ ...f, plan: p.key }));
                         setStep(2);
                       }}
@@ -548,11 +550,9 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                 <h2>How would you like to pay?</h2>
                 <p>Pay once and your Claws are credited automatically after confirmation.</p>
                 <div className="top-up-payment-plan-summary">
-                  <span className="top-up-payment-plan-name">Selected · {primaryCatalog[form.plan]?.label}</span>
+                  <span className="top-up-payment-plan-name">{primaryCatalog[form.plan]?.label} plan</span>
                   <span className="top-up-payment-plan-values">
                     <strong className="top-up-payment-plan-value">{primaryCatalog[form.plan]?.credits} Claws</strong>
-                    <span className="top-up-payment-plan-dot" aria-hidden="true">·</span>
-                    <strong className="top-up-payment-plan-value">Choose a payment method below</strong>
                   </span>
                 </div>
               </div>
@@ -571,14 +571,13 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                     <span className="top-up-payment-option-tag">Recommended</span>
                   </span>
                   <span className="top-up-payment-copy">
-                    <span className="top-up-payment-option-index">01 · Local e-wallet</span>
                     <span className="top-up-payment-title">Pay with QR Ph</span>
                     <span className="top-up-payment-desc">
                       Generate a secure QR code, then scan it using GCash, Maya, or any QR Ph-enabled app.
                     </span>
                   </span>
                   <span className="top-up-payment-option-foot">
-                    <span>{formatCurrencyFromMinor(CREDIT_PLANS[form.plan]?.amount, "PHP")} · no manual approval</span>
+                    <span>{formatCurrencyFromMinor(CREDIT_PLANS[form.plan]?.amount, "PHP")}</span>
                     <span className="top-up-payment-status">
                       {isStartingPayMongo ? 'Generating QR…' : <>Continue <ArrowRight size={14} /></>}
                     </span>
@@ -601,7 +600,6 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                     <span className="top-up-payment-option-tag">Cards worldwide</span>
                   </span>
                   <span className="top-up-payment-copy">
-                    <span className="top-up-payment-option-index">{showQrPh ? "02" : "01"} · Card checkout</span>
                     <span className="top-up-payment-title">Pay by card</span>
                     <span className="top-up-payment-desc">
                       {form.plan === 'tingi'
@@ -688,7 +686,6 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                   </div>
 
                   <div className="top-up-qrph-footer">
-                    <p>Keep this window open while we confirm your payment.</p>
                     <div className="top-up-qrph-actions">
                     <button
                       type="button"

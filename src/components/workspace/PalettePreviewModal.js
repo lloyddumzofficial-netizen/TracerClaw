@@ -691,7 +691,7 @@ const PalettePreviewModal = memo(function PalettePreviewModal({
       <div className="palette-modal palette-premium-ui">
         <header className="palette-header">
           <div className="palette-brand">
-            <img src="/logo.png" alt="DesaynClaw" />
+            <img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" />
           </div>
           <div className="palette-header-meta" aria-label="Palette metadata">
             <span>{palette.length || "..."} colors</span>

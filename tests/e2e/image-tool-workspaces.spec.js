@@ -500,13 +500,29 @@ test("replacement uses the upload flow and insufficient credits open the existin
   const topUpModal = page.locator(".top-up-modal");
   const plansBounds = await topUpModal.boundingBox();
   expect(plansBounds.height).toBeLessThanOrEqual(680);
+  const tiersBounds = await topUpModal.locator(".top-up-pricing-table").boundingBox();
+  expect(plansBounds.y + plansBounds.height - tiersBounds.y - tiersBounds.height).toBeLessThanOrEqual(32);
   await expect(page.getByLabel('Display currency')).toBeVisible();
   await page.getByRole('tab', { name: 'Activity', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Claw Activity', exact: true })).toBeVisible();
-  expect(await topUpModal.boundingBox()).toEqual(plansBounds);
+  expect((await topUpModal.boundingBox()).width).toBe(plansBounds.width);
   await page.getByRole('tab', { name: 'Plans', exact: true }).click();
   await page.locator('.top-up-plan-card').filter({ has: page.getByRole('heading', { name: 'Basic', exact: true }) }).getByRole('button', { name: 'Select Plan', exact: true }).click();
   await expect(page.locator('.top-up-payment-hero')).toBeVisible();
+  const backToPlans = page.getByRole("button", { name: /Back to plans/ });
+  await expect(backToPlans).toBeInViewport();
+  const [paymentBounds, backBounds] = await Promise.all([topUpModal.boundingBox(), backToPlans.boundingBox()]);
+  expect(paymentBounds.height).toBeCloseTo(plansBounds.height, 0);
+  expect(paymentBounds.width).toBe(plansBounds.width);
+  expect(paymentBounds.y + paymentBounds.height - backBounds.y - backBounds.height).toBeLessThanOrEqual(32);
+  const qrFixture = `data:image/png;base64,${fixture.source.toString("base64")}`;
+  await page.route("**/api/payments/paymongo/checkout", route => route.fulfill({
+    json: { qrImageUrl: qrFixture, localPaymentId: "mock-payment", amount: 15900, currency: "PHP" },
+  }));
+  await page.route("**/api/payments/paymongo/status?*", route => route.fulfill({ json: { status: "pending" } }));
+  await topUpModal.getByRole("button", { name: /Pay with QR Ph/ }).click();
+  await expect(topUpModal.getByRole("img", { name: "QRPh payment code" })).toHaveCSS("width", "320px");
+  await expect(topUpModal.getByRole("status").filter({ hasText: "Waiting for payment" })).toBeVisible();
   await page.getByRole("button", { name: "Close top-up plans", exact: true }).click();
   await page.goto("/bg-remover/bg-ui-test");
   const chooser = page.waitForEvent("filechooser");

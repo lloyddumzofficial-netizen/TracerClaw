@@ -134,6 +134,13 @@ test("logo crop guide stays fixed with both examples visible", async ({ page }) 
     }
     await page.screenshot({ path: `test-results/logo-guide-fixed-${height}.png` });
   }
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole("button", { name: "Close crop modal", exact: true }).click();
+  const sidebar = page.locator(".workspace-properties-panel");
+  await expect(sidebar.locator(".pp-agent-card")).toHaveCount(0);
+  const checklist = sidebar.getByRole("complementary", { name: "Before tracing" });
+  await expect(checklist.getByText("Keep the full logo inside the crop.")).toBeInViewport();
+  await expect(sidebar.getByRole("button", { name: "Export as SVG" })).toBeDisabled();
 });
 
 async function selectionInSourcePixels(page) {

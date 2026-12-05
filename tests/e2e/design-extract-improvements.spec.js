@@ -205,7 +205,39 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await page.locator(".hero-action-bar").getByRole("button", { name: "New Project" }).click();
   await page.locator('[data-workspace-card="garment"]').click();
   const setup = page.getByRole("dialog", { name: "New project details", includeHidden: true });
+  await expect.poll(async () => (await setup.boundingBox()).width).toBeLessThan(500);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const singleWidth = (await setup.boundingBox()).width;
   await setup.getByRole("button", { name: "Front + Back" }).click();
+  const uploadPanel = setup.getByRole("region", { name: "Front and back crops" });
+  const slide = await uploadPanel.evaluate(panel => {
+    const animation = panel.getAnimations().find(candidate => candidate instanceof CSSAnimation);
+    if (!animation) return null;
+    animation.pause();
+    const duration = animation.effect.getTiming().duration;
+    const offsetAt = progress => {
+      animation.currentTime = duration * progress;
+      return new DOMMatrixReadOnly(getComputedStyle(panel).transform).m41;
+    };
+    const start = offsetAt(.15);
+    const end = offsetAt(.8);
+    animation.play();
+    return { start, end };
+  });
+  expect(slide).not.toBeNull();
+  expect(slide.start).toBeLessThan(-150);
+  expect(slide.end - slide.start).toBeGreaterThan(150);
+  await expect.poll(async () => (await setup.boundingBox()).width).toBeGreaterThan(singleWidth + 300);
+  await expect(setup.getByRole("button", { name: "Browse file for front" })).toBeInViewport();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setup.getByRole("button", { name: "Single side" }).click();
+  await expect(uploadPanel).toHaveCount(0);
+  await setup.getByRole("button", { name: "Front + Back" }).click();
+  const reducedFrames = await uploadPanel.evaluate(panel => {
+    const animation = panel.getAnimations().find(candidate => candidate instanceof CSSAnimation);
+    return animation?.effect.getKeyframes().map(frame => frame.clipPath);
+  });
+  expect(reducedFrames).toEqual(["inset(0px 65% 0px 0px)", "inset(0px)"]);
   const file = { name: "front.png", mimeType: "image/png", buffer: png };
   await setup.locator('input[type="file"]').setInputFiles(file);
   await expect(setup.getByAltText("Front torso crop", { exact: true })).toHaveCount(0);
@@ -323,9 +355,11 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await expect(sidebar.getByText("Automatically balances detail and performance for the best vector output.")).toBeVisible();
   await expect(sidebar.getByRole("complementary", { name: "Before tracing" })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 780 });
-  const tracingGuide = await sidebar.getByRole("complementary", { name: "Before tracing" }).boundingBox();
-  const tracingFooter = await page.locator(".studio-statusbar").boundingBox();
-  expect(tracingGuide.y + tracingGuide.height).toBeLessThanOrEqual(tracingFooter.y);
+  await expect.poll(async () => {
+    const tracingGuide = await sidebar.getByRole("complementary", { name: "Before tracing" }).boundingBox();
+    const tracingFooter = await page.locator(".studio-statusbar").boundingBox();
+    return tracingGuide.y + tracingGuide.height - tracingFooter.y;
+  }).toBeLessThanOrEqual(0);
   await expect.poll(() => sidebar.locator(".pp-scroll-region").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await sidebar.getByRole("button", { name: /Resume HD \+ SVG/ }).click();
   await expect.poll(() => finishStages).toEqual([["back-project", 2], ["back-project", "svg"]]);
@@ -612,6 +646,7 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   expect(loadingBounds[0].width).toBeGreaterThan(175);
   expect(loadingBounds[0].width).toBeLessThan(195);
   await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toHaveCSS("height", "36px");
+  await expect(page.locator(".recent-privacy-note")).toContainText("Projects are private and permanently deleted after 3 days.");
   await expect(page.locator(".recent-projects > .recent-grid")).toHaveCSS("gap", "6px");
   const upload = page.getByRole("region", { name: "Upload files" });
   const uploadWidth = await upload.evaluate(element => element.getBoundingClientRect().width / element.parentElement.getBoundingClientRect().width);

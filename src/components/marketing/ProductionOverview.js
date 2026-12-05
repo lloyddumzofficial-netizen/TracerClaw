@@ -20,7 +20,7 @@ export default function ProductionOverview() {
         <article className={`${styles.card} ${styles.community}`}>
           <div className={`${styles.visual} ${styles.communityVisual}`} aria-hidden="true">
             <div className={styles.orbit}>
-              {Array.from({ length: 15 }, (_, i) => <span className={i === 7 ? styles.brand : styles.avatar} key={i}>{i === 7 ? <Image src="/Claws/Claws.webp" alt="" width={44} height={44} /> : <Image src={`/marketing/community/portrait-${portraits[i < 7 ? i : i - 1]}.webp`} alt="" width={54} height={54} />}</span>)}
+              {Array.from({ length: 15 }, (_, i) => <span className={i === 7 ? styles.brand : styles.avatar} key={i}>{i === 7 ? <Image src="/new-logo/claw-credit.svg" alt="" width={44} height={44} /> : <Image src={`/marketing/community/portrait-${portraits[i < 7 ? i : i - 1]}.webp`} alt="" width={54} height={54} />}</span>)}
             </div>
           </div>
           <div className={styles.copy}><h3>A workspace for people who make.</h3><p>For garment designers, logo artists, and print shops turning creative ideas into production artwork.</p></div>

@@ -249,7 +249,7 @@ const LoginModal = memo(function LoginModal({ show, onClose, supabase, returnFoc
 
         <div className="login-form-side">
           <div className="login-form-header">
-            <Image src="/nav bar logo.png" alt="DesaynClaw" width={188} height={40} priority />
+            <Image src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" width={188} height={32} priority />
           </div>
 
           <div className="login-form-body">

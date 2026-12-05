@@ -174,10 +174,12 @@ const RecentProjects = memo(function RecentProjects({
           {renderSearch("Search recent projects")}
         </div>
         <div className="recent-privacy-note">
-          <ShieldCheckIcon size={18} weight="duotone" aria-hidden="true" />
+          <span className="recent-privacy-icon" aria-hidden="true">
+            <ShieldCheckIcon size={17} weight="duotone" />
+          </span>
           <div>
             <strong>Project privacy</strong>
-            <p>Projects are private and permanently deleted after 3 days.</p>
+            <p>Projects are private and permanently deleted after <b>3 days</b>.</p>
           </div>
         </div>
         <div className="recent-projects-view-controls">

@@ -77,19 +77,6 @@
   border-color: #343434 !important;
   font-size: 12px !important;
 }
-.root.root :global(.recent-privacy-note) {
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-  padding: 8px 10px;
-  border: 2px solid #333333;
-  border-radius: 9px;
-  background: #1A1C1E;
-}
-.root.root :global(.recent-privacy-note > div) { display: grid; gap: 2px; }
-.root.root :global(.recent-privacy-note > svg) { color: #929591; }
-.root.root :global(.recent-privacy-note strong) { color: #F4F4F1; font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; }
-.root.root :global(.recent-privacy-note p) { color: #929591; white-space: normal; font-size: 11px; line-height: 1.4; }
 .root.root :global(.recent-grid) {
   gap: 12px !important;
   scrollbar-gutter: stable;

@@ -136,10 +136,10 @@ export const metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.png", type: "image/png" },
+      { url: "/favicon.png", type: "image/png", sizes: "32x32" },
     ],
     apple: [
-      { url: "/favicon.png", type: "image/png" },
+      { url: "/new-logo/apple-touch-icon.png", type: "image/png", sizes: "180x180" },
     ],
     shortcut: "/favicon.png",
   },

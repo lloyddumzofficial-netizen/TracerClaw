@@ -481,7 +481,9 @@ const NewProjectModal = memo(function NewProjectModal({
             )}
 
             </div>
-            {showPairCrops && <GarmentPairCrops onCropOpenChange={setPairCropOpen} onCropsReady={setPairCrops} submitting={pairSubmitting} />}
+            {showPairCrops && <div className={modalStyles.pairReveal}>
+              <GarmentPairCrops onCropOpenChange={setPairCropOpen} onCropsReady={setPairCrops} submitting={pairSubmitting} />
+            </div>}
             </div>
             <div className={category === "garment" ? `modal-actions ${modalStyles.pairFooter}` : "modal-actions"}>
               {showPairCrops && pairError && <p role="alert" className={modalStyles.pairStatus}>{pairError}</p>}

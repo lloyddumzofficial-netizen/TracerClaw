@@ -48,8 +48,8 @@ export default function WorkspaceProcessingLoader({
           <div className="processing-canvas-shade" aria-hidden="true" />
           <span className="processing-canvas-scan" aria-hidden="true" />
           <div className="processing-logo-outline" aria-hidden="true">
-            <img className="processing-logo-ghost" src="/SVG/LOGO%20OUTLINE.svg" alt="" decoding="async" />
-            <SafeInlineSVG className="processing-logo-vector" url="/SVG/LOGO%20OUTLINE.svg" />
+            <img className="processing-logo-ghost" src="/new-logo/processing-outline.svg" alt="" decoding="async" />
+            <SafeInlineSVG className="processing-logo-vector" url="/new-logo/processing-outline.svg" />
             <span className="processing-logo-orbit is-outer" />
             <span className="processing-logo-orbit is-inner" />
             <span className="processing-logo-node n1" />

@@ -145,7 +145,11 @@
 }
 .garmentSides button[aria-pressed="true"] { border-color: #929591; background: #1A1C1E; }
 .garmentPairCrops { display: grid; justify-items: start; gap: 12px; margin-bottom: 16px; color: #929591; font-size: 13px; }
-.dialog { transition: max-width 460ms cubic-bezier(.22, 1, .36, 1); }
+.dialog {
+  --pair-slide-duration: 620ms;
+  --pair-slide-ease: cubic-bezier(.38, .18, .24, 1);
+  transition: max-width var(--pair-slide-duration) var(--pair-slide-ease);
+}
 .dialog:has(.garmentPairCrops) { max-height: calc(100dvh - 32px); overflow: hidden auto; }
 .garmentPairCrops p { margin: 0; }
 .garmentPairCrops strong { color: #F4F4F1; }
@@ -225,31 +229,38 @@
   cursor: pointer;
 }
 .discardDialog button:first-child { background: #F4F4F1; color: #0B0B0B; border-color: #F4F4F1; }
-.pairLayout { display: grid; grid-template-columns: min(100%, calc(460px - 8%)) minmax(275px, 1fr); gap: 24px; }
+.pairLayout { display: grid; grid-template-columns: 424px minmax(0, 1fr); gap: 24px; }
 .pairSettings { min-width: 0; }
 .pairSettings > :last-child { margin-bottom: 0 !important; }
+.pairReveal { display: grid; min-width: 0; overflow: clip; }
 .pairLayout .garmentPairCrops { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; margin-bottom: 0; }
+@media (min-width: 821px) {
+  .pairReveal > .garmentPairCrops { min-width: calc(min(960px, 100vw - 48px) - 504px); }
+}
 .pairLayout .pairCropEditor { display: flex; flex-direction: column; flex: 1; box-sizing: border-box; padding: 16px; }
 .pairLayout .pairCropEditor img { max-height: min(320px, 44dvh); }
 @keyframes pairUnfold {
-  from { opacity: 0; clip-path: inset(0 100% 0 0); }
-  to { opacity: 1; clip-path: inset(0); }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .pairLayout .garmentPairCrops { animation: pairUnfold 460ms cubic-bezier(.22, 1, .36, 1) both; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dialog { transition: none; }
-}
+.pairReveal > .garmentPairCrops { animation: pairUnfold var(--pair-slide-duration) var(--pair-slide-ease) both; }
 @media (max-width: 820px) {
   .pairLayout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .pairLayout .garmentPairCrops { animation-name: pairUnfoldStacked; }
+  .pairReveal > .garmentPairCrops { animation-name: pairUnfoldStacked; }
   .pairPreviewImage { min-height: clamp(140px, 30dvh, 240px); }
   .pairStatus { flex-basis: 100%; }
 }
 @keyframes pairUnfoldStacked {
-  from { opacity: 0; clip-path: inset(0 0 100% 0); }
-  to { opacity: 1; clip-path: inset(0); }
+  from { clip-path: inset(0 0 100% 0); transform: translateY(-24px); }
+  to { clip-path: inset(0); transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog { transition: none; }
+  .pairReveal > .garmentPairCrops { animation: pairUnfoldReduced 240ms ease-out both; }
+}
+@keyframes pairUnfoldReduced {
+  from { clip-path: inset(0 65% 0 0); opacity: 0; }
+  to { clip-path: inset(0); opacity: 1; }
 }
 .traceOptionTitle { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 3px; }
 .featureBadge { flex-shrink: 0; padding: 3px 6px; border-radius: 3px; background: #FFD700; color: #0B0B0B; font-size: 9px; font-weight: 700; line-height: 1.2; white-space: nowrap; }

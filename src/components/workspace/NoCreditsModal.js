@@ -12,7 +12,7 @@ const NoCreditsModal = memo(function NoCreditsModal({ show, onClose, onTopUp, cr
     <div className="modal-overlay" onClick={onClose}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="no-credits-title" aria-describedby="no-credits-description" tabIndex={-1} className="modal-content" style={{ maxWidth: "400px", textAlign: "center", padding: "30px" }} onClick={e => e.stopPropagation()}>
         <div style={{ marginBottom: "16px", display: "flex", justifyContent: "center" }}>
-          <Image src="/Claws/Claws.webp" alt="Claws" width={48} height={48} style={{ objectFit: 'contain' }} />
+          <Image src="/new-logo/claw-credit.svg" alt="Claws" width={48} height={48} style={{ objectFit: 'contain' }} />
         </div>
         <h3 id="no-credits-title" style={{ margin: "0 0 10px", color: "#fff", fontWeight: "700", fontSize: "20px" }}>More Claws needed</h3>
         <p id="no-credits-description" style={{ color: "#aaa", fontSize: "14px", marginBottom: "24px", lineHeight: 1.5 }}>

@@ -54,7 +54,7 @@ export function articleJsonLd(post) {
       name: siteName,
       logo: {
         "@type": "ImageObject",
-        url: absoluteUrl("/logo.png"),
+        url: absoluteUrl("/new-logo/wordmark-manrope.png"),
       },
     },
     mainEntityOfPage: absoluteUrl(`/blog/${post.slug}`),
@@ -97,7 +97,7 @@ export function webApplicationJsonLd(page) {
       "@type": "Organization",
       name: siteName,
       url: siteUrl,
-      logo: absoluteUrl("/logo.png"),
+      logo: absoluteUrl("/new-logo/wordmark-manrope.png"),
     },
   };
 }

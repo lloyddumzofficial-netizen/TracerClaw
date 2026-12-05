@@ -40,14 +40,6 @@ const GARMENT_AGENT = {
   image: "/tool-agent-cutouts/yellow-v2/01-garment-agent.png",
 };
 
-const LOGO_AGENT = {
-  name: "Victor", number: "02", role: "Logo vectorization",
-  label: "Victor, your logo vector agent",
-  headline: ["Sharp logos.", "At every scale."],
-  description: "Victor turns logos and wordmarks into clean, scalable SVG artwork.",
-  image: "/tool-agent-cutouts/yellow-v2/02-logo-agent.png",
-};
-
 
 
 /* ─── Component ───────────────────────────────────────────────────────────── */
@@ -122,7 +114,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isLogoWorkspace = project?.trace_type === "logo";
   const completeDesign = isCompleteDesignProject(project);
-  const agent = isLogoWorkspace ? LOGO_AGENT : isPatternWorkspace ? GARMENT_AGENT : null;
+  const agent = isPatternWorkspace ? GARMENT_AGENT : null;
 
   const standardPlan = getTraceResumePlan(project, "standard");
   const precisionPlan = getTraceResumePlan(project, "precision");
@@ -139,6 +131,13 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const canUsePaletteStudio = hasSvg;
   const showPrintingGuide = hasSvg || outputUnavailable;
   const checklistTitle = showPrintingGuide ? "Before printing" : "Before tracing";
+  const checklistItems = isLogoWorkspace
+    ? showPrintingGuide
+      ? ["Check small lettering and fine lines at print size.", "Verify the logo’s proportions before exporting."]
+      : ["Keep the full logo inside the crop.", "Leave a small margin around the outer edges."]
+    : showPrintingGuide
+      ? ["Check details at print size.", "Check fit on your panel template."]
+      : ["Keep the full design inside the crop.", completeDesign ? "Leave room around fine details." : "Leave room around small text and thin lines."];
   const showPsdExport = Boolean(onDownloadPsd || outputUnavailable);
 
   const cropWarningCopy = isPatternWorkspace
@@ -682,8 +681,9 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <aside className={panelStyles.printChecklist} data-print-ready={showPrintingGuide || undefined} aria-label={checklistTitle}>
             <h3><ListChecks size={15} aria-hidden="true" /> {checklistTitle}</h3>
             <ul role="list">
-              <li><CheckIcon size={13} aria-hidden="true" /><span>{showPrintingGuide ? "Check details at print size." : "Keep the full design inside the crop."}</span></li>
-              <li><CheckIcon size={13} aria-hidden="true" /><span>{showPrintingGuide ? "Check fit on your panel template." : completeDesign ? "Leave room around fine details." : "Leave room around small text and thin lines."}</span></li>
+              {checklistItems.map(item => (
+                <li key={item}><CheckIcon size={13} aria-hidden="true" /><span>{item}</span></li>
+              ))}
             </ul>
             {showPrintingGuide && <p className={panelStyles.printNote}>Confirm final dimensions with your print shop.</p>}
           </aside>
