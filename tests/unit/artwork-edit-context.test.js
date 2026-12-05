@@ -49,9 +49,11 @@ it("accepts unchanged downsampled context and preserves brush eraser holes", asy
   const source = await sourcePixels(await image(500, 500, '<rect x="30" y="30" width="440" height="440" fill="#18375a"/>'));
   const instructions = [{ prompt: "Recolor", shapes: [{ kind: "brush", radius: .08, points: [{ x: .5, y: .5 }] }, { kind: "brush", radius: .03, points: [{ x: .5, y: .5 }], erase: true }] }];
   const { union } = await buildEditMasks(instructions, 500, 500);
+  expect(union[250 * 500 + 250]).toBe(0);
+  expect(union[250 * 500 + 280]).toBe(255);
   const context = editContext(source, union), crop = await cropSource(source, context);
   const result = await sourcePixels(await compositeContextEdit(source, await sourcePng(crop), union, context));
-  expect(result.data).toEqual(source.data);
+  expect(result.data.equals(source.data), "composited pixels must match the source byte for byte").toBe(true);
 });
 
 it("offers boundary differences for explicit review while preserving every protected pixel", async () => {
