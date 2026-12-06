@@ -650,10 +650,6 @@
   width: 100%;
 }
 
-.start-logo > img {
-  width: min(360px, 86vw) !important;
-}
-
 .start-logo div img[alt="User"] {
   width: 28px !important;
   height: 28px !important;
@@ -2116,10 +2112,6 @@
             margin-bottom: 22px !important;
           }
 
-          .start-logo > img {
-            max-width: min(330px, 92vw) !important;
-          }
-
           .hero-left > div:first-child p {
             font-size: 14px !important;
             line-height: 1.55 !important;
@@ -3408,7 +3400,7 @@
 }
 
 .start-logo > img {
-  width: min(284px, 76vw) !important;
+  width: clamp(182px, 22vw, 226px) !important;
   filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.3));
 }
 
@@ -3967,7 +3959,7 @@
 }
 
 .guest-landing-brand { display: inline-flex; width: fit-content; align-items: center; }
-.guest-landing-brand img { width: 175px; height: auto; max-height: 38px; object-fit: contain; }
+.guest-landing-brand img { width: 148px; height: auto; object-fit: contain; }
 
 .guest-landing-links {
   display: flex;
@@ -4690,7 +4682,7 @@
     margin-right: 0;
   }
   .guest-landing-nav { height: 60px; padding: 0 17px; }
-  .guest-landing-brand img { width: 139px; }
+  .guest-landing-brand img { width: 126px; }
   .guest-landing-nav-cta { gap: 5px; padding: 5px 5px 5px 11px; font-size: 10px; }
   .guest-landing-nav-cta svg { padding: 6px; width: 14px; height: 14px; }
   .guest-landing-hero {
@@ -6140,11 +6132,6 @@
     margin-bottom: 20px !important;
   }
 
-  .start-logo > img {
-    width: min(245px, 72vw) !important;
-    max-width: 245px !important;
-  }
-
   .hero-byline {
     margin-top: 10px !important;
   }
@@ -6506,8 +6493,6 @@
   }
 
   .start-logo > img {
-    width: min(220px, 64vw) !important;
-    max-width: 220px !important;
     height: auto !important;
     display: block !important;
     margin-left: auto !important;
@@ -6637,11 +6622,6 @@
 
   .hero-left {
     gap: 16px !important;
-  }
-
-  .start-logo > img {
-    width: min(214px, 62vw) !important;
-    max-width: 214px !important;
   }
 
   .hero-byline {

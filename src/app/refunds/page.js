@@ -25,7 +25,7 @@ export default function RefundPolicy() {
   return (
     <div className="policy-legal-page">
       <header className="policy-legal-topbar">
-        <Link className="policy-legal-brand" href="/"><img src="/new-logo/wordmark.png" alt="DesaynClaw" /></Link>
+        <Link className="policy-legal-brand" href="/"><img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw" /></Link>
         <Link className="policy-legal-back" href="/"><ArrowLeft size={15}/> Back to home</Link>
       </header>
       <main>
@@ -54,7 +54,7 @@ export default function RefundPolicy() {
           </article>
         </section>
       </main>
-      <footer className="policy-legal-footer"><img src="/new-logo/wordmark.png" alt="DesaynClaw"/><p>Transparent rules for every Claw purchase.</p><nav><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/copyright">Copyright</Link></nav></footer>
+      <footer className="policy-legal-footer"><img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw"/><p>Transparent rules for every Claw purchase.</p><nav><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/copyright">Copyright</Link></nav></footer>
     </div>
   );
 }

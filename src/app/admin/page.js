@@ -248,7 +248,7 @@ export default function AdminDashboard() {
         
         {/* LOGO & TITLE (Matching Homepage Exactly) */}
         <div className="start-logo" style={{ marginBottom: "20px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-          <img src="/new-logo/wordmark.png" alt="DesaynClaw Logo" style={{ width: "300px", maxWidth: "100%", height: "auto", margin: 0, cursor: 'var(--dc-cursor-pointer, pointer)' }} onClick={() => router.push('/')} />
+          <img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw Logo" style={{ width: "300px", maxWidth: "100%", height: "auto", margin: 0, cursor: 'var(--dc-cursor-pointer, pointer)' }} onClick={() => router.push('/')} />
           <p style={{ fontSize: "14px", color: "#FFD700", margin: "5px 0 0 0", fontWeight: "600", textTransform: 'uppercase', letterSpacing: '1px' }}>Admin Dashboard</p>
           <p style={{ fontSize: "14px", color: "#aaa", textAlign: "center", marginTop: "15px", maxWidth: "420px", lineHeight: "1.6" }}>
             Review and approve pending top-up requests from users.

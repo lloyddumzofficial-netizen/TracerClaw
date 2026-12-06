@@ -1371,7 +1371,7 @@ export default function StartScreen() {
             {/* LOGO AND UPLOAD BOX (ALWAYS VISIBLE) */}
             <div className="hero-left" style={{ margin: "0" }}>
               <div className="start-logo" style={{ marginBottom: "20px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <img ref={heroLogoRef} tabIndex={-1} src="/new-logo/wordmark.png" alt="DesaynClaw Logo" style={{ maxWidth: "100%", height: "auto", margin: 0 }} />
+                <img ref={heroLogoRef} tabIndex={-1} src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw Logo" style={{ maxWidth: "100%", height: "auto", margin: 0 }} />
 
                 {/* Description */}
                 <p className="hero-copy" style={{ fontSize: "15px", color: "rgba(255,255,255,0.55)", textAlign: "center", marginTop: "5px", maxWidth: "500px", lineHeight: "1.65", textWrap: "balance", fontWeight: "400" }}>
@@ -1975,7 +1975,7 @@ export default function StartScreen() {
         )}
 
         <section className="prefooter-cta" aria-labelledby="prefooter-cta-heading">
-          <Image className="prefooter-cta-logo" src="/new-logo/wordmark.png" alt="DesaynClaw" width={220} height={39} />
+          <Image className="prefooter-cta-logo" src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw" width={220} height={48} />
           <span className="prefooter-cta-kicker">Production tools for real artwork</span>
           <h2 id="prefooter-cta-heading">Turn rough artwork into production-ready files.</h2>
           <p>Trace, clean up, remove backgrounds, and upscale client artwork in one focused workspace.</p>
@@ -1987,7 +1987,7 @@ export default function StartScreen() {
         <footer className="site-footer">
           <div className="site-footer-main">
             <div className="site-footer-brand">
-              <img src="/new-logo/wordmark.png" alt="DesaynClaw Logo" />
+              <img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw Logo" />
               <p>AI-powered production tools for clean SVG tracing, background removal, upscaling, and print-ready artwork delivery.</p>
               <address className="site-footer-address">
                 <strong>Headquarters</strong>

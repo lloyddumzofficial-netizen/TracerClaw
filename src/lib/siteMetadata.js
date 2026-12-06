@@ -43,7 +43,7 @@ export const softwareApplicationJsonLd = {
     "@type": "Organization",
     name: siteName,
     url: siteUrl,
-    logo: `${siteUrl}/new-logo/wordmark.png`,
+    logo: `${siteUrl}/new-logo/desaynclaw-wordmark.png`,
   },
 };
 
@@ -72,7 +72,7 @@ export const organizationJsonLd = {
   "@type": "Organization",
   name: siteName,
   url: siteUrl,
-  logo: `${siteUrl}/new-logo/wordmark.png`,
+  logo: `${siteUrl}/new-logo/desaynclaw-wordmark.png`,
   image: `${siteUrl}${openGraphImage}`,
   sameAs: [siteUrl],
 };
