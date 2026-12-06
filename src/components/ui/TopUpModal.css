@@ -70,7 +70,7 @@
   background: rgba(255, 255, 255, .025) !important;
   transition: color .18s ease, border-color .18s ease, background-color .18s ease !important;
 }
-.top-up-modal-close:hover { color: #f0efe9 !important; border-color: rgba(255, 255, 255, .2) !important; background: rgba(255, 255, 255, .07) !important; }
+.top-up-modal-close:hover { color: #f0efe9 !important; background: rgba(255, 255, 255, .07) !important; }
 .top-up-modal-body {
   padding: 24px !important;
   background-color: #08090a !important;
@@ -238,7 +238,7 @@
   cursor: var(--dc-cursor-pointer, pointer) !important;
   transition: transform .18s ease, border-color .18s ease, background-color .18s ease !important;
 }
-.top-up-pricing-table .top-up-plan-button:hover { transform: translateY(-1px) !important; border-color: rgba(255, 255, 255, .34) !important; background: #202122 !important; }
+.top-up-pricing-table .top-up-plan-button:hover { background: #202122 !important; }
 .top-up-pricing-table .top-up-plan-button-featured { border-color: #e2e0d9 !important; background: #e2e0d9 !important; color: #111 !important; }
 .top-up-pricing-table .top-up-plan-button-featured:hover { background: #fff !important; }
 
@@ -329,7 +329,7 @@
   text-align: left !important;
   overflow: hidden !important;
 }
-.top-up-payment-option:hover { border-color: rgba(255, 255, 255, 0.3) !important; background-color: #0e0f10 !important; transform: translateY(-2px) !important; box-shadow: 0 14px 34px rgba(0, 0, 0, .22) !important; }
+.top-up-payment-option:hover { background-color: #0e0f10 !important; }
 .top-up-payment-option-featured {
   border-color: rgba(255, 215, 0, 0.48) !important;
   background-color: #0a0b0c !important;
@@ -577,7 +577,6 @@
 .top-up-qrph-button-secondary:hover {
   background: rgba(255, 255, 255, 0.04) !important;
   color: #fff !important;
-  border-color: rgba(255, 255, 255, 0.28) !important;
 }
 .top-up-qrph-button-primary {
   background: rgba(255, 255, 255, 0.92) !important;
@@ -586,10 +585,9 @@
 }
 .top-up-qrph-button-primary:hover {
   background: #fff !important;
-  border-color: #fff !important;
 }
 .top-up-secondary-button { min-height: 42px !important; border-radius: 4px !important; background: rgba(255, 255, 255, 0.018) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; color: rgba(255, 255, 255, 0.8) !important; }
-.top-up-secondary-button:hover { background: rgba(255, 255, 255, 0.055) !important; border-color: rgba(255, 255, 255, 0.28) !important; color: #fff !important; }
+.top-up-secondary-button:hover { background: rgba(255, 255, 255, 0.055) !important; color: #fff !important; }
 
 @media (max-width: 980px) {
   .top-up-modal-body-plans { overflow-y: auto !important; }
@@ -847,7 +845,6 @@
   box-shadow: none !important;
 }
 .modal-overlay .top-up-modal .top-up-payment-option:hover {
-  border-color: rgba(255, 255, 255, .3) !important;
   background: #0e0f10 !important;
 }
 .modal-overlay .top-up-modal .top-up-payment-option-featured {
@@ -1251,10 +1248,6 @@
   cursor: var(--dc-cursor-pointer, pointer);
 }
 
-.modal-overlay .top-up-modal .top-up-currency-row select:hover {
-  border-color: rgba(255, 255, 255, .42) !important;
-}
-
 .modal-overlay .top-up-modal .top-up-currency-row select:focus-visible {
   outline: 2px solid rgba(255, 255, 255, .72) !important;
   outline-offset: 2px;
@@ -1525,7 +1518,6 @@
   color: #F4F4F1 !important;
   font-size: 11px !important;
 }
-.modal-overlay .top-up-modal .top-up-pricing-table .top-up-plan-card:hover { border-color: #555 !important; }
 .modal-overlay .top-up-modal .top-up-pricing-table .top-up-plan-card-featured { border-color: #929591 !important; background: #1A1C1E !important; }
 .modal-overlay .top-up-modal .top-up-plan-price strong { color: #F4F4F1 !important; background: none !important; -webkit-text-fill-color: #F4F4F1 !important; font-variant-numeric: tabular-nums; }
 .modal-overlay .top-up-modal .top-up-pricing-table .top-up-plan-button {
@@ -1595,7 +1587,6 @@
 }
 .modal-overlay .top-up-modal .top-up-payment-option-featured { border-color: #929591 !important; }
 .modal-overlay .top-up-modal .top-up-payment-option:hover:not(:disabled) {
-  border-color: #929591 !important;
   background: #1A1C1E !important;
   transform: none !important;
 }

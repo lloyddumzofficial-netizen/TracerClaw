@@ -51,7 +51,6 @@
 }
 
 .team-home-link:hover {
-  border-color: var(--team-line-strong);
   background: rgba(255, 255, 255, 0.05);
   color: #fff;
 }
@@ -178,7 +177,7 @@
   transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
 }
 
-.team-card:hover { border-color: var(--team-line-strong); background-color: #101112; transform: translateY(-2px); }
+.team-card:hover { background-color: #101112; }
 .team-card.is-lead {
   grid-row: 1 / 4;
   display: grid;
@@ -215,7 +214,7 @@
   filter: saturate(0.82) contrast(1.03);
   transition: filter 220ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.team-card:hover .team-portrait img { filter: saturate(0.96) contrast(1.03); transform: scale(1.015); }
+.team-card:hover .team-portrait img { filter: saturate(0.96) contrast(1.03); }
 .team-portrait img.portrait-lloyd { object-position: center top; }
 .team-portrait img.portrait-jeigh { object-position: center 5%; }
 .team-portrait img.portrait-sheila { object-position: center 7%; }
@@ -349,7 +348,6 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24), inset 0 1px 0 #fff;
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
-.team-cta-link:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34), inset 0 1px 0 #fff; }
 
 @media (max-width: 920px) {
   .team-hero-grid,

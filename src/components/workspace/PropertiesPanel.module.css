@@ -275,7 +275,6 @@
 
 .panel.panel.panel.panel :global(.pp-mode-options .pp-card:hover:not(.on)) {
   background: #1A1C1E !important;
-  border-color: #929591 !important;
 }
 
 .panel.panel.panel.panel :global(.pp-plan-cost) {
@@ -380,7 +379,7 @@
 .panel.panel.panel.panel :global(.pp-plan-icon) { color: #929591 !important; }
 .panel.panel.panel.panel :global(.pp-svg-btn:not(:disabled):not([data-ai-outline])),
 .panel.panel.panel.panel :global(.pp-trace-btn:not(:disabled)) { background: #F4F4F1 !important; color: #111315 !important; border: 2px solid #F4F4F1 !important; }
-.panel.panel.panel.panel :global(.pp-sec:hover:not(:disabled)) { background: #111315 !important; border-color: #929591 !important; }
+.panel.panel.panel.panel :global(.pp-sec:hover:not(:disabled)) { background: #111315 !important; }
 .panel.panel.panel.panel :global(.pp-sec svg) { flex-shrink: 0; }
 .panel.panel.panel.panel :global(.pp-sec) { min-width: 0; white-space: nowrap; }
 .panel.panel.panel.panel :global(.pp-sec span) { min-width: 0; white-space: nowrap; }

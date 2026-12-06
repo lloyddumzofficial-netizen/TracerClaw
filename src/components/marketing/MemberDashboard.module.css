@@ -41,10 +41,6 @@
   box-shadow: none !important;
 }
 
-.root.root :global(.hero-action-bar .start-btn):hover {
-  background: #222222 !important;
-  border-color: #646464 !important;
-}
 
 
 
@@ -87,7 +83,6 @@
   overscroll-behavior-y: contain;
 }
 .root.root :global(.recent-card) { border: 1px solid #333333 !important; border-radius: 10px !important; background: #1b1b1b !important; }
-.root.root :global(.recent-card):hover { border-color: #727272 !important; }
 .root.root :global(.start-btn):focus-visible,
 .root.root :global(.recent-card):focus-visible { outline: 2px solid #fbe750; outline-offset: 3px; }
 
@@ -97,7 +92,6 @@
 /* Gentle contrast pass for the existing member dashboard layout. */
 .root.root :global(.hero-copy) { color: #a3a3a3 !important; }
 .root.root :global(.hero-action-bar .start-btn) { color: #ffffff !important; background: #1a1a1a !important; border-color: #333333 !important; }
-.root.root :global(.hero-action-bar .start-btn):hover { border-color: #a3a3a3 !important; }
 .root.root :global(.recent-projects h3),
 .root.root :global(.recent-name) { color: #ffffff !important; }
 .root.root :global(.recent-projects-retention),
@@ -129,7 +123,13 @@
   transition: background-color 160ms ease, border-color 160ms ease;
 }
 .root.root :global(.hero-action-bar .start-btn svg) { flex: none; width: 17px; height: 17px; color: #B2B2B2 !important; }
-.root.root :global(.hero-action-bar .start-btn:hover:not(:disabled)) { border-color: #929591 !important; }
+.root.root :global(.hero-action-bar .start-btn:hover) {
+  transform: none;
+}
+.root.root :global(.hero-action-bar .start-btn:hover:not(:disabled)) {
+  background: #242628 !important;
+  border-color: #333333 !important;
+}
 .root.root :global(.hero-action-bar .start-btn:focus-visible) { outline: 2px solid #FFD700; outline-offset: 2px; }
 
 .root.root :global(.recent-projects-head) { margin-bottom: 6px; }
@@ -162,6 +162,8 @@
 .root.root :global(.recent-projects-search input)::placeholder { color: #818087 !important; }
 .root.root :global(.recent-projects > .recent-grid) { gap: 6px !important; }
 .root.root :global(.recent-card) { border-width: 2px !important; border-radius: 9px !important; }
+.root.root :global(.recent-info) { transition: background-color 160ms ease; }
+.root.root :global(.recent-card:hover .recent-info) { background-color: #242628; }
 .root.root :global(.recent-name) { color: #F4F4F1 !important; font-size: 12px !important; line-height: 16px; font-weight: 700; }
 
 .uploadCard {
@@ -264,5 +266,9 @@
   background: #F4F4F1 !important;
   border-color: #F4F4F1 !important;
   color: #0B0B0B !important;
+}
+.root.root :global(.hero-action-bar .start-btn:last-child:hover:not(:disabled)) {
+  background: #E5E6E3 !important;
+  border-color: #F4F4F1 !important;
 }
 .root.root :global(.hero-action-bar .start-btn:last-child svg) { color: inherit !important; }

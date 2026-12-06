@@ -23,10 +23,6 @@
   .root :is(:global(.guest-landing-primary), :global(.guest-landing-secondary), :global(.guest-landing-nav-cta)) svg {
     transition: translate 180ms var(--home-motion-ease);
   }
-
-  .root :is(:global(.guest-landing-primary), :global(.guest-landing-secondary), :global(.guest-landing-nav-cta)):hover svg {
-    translate: 2px -1px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,7 +2,7 @@
 .shell button, .upload { font: inherit; cursor: var(--dc-cursor-pointer, pointer); }
 .toolbar { display: flex; flex: 1; width: 100%; min-width: 0; box-sizing: border-box; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 20px; background: var(--gw-panel); }
 .toolbar button, .panel button, .landing button, .upload, .error button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; border: 1px solid var(--gw-line); background: var(--gw-panel-raised); color: var(--gw-text); border-radius: 6px; padding: 8px 12px; font-size: 11px; font-weight: 500; transition: background-color .15s, border-color .15s; }
-.toolbar button:not(:disabled):hover, .panel button:not(:disabled):hover { background: rgba(244, 244, 241, .075); border-color: var(--gw-line-strong); }
+.toolbar button:not(:disabled):hover, .panel button:not(:disabled):hover { background: rgba(244, 244, 241, .075); }
 .shell button:disabled { opacity: .4; cursor: var(--dc-cursor-default, default); }
 .shell button:focus-visible, .upload:focus-within { outline: 2px solid #F4F4F1; outline-offset: 3px; }
 .shell button[aria-pressed="true"] { border-color: var(--gw-line-strong); background: rgba(244, 244, 241, .075); color: var(--gw-text); }
@@ -16,7 +16,7 @@
 .importHeading h3 { margin: 0 0 6px; font-size: 14px; color: #F4F4F1; font-weight: 500; }
 .importHeading span { font-size: 11px; color: #929591; }
 .landing .upload { display: flex; flex-direction: column; gap: 10px; padding: 30px 16px; width: 100%; box-sizing: border-box; border: 1px dashed #F4F4F140; border-radius: 8px; background: #F4F4F103; position: relative; text-align: center; }
-.upload:hover { border-color: #F4F4F180; background: #F4F4F107; }
+.upload:hover { background: #F4F4F107; }
 .upload strong { font-size: 13px; font-weight: 500; margin-top: 4px; }
 .upload span { font-size: 12px; color: #929591; }
 .upload small { font-size: 10px; color: #929591; }
@@ -79,16 +79,19 @@
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .exports { display: grid; gap: 9px; margin-top: auto; padding: 18px 0 14px; border-top: 1px solid var(--gw-line); }
 .exports button:last-of-type, .toolbar .primaryAction { background: #F4F4F1; color: #08090A; border-color: #F4F4F1; font-weight: 600; }
-.exports button:last-of-type:not(:disabled):hover, .toolbar .primaryAction:not(:disabled):hover { background: #F4F4F1; border-color: #F4F4F1; }
+.exports button:last-of-type:not(:disabled):hover, .toolbar .primaryAction:not(:disabled):hover { background: #F4F4F1; }
 .toolbar .primaryAction:disabled { background: var(--gw-panel-raised); border-color: var(--gw-line); color: #929591; opacity: .65; }
 .exports p { font-size: 10px; margin: 2px 0 0; color: #929591; text-align: center; }
 .review { border: 1px solid #333333; padding: 12px; border-radius: 8px; }
 .review h3 { font-size: 14px; }
 .review button { margin: 4px; }
-.shell .toolbar button.refineButton,
-.shell .toolbar button.refineButton:not(:disabled):hover {
+.shell .toolbar button.refineButton {
   background: #FFD700;
   border: 2px solid #FFD700;
+  color: #111315;
+}
+.shell .toolbar button.refineButton:not(:disabled):hover {
+  background: #FFD700;
   color: #111315;
 }
 .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -273,9 +276,8 @@
 .zoomGroup span { min-width: 46px; color: #F4F4F1; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .zoomGroup button { padding: 7px 9px; }
 .element { border-radius: 5px; outline-color: #333333; background-color: #111315; background-image: conic-gradient(#F4F4F106 25%, transparent 0 50%, #F4F4F106 0 75%, transparent 0); background-size: 18px 18px; }
-.element:hover { outline-color: #929591; }
 .element:focus-visible { outline: 2px solid #FFD700; outline-offset: 3px; }
-.selected, .selected:hover {
+.selected {
   outline: calc(1px * var(--label-scale, 1)) solid #929591;
   box-shadow: 0 0 0 calc(2px * var(--label-scale, 1)) #111315;
 }
@@ -341,11 +343,11 @@
 
 /* Primary extraction and one-click Photoshop handoff. */
 .toolbar .primaryAction:not(:disabled) { color: #08090A; background: #FFD700; border-color: #FFD700; font-weight: 650; }
-.toolbar .primaryAction:not(:disabled):hover { color: #08090A; background: #FFD700; border-color: #FFD700; }
+.toolbar .primaryAction:not(:disabled):hover { color: #08090A; background: #FFD700; }
 .toolbar .primaryAction:disabled { color: #F4F4F1; border-color: #333333; }
 .toolbar .primaryAction:disabled svg { color: #929591; }
 .toolbar .quickExport { margin-left: auto; gap: 9px; padding: 6px 12px; min-height: 38px; background: #F4F4F1; color: #08090A; border-color: #F4F4F1; font-weight: 600; }
-.toolbar .quickExport:not(:disabled):hover { background: #F4F4F1; color: #08090A; border-color: #F4F4F1; }
+.toolbar .quickExport:not(:disabled):hover { background: #F4F4F1; color: #08090A; }
 .toolbar .quickExport img { flex-shrink: 0; object-fit: contain; }
 .toolbar .quickExport:disabled { background: #111315; border-color: #333333; color: #929591; opacity: 1; }
 .toolbar .quickExport:disabled img { opacity: .55; }
@@ -374,7 +376,7 @@
 .extractionNote summary:hover { color: #F4F4F1; }
 .layerList { gap: 4px; margin: 8px 0 16px; }
 .row, .activeRow { min-height: 58px; padding: 4px 5px; border: 1px solid #1A1C1E; border-radius: 7px; background: #08090A; box-sizing: border-box; }
-.row:hover { background: #1A1C1E; border-color: #333333; }
+.row:hover { background: #1A1C1E; }
 .activeRow { background: #1A1C1E; border-color: #333333; box-shadow: none; }
 .row .layerSelect, .activeRow .layerSelect { gap: 10px; padding: 3px; min-height: 46px; }
 .thumbnail { width: 60px; height: 66px; border-color: #333333; border-radius: 6px; background-color: #1A1C1E; }
@@ -390,7 +392,6 @@
 .propertyContext { margin-left: auto; font-size: 9px; font-weight: 400; color: #929591; border: 1px solid #333333; border-radius: 4px; padding: 2px 5px; }
 .properties label { font-size: 11px; line-height: 1.5; color: #929591; }
 .properties input:not([type="checkbox"]) { width: 156px; height: 34px; padding: 7px 9px; box-sizing: border-box; background: #1A1C1E; border: 1px solid #333333; border-radius: 6px; font-size: 12px; font-weight: 400; color: #F4F4F1; font-variant-numeric: tabular-nums; outline: none; }
-.properties input:not([type="checkbox"]):hover { border-color: #333333; }
 .properties input:not([type="checkbox"]):focus-visible { border-color: #929591; outline: 2px solid #FFD700; outline-offset: 2px; }
 .properties input:disabled { opacity: .5; }
 .transformFields { gap: 7px; }
@@ -545,7 +546,7 @@
 .inspectorHeading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .inspectorHeading h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: #F4F4F1; font-size: 12px; line-height: 1.4; font-weight: 600; }
 .inspectorDock button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 6px 8px; color: #F4F4F1; background: #1A1C1E; border: 1px solid #333333; border-radius: 6px; font: inherit; font-size: 11px; line-height: 1.4; }
-.inspectorDock button:hover:not(:disabled) { border-color: #929591; color: #F4F4F1; }
+.inspectorDock button:hover:not(:disabled) { color: #F4F4F1; }
 .inspectorHeading > button { min-height: 24px; width: 24px; padding: 3px; border: 0; background: transparent; }
 .inspectorTabs { display: flex; align-items: center; gap: 3px; padding-bottom: 10px; border-bottom: 1px solid #333333; }
 .inspectorTabs button { min-height: 27px; padding: 4px 8px; border: 0; font-size: 10px; background: transparent; color: #929591; }
@@ -658,11 +659,11 @@
   border-color: transparent; background: transparent; color: #929591;
   border-radius: 8px;
 }
-.shell .toolbar button:not(:disabled):hover { color: #F4F4F1; background: #F4F4F10B; border-color: transparent; }
+.shell .toolbar button:not(:disabled):hover { color: #F4F4F1; background: #F4F4F10B; }
 .shell .toolbar button svg { width: 16px; height: 16px; stroke-width: 1.7; }
 .shell .toolbar .iconAction, .shell .toolbar .zoomGroup button { width: 36px; padding: 8px; }
 .shell .toolbar .primaryAction:not(:disabled) { background: #FFD700; color: #08090A; border-color: #FFD700; padding-inline: 13px; }
-.shell .toolbar .primaryAction:not(:disabled):hover { background: #FFD700; border-color: #FFD700; color: #08090A; }
+.shell .toolbar .primaryAction:not(:disabled):hover { background: #FFD700; color: #08090A; }
 .shell .toolbar .extractLabel { font-size: 12px; color: inherit; font-weight: 600; }
 .shell .toolbar button:not(:disabled):not(.primaryAction):not(.quickExport) { color: #F4F4F1; }
 .shell .toolbar .generateCost { display: inline-flex; align-items: center; margin-left: 3px; padding: 3px 6px; border: 2px solid #08090A26; border-radius: 5px; background: transparent; color: inherit; font-size: 10px; font-weight: 600; line-height: 1; white-space: nowrap; }
@@ -699,7 +700,7 @@
 .shell .scrollableLayerList .row,
 .shell .scrollableLayerList .activeRow { padding: 3px 5px 3px 6px; border-radius: 8px; }
 .shell .scrollableLayerList .row { background: #111315; border-color: transparent; }
-.shell .scrollableLayerList .row:hover { background: #1A1C1E; border-color: #333333; }
+.shell .scrollableLayerList .row:hover { background: #1A1C1E; }
 .shell .scrollableLayerList .activeRow { background: #111315; border-color: #929591; }
 .scrollableLayerList .thumbnail { position:relative; width:38px; height:38px; box-sizing:border-box; border-radius:5px; overflow:hidden; }
 .scrollableLayerList .thumbnail img { width:32px; height:32px; object-fit:contain; }
@@ -849,10 +850,9 @@
   border-color: transparent;
   background: var(--swatch);
 }
-.shell .inspectorDock .layerColorPalette > div button[aria-pressed="true"],
-.shell .inspectorDock .layerColorPalette > div button:hover:not(:disabled) { border-color: #F4F4F1; }
+.shell .inspectorDock .layerColorPalette > div button[aria-pressed="true"] { border-color: #F4F4F1; }
 .shell .inspectorDock .layerDownloads button { display:flex; justify-content:flex-start; align-items:center; gap:8px; min-height:34px; padding:6px 8px; border:2px solid #F4F4F1; border-radius:5px; background:#F4F4F1; color:#08090A; font-size:11px; font-weight:500; text-align:left; }
-.shell .inspectorDock .layerDownloads button:not(:disabled):hover { background:#F4F4F1; color:#08090A; border-color:#929591; }
+.shell .inspectorDock .layerDownloads button:not(:disabled):hover { background:#F4F4F1; color:#08090A; }
 .layerDownloads button > svg { width:14px; height:14px; flex-shrink:0; }
 .layerActionContent { display:flex; flex:1; min-width:0; align-items:center; justify-content:flex-start; gap:8px; }
 .layerActionContent > svg { width:14px; height:14px; flex-shrink:0; }
@@ -884,7 +884,7 @@
 .shell.shell:not(.reducedMotion) .openingSkeleton span { animation: placeholderPulse 1.6s ease-in-out infinite alternate !important; }
 .shell.shell.reducedMotion .spinner, .shell.shell.reducedMotion .artworkSweep, .shell.shell.reducedMotion .loadingTrack > span, .shell.shell.reducedMotion .openingSkeleton span, .shell.shell .artworkProgress[data-paused="true"] .artworkSweep { animation: none !important; }
 .shell.shell .toolbar { background: #1A1C1E; border-color: #333333; }
-.shell.shell .toolbar .primaryAction:not(:disabled):hover { background: #FFD700; border-color: #FFD700; }
+.shell.shell .toolbar .primaryAction:not(:disabled):hover { background: #FFD700; }
 .shell.shell .toolbar .viewSwitch button[aria-pressed="true"] { color: #F4F4F1; background: #111315; }
 
 .comparisonDivider { position: absolute; top: 0; width: 1px; background: #FFD700; z-index: 40; pointer-events: none; }
@@ -950,7 +950,6 @@
 .shell .inspectorDock > footer > button:hover:not(:disabled) {
   background: #F4F4F1;
   color: #08090A;
-  border-color: #F4F4F1;
 }
 .shell .maskControls input[type="range"],
 .shell .compareControl input[type="range"] {

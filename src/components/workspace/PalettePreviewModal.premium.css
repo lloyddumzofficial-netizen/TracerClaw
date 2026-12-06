@@ -138,11 +138,15 @@
   border-radius: 7px !important;
 }
 
-.palette-premium-ui .palette-view-controls button:hover,
 .palette-premium-ui .palette-view-controls button:focus-visible {
   color: #fff !important;
   background: rgba(255, 255, 255, 0.065) !important;
   border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+.palette-premium-ui .palette-view-controls button:hover {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.065) !important;
 }
 
 .palette-premium-ui .palette-view-controls span {
@@ -313,7 +317,6 @@
 .palette-premium-ui .palette-sort button:hover {
   color: rgba(255, 255, 255, 0.74) !important;
   background: rgba(255, 255, 255, 0.045) !important;
-  border-color: var(--ps-line-strong) !important;
 }
 
 .palette-premium-ui .palette-sort button.active {
@@ -387,7 +390,6 @@
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25) !important;
 }
 
-.palette-premium-ui .recolor-quick-dot:hover:not(:disabled),
 .palette-premium-ui .recolor-quick-dot:focus-visible {
   box-shadow: 0 0 0 2px #0f1011, 0 0 0 3px rgba(255, 255, 255, 0.62) !important;
 }
@@ -426,11 +428,15 @@
   font-weight: 650 !important;
 }
 
-.palette-premium-ui .palette-footer button:hover:not(:disabled),
 .palette-premium-ui .palette-footer button:focus-visible:not(:disabled) {
   color: rgba(255, 255, 255, 0.86) !important;
   background: rgba(255, 255, 255, 0.055) !important;
   border-color: var(--ps-line-strong) !important;
+}
+
+.palette-premium-ui .palette-footer button:hover:not(:disabled) {
+  color: rgba(255, 255, 255, 0.86) !important;
+  background: rgba(255, 255, 255, 0.055) !important;
 }
 
 .palette-premium-ui .palette-footer .palette-action-primary {
@@ -441,10 +447,14 @@
   box-shadow: inset 0 1px 0 #fff, 0 8px 20px rgba(0, 0, 0, 0.22) !important;
 }
 
-.palette-premium-ui .palette-footer .palette-action-primary:hover:not(:disabled),
 .palette-premium-ui .palette-footer .palette-action-primary:focus-visible:not(:disabled) {
   color: #050607 !important;
   transform: translateY(-1px) !important;
+  filter: brightness(1.04);
+}
+
+.palette-premium-ui .palette-footer .palette-action-primary:hover:not(:disabled) {
+  color: #050607 !important;
   filter: brightness(1.04);
 }
 

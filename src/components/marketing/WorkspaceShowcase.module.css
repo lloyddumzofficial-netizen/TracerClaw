@@ -34,10 +34,6 @@
   cursor: var(--dc-cursor-pointer, pointer);
 }
 
-.action:hover {
-  border-color: #929591;
-}
-
 .action:focus-visible {
   outline: 2px solid #F4F4F1;
   outline-offset: 4px;

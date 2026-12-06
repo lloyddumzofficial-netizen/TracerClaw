@@ -43,13 +43,11 @@ function TraceOptionCard({ value, current, onChange, title, description, badge, 
       }}
       onMouseEnter={(e) => {
         if (!active) {
-          e.currentTarget.style.borderColor = "#4a4a4a";
           e.currentTarget.style.background = "rgba(255,255,255,0.04)";
         }
       }}
       onMouseLeave={(e) => {
         if (!active) {
-          e.currentTarget.style.borderColor = "#2e2e2e";
           e.currentTarget.style.background = "rgba(255,255,255,0.02)";
         }
       }}
@@ -286,12 +284,10 @@ const NewProjectModal = memo(function NewProjectModal({
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.color = "#ccc";
-            e.currentTarget.style.borderColor = "#333";
             e.currentTarget.style.background = "rgba(255,255,255,0.05)";
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.color = "#929591";
-            e.currentTarget.style.borderColor = "transparent";
             e.currentTarget.style.background = "none";
           }}
         >

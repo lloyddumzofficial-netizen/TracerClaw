@@ -232,9 +232,7 @@
 }
 
 .doneButton:hover {
-  transform: translateY(-1px);
   filter: brightness(1.04);
-  box-shadow: inset 0 1px 0 #fff, 0 10px 22px rgba(0, 0, 0, 0.28);
 }
 
 .closeButton:focus-visible,

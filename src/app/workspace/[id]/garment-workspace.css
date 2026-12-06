@@ -84,7 +84,6 @@
 .garment-workspace-ui .studio-ghost-btn:hover {
   color: var(--gw-text) !important;
   background: rgba(255, 255, 255, 0.055) !important;
-  border-color: var(--gw-line-strong) !important;
 }
 
 .garment-workspace-ui .studio-credit-pill {
@@ -97,7 +96,6 @@
 
 .garment-workspace-ui .studio-credit-pill:hover {
   background: rgba(255, 255, 255, 0.085) !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
 }
 
 .garment-workspace-ui .studio-credit-pill span {
@@ -158,7 +156,6 @@
 .garment-workspace-ui .workspace-command-btn:hover:not(:disabled) {
   color: rgba(255, 255, 255, 0.82) !important;
   background: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .garment-workspace-ui .workspace-command-btn.is-active:not(:disabled),
@@ -224,7 +221,6 @@
 .garment-workspace-ui .workspace-zoom-fit:hover {
   color: rgba(255, 255, 255, 0.96);
   background: rgba(255, 255, 255, 0.075);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.045);
 }
 
 .garment-workspace-ui .workspace-zoom-button:focus-visible,
@@ -548,7 +544,6 @@
 
 .garment-workspace-ui .workspace-properties-panel .pp-card:not(.on):hover {
   background: rgba(255, 255, 255, 0.045) !important;
-  border-color: var(--gw-line-strong) !important;
 }
 
 .garment-workspace-ui .workspace-properties-panel .pp-plan-icon,
@@ -602,7 +597,6 @@
 
 .garment-workspace-ui .workspace-properties-panel .pp-trace-btn:hover:not(:disabled),
 .garment-workspace-ui .workspace-properties-panel .pp-svg-btn:hover:not(:disabled) {
-  transform: translateY(-1px) !important;
   filter: brightness(1.04);
 }
 
@@ -637,7 +631,6 @@
 .garment-workspace-ui .workspace-properties-panel .pp-sec:not(:disabled):hover {
   color: rgba(255, 255, 255, 0.86) !important;
   background: rgba(255, 255, 255, 0.05) !important;
-  border-color: var(--gw-line-strong) !important;
 }
 
 .garment-workspace-ui .workspace-properties-panel .pp-row svg {

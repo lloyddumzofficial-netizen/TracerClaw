@@ -113,7 +113,7 @@
   transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
-.activity:hover { border-color: rgba(255, 255, 255, .27); background: rgba(255, 255, 255, .07); color: #fff; }
+.activity:hover { background: rgba(255, 255, 255, .07); color: #fff; }
 
 @media (max-width: 560px) {
   .notice { right: 16px; bottom: 16px; padding: 18px; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; }

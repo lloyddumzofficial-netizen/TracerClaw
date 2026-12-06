@@ -68,7 +68,6 @@
 }
 
 .tabs button:hover {
-  border-color: rgba(255, 255, 255, 0.25);
   color: rgba(255, 255, 255, 0.9);
 }
 
@@ -97,10 +96,6 @@
   background: #121314;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.018);
   transition: border-color 180ms ease, background-color 180ms ease;
-}
-
-.item:hover {
-  border-color: rgba(255, 255, 255, 0.21);
 }
 
 .open {

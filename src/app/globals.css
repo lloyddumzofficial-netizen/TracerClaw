@@ -57,8 +57,7 @@ html {
   outline-offset: 3px;
 }
 
-:root button.ui-cancel,
-:root button.ui-cancel:hover {
+:root button.ui-cancel {
   border-color: transparent !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -370,7 +369,6 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
 
 .studio-ghost-btn:hover {
   color: #ccc;
-  border-color: #444;
 }
 
 .studio-credit-pill {
@@ -663,7 +661,6 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
 
 .tool-icon:hover {
   background-color: var(--bg-hover);
-  border-color: var(--border);
 }
 
 .tool-icon.active {
@@ -829,9 +826,13 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.upscale-empty-btn:hover,
 .upscale-empty-btn.is-active {
   border-color: rgba(255, 215, 0, 0.65);
+  color: #FFD700;
+  background: rgba(255, 215, 0, 0.06);
+}
+
+.upscale-empty-btn:hover {
   color: #FFD700;
   background: rgba(255, 215, 0, 0.06);
 }
@@ -964,7 +965,6 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
 
 .upscale-action-btn:hover:not(:disabled) {
   background: #1d1d1d;
-  border-color: #555;
   color: #ddd;
 }
 
@@ -977,7 +977,6 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
 
 .upscale-action-btn.is-process:hover:not(:disabled) {
   background: rgba(255, 215, 0, 0.15);
-  border-color: #FFD700;
   color: #ffe566;
 }
 
@@ -1063,7 +1062,6 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
 
 .upscale-history-card:hover {
   background: #151515;
-  border-color: #444;
 }
 
 .upscale-history-thumb {
@@ -1117,7 +1115,6 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
 }
 
 .upscale-history-download:hover {
-  border-color: #FFD700;
   color: #FFD700;
   background: rgba(255, 215, 0, 0.06);
 }
@@ -1224,7 +1221,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-view-meta butt
 }
 
 body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-view-meta button:hover {
-  border-color: rgba(255, 255, 255, .14) !important;
   background: rgba(255, 255, 255, .055) !important;
   color: rgba(255, 255, 255, .88) !important;
 }
@@ -3657,7 +3653,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .btn-primary:hover:not(:disabled) {
   background-color: #4a4a4a;
-  border-color: #666;
 }
 
 .btn-primary.highlight {
@@ -3829,7 +3824,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .palette-view-controls button:hover {
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .palette-view-controls span {
@@ -4095,9 +4089,7 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .palette-ready-action:hover {
   background: #fff;
-  border-color: #fff;
   color: #080808;
-  transform: translateY(-1px);
 }
 
 .palette-ready-action:focus-visible,
@@ -4121,7 +4113,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .palette-ready-close:hover {
   background: rgba(255, 255, 255, 0.06);
-  border-color: transparent;
   color: rgba(255, 255, 255, 0.86);
 }
 
@@ -4195,7 +4186,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 }
 
 .palette-cluster:hover {
-  transform: translateY(-2px) scale(1.015);
   filter: brightness(1.08);
 }
 
@@ -4289,8 +4279,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .palette-cluster-child:hover {
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1.18);
-  border-color: #ffd700;
 }
 
 .palette-cluster-child.is-merged {
@@ -4554,11 +4542,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.recolor-swatch-label:hover .recolor-swatch {
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
 /* Right column */
 .recolor-panel-right {
   flex: 1;
@@ -4638,11 +4621,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
   cursor: var(--dc-cursor-pointer, pointer);
   transition: transform 0.1s, box-shadow 0.1s;
   flex-shrink: 0;
-}
-
-.recolor-quick-dot:hover {
-  transform: scale(1.2);
-  box-shadow: 0 0 0 2px rgba(255,255,255,0.2), 0 2px 6px rgba(0,0,0,0.5);
 }
 
 .recolor-quick-dot:disabled {
@@ -5120,7 +5098,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .crop-intro-close:hover {
   color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
 }
 
@@ -5274,7 +5251,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 }
 
 .crop-intro-action:hover {
-  border-color: #ffd700;
   background: #ffd700;
 }
 
@@ -5338,7 +5314,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .crop-close-btn:hover {
   color: #ffffff;
-  border-color: #3a3a3a;
   background: #242424;
 }
 
@@ -5822,7 +5797,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .crop-reset-action:hover,
 .crop-secondary-action:hover {
-  border-color: #464646;
   background: #242424;
 }
 
@@ -5966,7 +5940,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .crop-close-btn:hover {
   background: rgba(255, 255, 255, 0.055);
-  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .crop-workspace-body {
@@ -6072,10 +6045,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
   padding: 8px;
 }
 
-.crop-guide-card:hover {
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
 .crop-guide-label {
   color: #f5f5f5;
   font-size: 10.5px;
@@ -6123,7 +6092,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 .crop-reset-action:hover,
 .crop-secondary-action:hover {
   background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .crop-primary-action {
@@ -6134,7 +6102,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 
 .crop-primary-action:hover {
   background: #f2cc00;
-  border-color: #f2cc00;
 }
 
 @media (max-width: 900px) {
@@ -6305,8 +6272,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
 }
 
 .login-close-button:hover {
-  transform: rotate(4deg);
-  border-color: rgba(255, 255, 255, .25);
   background: #171819;
   color: #fff;
 }
@@ -6623,8 +6588,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
   color: #111315;
 }
 .login-primary-action:not(:disabled):hover {
-  transform: translateY(-1px);
-  border-color: #fff;
   background: #fff;
 }
 .login-google-action {
@@ -6633,8 +6596,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-deck-actions .
   color: #F4F4F1;
 }
 .login-google-action:not(:disabled):hover {
-  transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, .28);
   background: rgba(255, 255, 255, .075);
 }
 .login-primary-action:disabled {
@@ -7330,7 +7291,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .palette-sort button:hover {
   color: #d8d8d8;
-  border-color: rgba(255, 255, 255, 0.16);
 }
 
 .palette-sort button.active {
@@ -7399,10 +7359,13 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   transition: transform 0.12s, border-color 0.12s;
 }
 
-.palette-quick-colors button:hover:not(:disabled),
 .palette-quick-colors button:focus-visible {
   transform: scale(1.16);
   border-color: #ffd700;
+  outline: none;
+}
+
+.palette-quick-colors button:hover:not(:disabled) {
   outline: none;
 }
 
@@ -7503,10 +7466,15 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
 
-.palette-modal .icon-btn-small:hover,
 .palette-modal .icon-btn-small:focus-visible {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+
+.palette-modal .icon-btn-small:hover {
+  color: #fff;
   background: rgba(255, 255, 255, 0.06);
   outline: none;
 }
@@ -7546,10 +7514,15 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   background: rgba(255, 255, 255, 0.032);
 }
 
-.palette-view-controls button:hover,
 .palette-view-controls button:focus-visible {
   color: #111;
   border-color: var(--palette-accent);
+  background: var(--palette-accent);
+  outline: none;
+}
+
+.palette-view-controls button:hover {
+  color: #111;
   background: var(--palette-accent);
   outline: none;
 }
@@ -7767,10 +7740,13 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   border-radius: 999px;
 }
 
-.palette-swatch-grid button:hover:not(:disabled),
 .palette-swatch-grid button:focus-visible:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.4);
   transform: translateY(-1px);
+  outline: none;
+}
+
+.palette-swatch-grid button:hover:not(:disabled) {
   outline: none;
 }
 
@@ -7834,7 +7810,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
     0 8px 18px rgba(0, 0, 0, 0.2);
 }
 
-.recolor-swatch-label:hover .recolor-swatch,
 .recolor-swatch-label:focus-within .recolor-swatch {
   border-color: rgba(255, 215, 0, 0.72);
   box-shadow:
@@ -7871,12 +7846,15 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-.recolor-quick-dot:hover:not(:disabled),
 .recolor-quick-dot:focus-visible:not(:disabled) {
   transform: translateY(-1px) scale(1.12);
   box-shadow:
     0 0 0 2px rgba(255, 215, 0, 0.28),
     0 5px 12px rgba(0, 0, 0, 0.38);
+  outline: none;
+}
+
+.recolor-quick-dot:hover:not(:disabled) {
   outline: none;
 }
 
@@ -7912,10 +7890,15 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   transition: color 0.15s, background 0.15s, border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
-.palette-footer button:hover:not(:disabled),
 .palette-footer button:focus-visible:not(:disabled) {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.24);
+  background: #202020;
+  outline: none;
+}
+
+.palette-footer button:hover:not(:disabled) {
+  color: #fff;
   background: #202020;
   outline: none;
 }
@@ -7928,12 +7911,16 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   box-shadow: 0 10px 24px rgba(255, 215, 0, 0.16);
 }
 
-.palette-footer .palette-action-primary:hover:not(:disabled),
 .palette-footer .palette-action-primary:focus-visible:not(:disabled) {
   color: #080808;
   border-color: #ffe45c;
   background: #ffe45c;
   transform: translateY(-1px);
+}
+
+.palette-footer .palette-action-primary:hover:not(:disabled) {
+  color: #080808;
+  background: #ffe45c;
 }
 
 .palette-confirm-panel {
@@ -8510,7 +8497,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   box-shadow: none;
 }
 
-.palette-footer .palette-action-primary:hover:not(:disabled),
 .palette-footer .palette-action-primary:focus-visible:not(:disabled) {
   transform: translateY(-1px);
 }
@@ -8923,7 +8909,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .studio-ghost-btn:hover {
-  border-color: rgba(255, 255, 255, 0.22) !important;
   background: rgba(255, 255, 255, 0.055) !important;
 }
 
@@ -9106,7 +9091,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .workspace-properties-panel .pp-card:not(.on):hover {
   background: rgba(255, 255, 255, 0.055) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
 }
 
 .workspace-properties-panel .pp-desc,
@@ -9143,7 +9127,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .workspace-properties-panel .pp-sec:not(:disabled):hover {
   background: rgba(255, 255, 255, 0.055) !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
 }
 
 .workspace-properties-panel .pp-sec:disabled {
@@ -9670,7 +9653,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .crop-close-btn:hover {
   color: rgba(255, 255, 255, .9) !important;
-  border-color: rgba(255, 255, 255, .12) !important;
   background: rgba(255, 255, 255, .055) !important;
 }
 
@@ -9823,7 +9805,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .crop-guide-card:hover {
-  border-color: rgba(255, 255, 255, .075) !important;
   background: rgba(255, 255, 255, .018) !important;
 }
 
@@ -9910,7 +9891,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .crop-reset-action:hover:not(:disabled),
 .crop-secondary-action:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, .2) !important;
   background: rgba(255, 255, 255, .065) !important;
   color: #fff !important;
 }
@@ -9941,12 +9921,7 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .crop-primary-action:hover:not(:disabled),
 .crop-intro-action:hover:not(:disabled) {
-  border-color: #fff !important;
   background: linear-gradient(180deg, #ffffff 0%, #f7f8f9 48%, #dadee3 100%) !important;
-  transform: translateY(-1px) !important;
-  box-shadow:
-    inset 0 1px 0 #fff,
-    0 12px 30px rgba(0, 0, 0, .36) !important;
 }
 
 .crop-primary-action:disabled,
@@ -10095,7 +10070,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .compare-modal-close:hover {
-  border-color: rgba(255, 255, 255, .11);
   background: rgba(255, 255, 255, .045);
   color: rgba(255, 255, 255, .9);
 }
@@ -10256,7 +10230,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .compare-modal-download-primary:hover {
   background: #fff;
-  transform: translateY(-1px);
 }
 
 .compare-modal-download-secondary {
@@ -10268,7 +10241,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .compare-modal-download-secondary:hover,
 .compare-modal-dismiss:hover {
-  border-color: rgba(255, 255, 255, .26);
   background: rgba(255, 255, 255, .07);
   color: #fff;
 }
@@ -10481,9 +10453,13 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   cursor: var(--dc-cursor-pointer, pointer);
 }
 
-.upscale-empty-btn:hover,
 .upscale-empty-btn.is-active {
   border-color: rgba(255, 255, 255, 0.28) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #fff !important;
+}
+
+.upscale-empty-btn:hover {
   background: rgba(255, 255, 255, 0.06) !important;
   color: #fff !important;
 }
@@ -10752,7 +10728,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .upscale-action-btn:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.25) !important;
   background: rgba(255, 255, 255, 0.06) !important;
   color: #fff !important;
 }
@@ -10765,7 +10740,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .upscale-action-btn.is-process:hover:not(:disabled) {
-  border-color: #fff !important;
   background: #fff !important;
   color: #050505 !important;
 }
@@ -10860,10 +10834,13 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   outline: none;
 }
 
-.upscale-history-card:hover,
 .upscale-history-card:focus-visible {
   background: rgba(255, 255, 255, 0.035) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.upscale-history-card:hover {
+  background: rgba(255, 255, 255, 0.035) !important;
 }
 
 .upscale-history-card.is-active {
@@ -10940,7 +10917,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .upscale-history-download:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.25) !important;
   background: rgba(255, 255, 255, 0.05);
   color: #fff !important;
 }
@@ -10962,7 +10938,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .studio-commandbar-shell .workspace-command-btn.is-primary:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.25) !important;
   background: rgba(255, 255, 255, 0.07) !important;
   color: #fff !important;
 }
@@ -11211,7 +11186,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .bg-view-tools button:hover {
-  border-color: rgba(255, 255, 255, 0.11);
   background: rgba(255, 255, 255, 0.04);
   color: rgba(255, 255, 255, 0.8);
 }
@@ -11497,7 +11471,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 }
 
 .bg-action-btn.is-primary:hover:not(:disabled) {
-  border-color: #fff;
   background: #fff;
 }
 
@@ -12247,9 +12220,7 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 .bg-action-btn.is-primary:hover:not(:disabled),
 .upscale-action-btn.is-process:hover:not(:disabled),
 .upscale-empty-btn.is-primary:hover {
-  border-color: #fff !important;
   background: #fff !important;
-  transform: translateY(-1px);
 }
 
 .bg-canvas,
@@ -12300,7 +12271,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 .upscale-view-tab:hover:not(:disabled),
 .bg-view-tools button:hover,
 .upscale-view-meta button:hover {
-  border-color: rgba(255, 255, 255, .1);
   background: rgba(255, 255, 255, .04);
   color: rgba(255, 255, 255, .76);
 }
@@ -12418,9 +12388,13 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
   cursor: var(--dc-cursor-pointer, pointer);
 }
 
-.bg-surface-picker button:hover,
 .bg-surface-picker button.is-active {
   border-color: rgba(216, 189, 72, .36);
+  background: rgba(216, 189, 72, .045);
+  color: rgba(255, 255, 255, .82);
+}
+
+.bg-surface-picker button:hover {
   background: rgba(216, 189, 72, .045);
   color: rgba(255, 255, 255, .82);
 }
@@ -13940,7 +13914,6 @@ body .main-workspace.upscale-studio:not(.is-empty-state) .upscale-stage-state.is
 
 .upscale-studio.is-empty-state .upscale-empty-btn.is-primary:hover {
   background: #fff !important;
-  transform: translateY(-1px);
 }
 
 .upscale-studio.is-empty-state .upscale-drop-note {

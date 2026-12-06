@@ -3,7 +3,7 @@
 .modal *, .modal *::before, .modal *::after { box-sizing: border-box; }
 .modal button, .modal textarea, .modal input, .modal select { font: inherit; }
 .modal button, .actions a { cursor: var(--dc-cursor-pointer, pointer); color: #f4f4f1; border: 1px solid #303233; background: transparent; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; transition: background .18s,border-color .18s; }
-.modal button:hover:not(:disabled) { background: #ffffff0c; border-color: #666; }
+.modal button:hover:not(:disabled) { background: #ffffff0c; }
 .modal button:focus-visible, .modal textarea:focus-visible, .modal input:focus-visible, .modal select:focus-visible, .actions a:focus-visible { outline: 2px solid #f4f4f1; outline-offset: 3px; }
 .modal button:disabled { opacity: .4; cursor: not-allowed; }
 .header { flex: 0 0 64px; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid #252728; background: #0d0e0f; }

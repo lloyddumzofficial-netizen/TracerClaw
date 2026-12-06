@@ -52,7 +52,6 @@
   font-weight: 600;
   text-decoration: none;
 }
-.failureAction:hover { border-color: #929591; }
 .failureAction:focus-visible { outline: 2px solid #F4F4F1; outline-offset: 2px; }
 @media (max-width: 900px) {
   .sides button { min-width: 64px; padding-inline: 8px; }

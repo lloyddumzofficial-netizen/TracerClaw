@@ -61,7 +61,7 @@
   text-decoration: none;
 }
 
-.action:hover { background: #E8E8E5; border-color: #E8E8E5; }
+.action:hover { background: #E8E8E5; }
 .secondary {
   display: table;
   margin: 12px auto 0;

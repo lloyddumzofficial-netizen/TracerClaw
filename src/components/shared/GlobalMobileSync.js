@@ -88,8 +88,8 @@ export default function GlobalMobileSync() {
             <div
               onClick={() => handleRoute("mockup_erase")}
               style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "var(--dc-cursor-pointer, pointer)", background: "transparent", transition: "all 0.18s", textAlign: "center" }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#FFD700"; e.currentTarget.style.background = "rgba(255,215,0,0.06)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "#1A1C1E"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
             >
               <div style={{ color: "#FFD700" }}><Shirt size={40} weight="duotone" /></div>
               <div>
@@ -101,8 +101,8 @@ export default function GlobalMobileSync() {
             <div
               onClick={() => handleRoute("logo")}
               style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "var(--dc-cursor-pointer, pointer)", background: "transparent", transition: "all 0.18s", textAlign: "center" }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#FFD700"; e.currentTarget.style.background = "rgba(255,215,0,0.06)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "#1A1C1E"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
             >
               <div style={{ color: "#FFD700" }}><LogoIcon /></div>
               <div>
@@ -114,8 +114,8 @@ export default function GlobalMobileSync() {
             <div
               onClick={() => handleRoute("bg_remover")}
               style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: "20px 16px", border: "2px solid #444", borderRadius: 10, cursor: "var(--dc-cursor-pointer, pointer)", background: "transparent", transition: "all 0.18s", textAlign: "center", position: "relative" }}
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#FFD700"; e.currentTarget.style.background = "rgba(255,215,0,0.06)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#444"; e.currentTarget.style.background = "transparent"; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "#1A1C1E"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
             >
               <div style={{ position: "absolute", top: 8, right: 8, background: "#FFD700", color: "#000", fontSize: "9px", fontWeight: 800, padding: "2px 6px", borderRadius: 4, letterSpacing: "0.5px" }}>AI</div>
               <div style={{ color: "#FFD700" }}><Scissors size={40} weight="duotone" /></div>

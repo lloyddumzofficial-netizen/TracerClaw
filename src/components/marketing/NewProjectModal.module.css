@@ -79,20 +79,12 @@
 @media (hover: hover) and (pointer: fine) {
   .categoryCard:hover {
     z-index: 1;
-    border-color: #8b8e8c;
     background: #17191a;
-    box-shadow: 0 18px 28px -16px rgba(0, 0, 0, .85);
   }
 
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .categoryCard:hover { transform: translateY(-2px); }
-  .categoryCard:hover .artwork {
-    transform: perspective(640px) translateY(-3px) rotateX(7deg) rotateY(-7deg) scale(1.035);
-  }
-  .categoryCard:hover .cardAction { transform: translateY(-2px); }
-  .categoryCard:hover .cardAction svg { transform: translateX(4px); }
   .categoryCard:active { transform: translateY(-2px); }
   .categoryCard:active .artwork {
     transform: perspective(640px) translateY(-1px) rotateX(2deg) rotateY(-2deg) scale(1.01);
