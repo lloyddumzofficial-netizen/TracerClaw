@@ -31,7 +31,7 @@ export const metadata = {
     url: "https://desaynclaw.com/upscale",
     images: [
       {
-        url: "/DESAYNCLAW-Image.JPG",
+        url: "/new-logo/share-card.jpg",
         width: 1230,
         height: 807,
         alt: "DesaynClaw AI 4K Image Upscaler",
@@ -42,7 +42,7 @@ export const metadata = {
     title: "AI 4K Image Upscaler | DesaynClaw",
     description:
       "Upscale low-res jersey designs and logos to 4K quality using AI. Built for sublimation print shops.",
-    images: ["/DESAYNCLAW-Image.JPG"],
+    images: ["/new-logo/share-card.jpg"],
   },
 };
 

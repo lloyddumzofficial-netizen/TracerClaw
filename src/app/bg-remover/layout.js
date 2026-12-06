@@ -33,7 +33,7 @@ export const metadata = {
     url: "https://desaynclaw.com/bg-remover",
     images: [
       {
-        url: "/DESAYNCLAW-Image.JPG",
+        url: "/new-logo/share-card.jpg",
         width: 1230,
         height: 807,
         alt: "DesaynClaw AI Background Remover",
@@ -44,7 +44,7 @@ export const metadata = {
     title: "AI Background Remover | DesaynClaw",
     description:
       "Remove backgrounds from sublimation designs and logos in one click. Free to try.",
-    images: ["/DESAYNCLAW-Image.JPG"],
+    images: ["/new-logo/share-card.jpg"],
   },
 };
 

@@ -15,7 +15,7 @@ export const blogPosts = [
     tags: ["logo cleanup", "vector tracing", "print production"],
     publishedAt: "2026-07-26",
     updatedAt: "2026-07-26",
-    image: "/DESAYNCLAW-Image.JPG",
+    image: "/new-logo/share-card.jpg",
     summary: "Most print jobs start with imperfect artwork. This workflow helps shops decide when to remove backgrounds, upscale, vectorize, and export.",
     sections: [
       { heading: "Start with the cleanest source", body: "Ask for the original PNG, JPG, PDF, or vector file. If the customer only has a screenshot, upscale before tracing so edges are easier to inspect." },

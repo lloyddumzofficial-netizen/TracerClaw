@@ -129,7 +129,7 @@ export default function ReferralModal({ show, onClose, supabase }) {
             </div>
             <div className={styles.referralArt}>
               <Image
-                src="/new-logo/claw-credit.svg"
+                src="/new-logo/claw-credit-v2.svg"
                 alt="DesaynClaw reward Claw"
                 width={180}
                 height={180}

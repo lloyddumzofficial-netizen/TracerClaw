@@ -248,7 +248,7 @@ export default function AdminDashboard() {
         
         {/* LOGO & TITLE (Matching Homepage Exactly) */}
         <div className="start-logo" style={{ marginBottom: "20px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-          <img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw Logo" style={{ width: "300px", maxWidth: "100%", height: "auto", margin: 0, cursor: 'var(--dc-cursor-pointer, pointer)' }} onClick={() => router.push('/')} />
+          <img src="/new-logo/wordmark.png" alt="DesaynClaw Logo" style={{ width: "300px", maxWidth: "100%", height: "auto", margin: 0, cursor: 'var(--dc-cursor-pointer, pointer)' }} onClick={() => router.push('/')} />
           <p style={{ fontSize: "14px", color: "#FFD700", margin: "5px 0 0 0", fontWeight: "600", textTransform: 'uppercase', letterSpacing: '1px' }}>Admin Dashboard</p>
           <p style={{ fontSize: "14px", color: "#aaa", textAlign: "center", marginTop: "15px", maxWidth: "420px", lineHeight: "1.6" }}>
             Review and approve pending top-up requests from users.
@@ -275,7 +275,7 @@ export default function AdminDashboard() {
             Profit: <strong style={{ color: netProfit < 0 ? '#ff4444' : '#4ade80', fontSize: '18px' }}>₱{netProfit.toLocaleString()}</strong>
           </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", background: "transparent", color: "#d5d5d5", border: "1px solid #5a4a00", padding: "12px 24px", borderRadius: "4px", fontSize: "16px", fontWeight: "500", whiteSpace: "nowrap" }}>
-            Active Credits: <strong style={{ color: '#FFD700', fontSize: '18px' }}>🪙 {totalActiveCredits.toLocaleString()}</strong>
+            Active Credits: <strong style={{ color: '#FFD700', fontSize: '18px' }}><img src="/new-logo/claw-credit-v2.svg" alt="" width={18} height={18} style={{ verticalAlign: 'middle', marginRight: 4 }} />{totalActiveCredits.toLocaleString()}</strong>
           </div>
           <button
             className="start-btn"

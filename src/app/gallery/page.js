@@ -16,7 +16,7 @@ export const metadata = {
     siteName,
     title: "AI Conversion Examples Gallery | DesaynClaw",
     description: "Before and after examples of AI logo cleanup, background removal, image enhancement, and SVG-ready artwork preparation.",
-    images: ["/DESAYNCLAW-Image.JPG"],
+    images: ["/new-logo/share-card.jpg"],
   },
 };
 

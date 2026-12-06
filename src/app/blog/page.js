@@ -16,7 +16,7 @@ export const metadata = {
     siteName,
     title: "Design and Print Shop SEO Blog | DesaynClaw",
     description: "Production guides for designers, print shops, sublimation businesses, Cricut users, embroidery shops, and sign makers.",
-    images: ["/DESAYNCLAW-Image.JPG"],
+    images: ["/new-logo/share-card.jpg"],
   },
 };
 

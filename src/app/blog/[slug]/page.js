@@ -32,13 +32,13 @@ export async function generateMetadata({ params }) {
       publishedTime: post.publishedAt,
       modifiedTime: post.updatedAt,
       tags: post.tags,
-      images: [post.image || "/DESAYNCLAW-Image.JPG"],
+      images: [post.image || "/new-logo/share-card.jpg"],
     },
     twitter: {
       card: "summary_large_image",
       title: post.title,
       description: post.description,
-      images: [post.image || "/DESAYNCLAW-Image.JPG"],
+      images: [post.image || "/new-logo/share-card.jpg"],
     },
   };
 }

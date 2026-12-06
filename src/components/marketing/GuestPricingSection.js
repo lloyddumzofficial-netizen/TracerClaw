@@ -68,7 +68,7 @@ export default function GuestPricingSection({ onStart }) {
                 <div className={styles.claws}>
                   <strong>{plan.credits}</strong>
                   <span>
-                    <Image src="/new-logo/claw-credit.svg" alt="" width={15} height={15} aria-hidden="true" />
+                    <Image src="/new-logo/claw-credit-v2.svg" alt="" width={15} height={15} aria-hidden="true" />
                     Claws
                   </span>
                   <small>${plan.pricePerClaw} each</small>

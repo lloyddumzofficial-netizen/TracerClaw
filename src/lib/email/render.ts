@@ -1,7 +1,7 @@
 import type { EmailData, EmailTemplateRenderResult } from "./types";
 
 const SITE_URL = "https://desaynclaw.com";
-const HEADER_URL = `${SITE_URL}/DESAYNCLAW_EMAIL-HEADER.jpg`;
+const HEADER_URL = `${SITE_URL}/new-logo/email-header.jpg`;
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")

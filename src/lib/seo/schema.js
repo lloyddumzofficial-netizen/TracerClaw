@@ -41,7 +41,7 @@ export function articleJsonLd(post) {
     "@type": "Article",
     headline: post.title,
     description: post.description,
-    image: post.image ? absoluteUrl(post.image) : absoluteUrl("/DESAYNCLAW-Image.JPG"),
+    image: post.image ? absoluteUrl(post.image) : absoluteUrl("/new-logo/share-card.jpg"),
     datePublished: post.publishedAt,
     dateModified: post.updatedAt || post.publishedAt,
     author: {
@@ -54,7 +54,7 @@ export function articleJsonLd(post) {
       name: siteName,
       logo: {
         "@type": "ImageObject",
-        url: absoluteUrl("/new-logo/wordmark-manrope.png"),
+        url: absoluteUrl("/new-logo/wordmark.png"),
       },
     },
     mainEntityOfPage: absoluteUrl(`/blog/${post.slug}`),
@@ -97,7 +97,7 @@ export function webApplicationJsonLd(page) {
       "@type": "Organization",
       name: siteName,
       url: siteUrl,
-      logo: absoluteUrl("/new-logo/wordmark-manrope.png"),
+      logo: absoluteUrl("/new-logo/wordmark.png"),
     },
   };
 }

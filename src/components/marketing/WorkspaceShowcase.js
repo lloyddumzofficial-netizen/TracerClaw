@@ -6,6 +6,7 @@ export default function WorkspaceShowcase({ onOpen }) {
     <section aria-labelledby="workspace-showcase-title">
       <div className={styles.showcase}>
         <div className={styles.copy}>
+          <Image className={styles.logo} src="/new-logo/wordmark.png" width={1452} height={196} sizes="284px" alt="" />
           <h2 id="workspace-showcase-title">AI design to editable flat design</h2>
           <p>Extract flat artwork from jersey mockups and export editable SVG or high-resolution PNG files.</p>
         </div>
@@ -15,11 +16,11 @@ export default function WorkspaceShowcase({ onOpen }) {
         <div className={styles.media}>
           <Image
             className={styles.image}
-            src="/marketing/workspace-showcase.webp"
-            width={2400}
-            height={1354}
+            src="/FEATURES/CLEAN EXTRACTED AI DESIGN TO FLAT EDITABLE.png"
+            width={1425}
+            height={936}
             sizes="(max-width: 1200px) calc(100vw - 40px), 1160px"
-            alt="DesaynClaw product showcase with a preview of the website inside a glass frame"
+            alt="Extracted garment artwork with SVG and ZIP export controls"
           />
         </div>
       </div>

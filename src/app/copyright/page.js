@@ -45,7 +45,7 @@ export default function CopyrightPolicy() {
     <div className="legal-page copyright-page">
       <header className="legal-topbar">
         <Link className="legal-brand" href="/" aria-label="DesaynClaw home">
-          <img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" />
+          <img src="/new-logo/wordmark.png" alt="DesaynClaw" />
         </Link>
         <Link className="legal-back" href="/">
           <ArrowLeft size={15} /> Back to home
@@ -162,7 +162,7 @@ export default function CopyrightPolicy() {
       </main>
 
       <footer className="legal-footer">
-        <img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" />
+        <img src="/new-logo/wordmark.png" alt="DesaynClaw" />
         <p>Your artwork. Your rights. Clear responsibilities.</p>
         <nav aria-label="Legal links">
           <Link href="/privacy">Privacy</Link>

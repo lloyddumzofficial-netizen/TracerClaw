@@ -7,7 +7,7 @@ export const siteName = "DesaynClaw";
 export const defaultDescription =
   "DesaynClaw is the #1 AI-powered tool for sublimation jersey design extraction, vector auto-tracing, logo enhancement, background removal, and 4K upscaling. Convert jersey mockups to flat print-ready SVG files instantly. Trusted by print shops and apparel designers in the Philippines and worldwide.";
 
-export const openGraphImage = "/DESAYNCLAW-Image.JPG";
+export const openGraphImage = "/new-logo/share-card.jpg";
 
 export const softwareApplicationJsonLd = {
   "@context": "https://schema.org",
@@ -43,7 +43,7 @@ export const softwareApplicationJsonLd = {
     "@type": "Organization",
     name: siteName,
     url: siteUrl,
-    logo: `${siteUrl}/new-logo/wordmark-manrope.png`,
+    logo: `${siteUrl}/new-logo/wordmark.png`,
   },
 };
 
@@ -72,7 +72,7 @@ export const organizationJsonLd = {
   "@type": "Organization",
   name: siteName,
   url: siteUrl,
-  logo: `${siteUrl}/new-logo/wordmark-manrope.png`,
+  logo: `${siteUrl}/new-logo/wordmark.png`,
   image: `${siteUrl}${openGraphImage}`,
   sameAs: [siteUrl],
 };

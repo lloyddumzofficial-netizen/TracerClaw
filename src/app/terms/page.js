@@ -17,7 +17,7 @@ export default function TermsOfService() {
   return (
     <div className="policy-legal-page">
       <header className="policy-legal-topbar">
-        <Link className="policy-legal-brand" href="/"><img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw" /></Link>
+        <Link className="policy-legal-brand" href="/"><img src="/new-logo/wordmark.png" alt="DesaynClaw" /></Link>
         <Link className="policy-legal-back" href="/"><ArrowLeft size={15} /> Back to home</Link>
       </header>
       <main>
@@ -47,7 +47,7 @@ export default function TermsOfService() {
           </article>
         </section>
       </main>
-      <footer className="policy-legal-footer"><img src="/new-logo/wordmark-manrope.png" alt="DesaynClaw"/><p>Professional tools. Clear responsibilities.</p><nav><Link href="/privacy">Privacy</Link><Link href="/refunds">Refunds</Link><Link href="/copyright">Copyright</Link></nav></footer>
+      <footer className="policy-legal-footer"><img src="/new-logo/wordmark.png" alt="DesaynClaw"/><p>Professional tools. Clear responsibilities.</p><nav><Link href="/privacy">Privacy</Link><Link href="/refunds">Refunds</Link><Link href="/copyright">Copyright</Link></nav></footer>
     </div>
   );
 }

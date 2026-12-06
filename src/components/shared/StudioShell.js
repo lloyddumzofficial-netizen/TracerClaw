@@ -27,7 +27,7 @@ const StudioShell = memo(function StudioShell({
       <header className="studio-topbar">
         <button className="studio-logo-btn" onClick={onHome} aria-label="Go to Home">
           <Image
-            src="/new-logo/wordmark-manrope.png"
+            src="/new-logo/wordmark.png"
             alt="DesaynClaw"
             width={145}
             height={25}
@@ -51,7 +51,7 @@ const StudioShell = memo(function StudioShell({
             </button>
           )}
           {showCredits && <button className="studio-credit-pill" onClick={onCreditsClick} type="button">
-            <Image src="/new-logo/claw-credit.svg" alt="Claws" width={14} height={14} style={{ objectFit: 'contain' }} />
+            <Image src="/new-logo/claw-credit-v2.svg" alt="Claws" width={14} height={14} style={{ objectFit: 'contain' }} />
             <span>{credits ?? "-"}</span>
             <small>Claws</small>
           </button>}

@@ -384,7 +384,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
         {/* Modal Header */}
         <div className="top-up-modal-header" style={{ background: 'linear-gradient(180deg, #171717, #121212)', borderBottom: '1px solid rgba(255,255,255,0.09)', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <div className="top-up-modal-brand" style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
-            <Image className="top-up-modal-claw-icon" src="/new-logo/claw-credit.svg" alt="" width={22} height={22} aria-hidden="true" />
+            <Image className="top-up-modal-claw-icon" src="/new-logo/claw-credit-v2.svg" alt="" width={22} height={22} aria-hidden="true" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
               <span style={{ fontWeight: '650', fontSize: '14px', color: '#f3f3f3' }}>Get More Traces</span>
               <span style={{ fontWeight: '500', fontSize: '11px', color: '#7d7d7d' }}>Top up claws for production work</span>
@@ -510,7 +510,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
 
                     <div className="top-up-plan-claws">
                       <strong>{p.traces}</strong>
-                      <span className="top-up-plan-claw-label"><Image src="/new-logo/claw-credit.svg" alt="" width={14} height={14} aria-hidden="true" />Claws</span>
+                      <span className="top-up-plan-claw-label"><Image src="/new-logo/claw-credit-v2.svg" alt="" width={14} height={14} aria-hidden="true" />Claws</span>
                       <small>{formatLocalizedPrice(p.amount / p.traces, primaryPricing)} each</small>
                     </div>
 

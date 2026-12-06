@@ -36,7 +36,7 @@ export async function generateMetadata({ params }) {
       description: page.description,
       images: [
         {
-          url: "/DESAYNCLAW-Image.JPG",
+          url: "/new-logo/share-card.jpg",
           width: 1230,
           height: 807,
           alt: `${page.title} by ${siteName}`,
@@ -47,7 +47,7 @@ export async function generateMetadata({ params }) {
       card: "summary_large_image",
       title: `${page.title} | ${siteName}`,
       description: page.description,
-      images: ["/DESAYNCLAW-Image.JPG"],
+      images: ["/new-logo/share-card.jpg"],
     },
   };
 }
