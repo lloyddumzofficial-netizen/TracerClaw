@@ -1,5 +1,10 @@
 import { DESIGN_EXTRACT_DEFAULT_BILLING_MODE } from './designExtractPricing';
 
+export function isPublicDesignExtractEnabled(env = process.env) {
+  return env.DESIGN_EXTRACT_ENABLED === 'true'
+    && (env.DESIGN_EXTRACT_BILLING_MODE ?? DESIGN_EXTRACT_DEFAULT_BILLING_MODE) === 'paid';
+}
+
 export function validDesignPrivateBucket(bucket,publicBucket) {
   return typeof bucket==='string' && /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket) && bucket!==publicBucket;
 }

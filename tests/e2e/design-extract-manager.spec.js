@@ -2,17 +2,23 @@ import { expect, test } from "@playwright/test";
 import { loadEnvConfig } from "@next/env";
 import sharp from "sharp";
 loadEnvConfig(process.cwd());
-test("Design Extract shares the project manager, thumbnail labels and direct upload flow", async ({ page }) => {
-  test.setTimeout(60000);
-  await page.setViewportSize({ width: 1440, height: 1000 });
+async function mockManagerSession(page) {
   const user = { id: "manager-admin", email: "admin@test.com", app_metadata: {}, user_metadata: {} };
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
   const reference = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
   const session = { access_token: `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 })}.test`, refresh_token: "test", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user };
-  await page.addInitScript(({ key, value }) => {
+  await page.addInitScript(({ key, value, userId }) => {
     localStorage.setItem("cookie_consent", "declined"); localStorage.setItem("ai_disclaimer_seen", "1"); localStorage.setItem("desaynclaw_onboarded", "true");
+    localStorage.setItem(`desaynclaw:orbit:last-seen:${userId}`, String(Date.now()));
     document.cookie = `${key}=base64-${value}; path=/; SameSite=Lax`;
-  }, { key: `sb-${reference}-auth-token`, value: encode(session) });
+  }, { key: `sb-${reference}-auth-token`, value: encode(session), userId: user.id });
+  await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
+}
+
+test("Design Extract shares the project manager, thumbnail labels and direct upload flow", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await mockManagerSession(page);
   const png = await sharp({ create: { width: 60, height: 80, channels: 4, background: "#146c48" } }).png().toBuffer();
   const source = "https://manager.test/design.png";
   let releaseCreation;
@@ -26,7 +32,6 @@ test("Design Extract shares the project manager, thumbnail labels and direct upl
     layout: { x: 300, y: 0, scale: 1 }, composition: { x: 0, y: 0, scale: 1 },
   }] } };
   const billing = { mode: "paid", balance: 10, prices: { extract: 2, split: 2, segment: 1 } };
-  await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
   await page.route("**/rest/v1/**", route => route.fulfill({ json: route.request().url().includes("/projects") ? [{ id: "garment-1", name: "Garment artwork", trace_type: "mockup", created_at: new Date().toISOString(), original_image_url: source }, { id: "logo-1", name: "Company logo", trace_type: "logo", created_at: new Date().toISOString(), original_image_url: source }] : { credits: 10 } }));
   await page.route("**/api/public-stats", route => route.fulfill({ json: { success: true, totalUsers: 100, reviewCount: 0, avatars: [] } }));
   await page.route("**/api/welcome-trial", route => route.fulfill({ json: { enabled: false } }));
@@ -133,9 +138,20 @@ test("Design Extract shares the project manager, thumbnail labels and direct upl
   await expect(wholeDesign).toBeEnabled();
   await page.goto("/design-extract");
   await expect(page).toHaveURL(/\/#start$/);
+});
+
+test("Design Extract stays visible through temporary errors and respects explicit denial", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await mockManagerSession(page);
+  await page.route("**/rest/v1/**", route => route.fulfill({
+    json: route.request().url().includes("/projects") ? [
+      { id: "garment-1", name: "Garment artwork", trace_type: "mockup", created_at: new Date().toISOString() },
+      { id: "logo-1", name: "Company logo", trace_type: "logo", created_at: new Date().toISOString() },
+    ] : { credits: 10 },
+  }));
   // Hosted pauses and access denial hide entry points as well as project cards.
   await page.route(url => url.pathname === "/api/design-extract", route => route.fulfill({ status: 403, json: { error: "Admin access required" } }));
-  await page.reload();
+  await page.goto("/");
   await expect(page.locator(".recent-card")).toHaveCount(2);
   await page.getByRole("button", { name: "New Project", exact: true }).first().click();
   await expect(page.locator('.new-project-category-grid [data-workspace-card]').nth(0)).toHaveAttribute("data-workspace-card", "garment");
@@ -157,18 +173,24 @@ test("Design Extract shares the project manager, thumbnail labels and direct upl
   // A temporary access failure must not hide an enabled workspace.
   let availabilityStatus = 200;
   let workspaceEnabled = true;
+  let accessStatus = 401;
   await page.route(url => url.pathname === "/api/design-extract", route => {
     const scope = new URL(route.request().url()).searchParams.get("scope");
     return scope === "availability"
       ? route.fulfill({ status: availabilityStatus, json: { enabled: workspaceEnabled } })
-      : route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } });
+      : route.fulfill({ status: accessStatus, json: { error: "Temporarily unavailable" } });
   });
+  const expiredAccess = page.waitForResponse(response => response.url().includes("scope=access") && response.status() === 401);
   await page.reload();
+  await expiredAccess;
+  await expect(page.locator(".recent-card").filter({ hasText: "Garment artwork" })).toBeVisible();
   await page.getByRole("button", { name: "New Project", exact: true }).first().click();
   await expect(page.locator('.new-project-category-grid [data-workspace-card="design_extract"]')).toBeVisible();
+  await expect(page.locator(".hero-action-bar").getByRole("button", { name: "Design Extract", exact: true })).toBeEnabled();
 
   // A reload during a double outage uses the last known availability.
   availabilityStatus = 503;
+  accessStatus = 503;
   const unavailable = page.waitForResponse(response => response.url().includes("scope=availability") && response.status() === 503);
   await page.reload();
   await unavailable;

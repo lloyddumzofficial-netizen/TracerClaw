@@ -4,7 +4,7 @@ import { requireDesignUser, designError } from "@/server/designExtract/access";
 import { createProject, linkedGarmentDesign } from "@/server/designExtract/service";
 import { adminSupabase as db } from "@/lib/supabase";
 import { designRefineAvailable, isRefinementProject } from "@/server/designExtract/refinement";
-import { designBillingMode } from "@/server/designExtract/billing";
+import { isPublicDesignExtractEnabled } from "@/lib/designExtractReadiness";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export async function GET(request) {
@@ -12,7 +12,7 @@ export async function GET(request) {
     const params = new URL(request.url).searchParams;
     const scope = params.get("scope");
     if (scope === "availability") {
-      const enabled = process.env.DESIGN_EXTRACT_ENABLED === "true" && designBillingMode() === "paid";
+      const enabled = isPublicDesignExtractEnabled();
       return Response.json({ enabled }, { headers: { "Cache-Control": "no-store" } });
     }
     const user = await requireDesignUser(request);
