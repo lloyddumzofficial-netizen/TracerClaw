@@ -1371,7 +1371,7 @@ export default function StartScreen() {
             {/* LOGO AND UPLOAD BOX (ALWAYS VISIBLE) */}
             <div className="hero-left" style={{ margin: "0" }}>
               <div className="start-logo" style={{ marginBottom: "20px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <img ref={heroLogoRef} tabIndex={-1} src="/new-logo/wordmark-home.png" alt="DesaynClaw Logo" style={{ maxWidth: "100%", height: "auto", margin: 0 }} />
+                <img ref={heroLogoRef} tabIndex={-1} src="/new-logo/wordmark.png" alt="DesaynClaw Logo" style={{ maxWidth: "100%", height: "auto", margin: 0 }} />
 
                 {/* Description */}
                 <p className="hero-copy" style={{ fontSize: "15px", color: "rgba(255,255,255,0.55)", textAlign: "center", marginTop: "5px", maxWidth: "500px", lineHeight: "1.65", textWrap: "balance", fontWeight: "400" }}>
