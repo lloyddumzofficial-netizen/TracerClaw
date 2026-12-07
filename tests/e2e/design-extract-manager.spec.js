@@ -81,18 +81,20 @@ test("Design Extract shares the project manager, thumbnail labels and direct upl
   await expect(card.locator(".recent-tool-label")).toHaveText("Design Extract");
   await expect(page.locator(".recent-card").filter({hasText:"Garment artwork"}).locator(".recent-tool-label")).toHaveText("Garment Extract");
   await expect(page.locator(".recent-card").filter({hasText:"Company logo"}).locator(".recent-tool-label")).toHaveText("Logo Vectorizer");
-  await expect(card.locator(".recent-thumb")).toHaveCSS("background-image", /manager\.test/);
+  await expect(card.locator(".recent-thumb img")).toHaveAttribute("src", source);
   await card.locator(".dots-btn").click(); await card.getByRole("button", { name: "Rename", exact: true }).click();
   await page.locator(".inline-edit input").fill("Production elements"); await page.locator(".inline-edit input").press("Enter");
   await expect(page.locator(".recent-name").filter({ hasText: "Production elements" })).toBeVisible();
   await page.screenshot({ path: "output/design-extract-project-manager.png", fullPage: true });
   await page.locator(".recent-card").filter({ hasText: "Production elements" }).click();
   await expect(page).toHaveURL(/\/design-extract\/existing-layers/);
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   const wholeDesign = page.getByRole("button", { name: "Extract elements · 2 Claws", exact: true });
   await expect(wholeDesign).toHaveCount(0);
   await page.getByRole("button", { name: /^Logo\s/ }).click();
   await expect(wholeDesign).toHaveCount(0);
   await page.getByRole("textbox", { name: "Layer name" }).fill("Renamed logo");
+  await page.getByRole("textbox", { name: "Layer name" }).blur();
   await expect.poll(() => existingProject.revision).toBe(1);
   await expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
   await page.evaluate(() => {
@@ -103,7 +105,7 @@ test("Design Extract shares the project manager, thumbnail labels and direct upl
     observer.observe(document.body, { childList: true, subtree: true });
   });
   await page.getByRole("button", { name: "Go to Home", exact: true }).click();
-  await expect(page.locator(".home-topbar")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Project dashboard" })).toBeVisible();
   expect(await page.evaluate(() => window.guestHeroFlashed)).toBe(false);
   await page.locator(".recent-card").filter({ hasText: "Production elements" }).click();
   await expect(wholeDesign).toHaveCount(0);

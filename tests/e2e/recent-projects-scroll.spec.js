@@ -1,17 +1,21 @@
 import { expect, test } from '@playwright/test';
+import { loadEnvConfig } from '@next/env';
+
+loadEnvConfig(process.cwd());
 
 test.beforeEach(async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 1440, height: 760 });
   const user = { id: 'projects-scroll-user', email: 'scroll@example.test', app_metadata: {}, user_metadata: {} };
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
   const reference = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split('.')[0];
   const session = { access_token: `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: user.id, exp: Math.floor(Date.now()/1000)+3600 })}.test`, refresh_token: 'test', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now()/1000)+3600, user };
-  await page.addInitScript(({ key, value }) => {
+  await page.addInitScript(({ key, value, id }) => {
     localStorage.setItem('cookie_consent', 'declined');
     localStorage.setItem('ai_disclaimer_seen', '1');
-    localStorage.setItem('desaynclaw_onboarded', 'true');
+    localStorage.setItem('onboarding_seen', '1');
+    localStorage.setItem('desaynclaw:orbit:last-seen:' + id, String(Date.now()));
     document.cookie = `${key}=base64-${value}; path=/; SameSite=Lax`;
-  }, { key: `sb-${reference}-auth-token`, value: encode(session) });
+  }, { key: `sb-${reference}-auth-token`, value: encode(session), id: user.id });
   const projects = Array.from({ length: 18 }, (_, i) => ({ id: `project-${i}`, name: `Artwork ${i}`, trace_type: 'mockup', created_at: new Date().toISOString(), original_image_url: null }));
   await page.route('**/auth/v1/**', route => route.fulfill({ json: user }));
   await page.route('**/rest/v1/**', route => route.fulfill({ json: route.request().url().includes('/projects') ? projects : { credits: 10 } }));
@@ -19,62 +23,315 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/welcome-trial', route => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/referrals/status', route => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/referral-rewards', route => route.fulfill({ json: { notifications: [], balance: 10 } }));
+  await page.route('**/api/integrations/status', route => route.fulfill({ json: { configured: { googleDrive: true }, googleDrive: { connected: false } } }));
   await page.goto('/');
   await expect(page.locator('[data-home-smooth]')).toBeAttached();
   await expect(page.locator('.recent-card')).toHaveCount(18);
   await page.evaluate(() => document.fonts.ready);
 });
 
-async function frames(page, count = 12) {
-  await page.evaluate(n => new Promise(resolve => { let ticks=0; const tick=()=>++ticks>=n?resolve():requestAnimationFrame(tick); requestAnimationFrame(tick); }), count);
-}
-
-test('entering the project list stops outstanding page momentum while cards scroll', async ({ page }) => {
-  const grid = page.locator('.recent-grid');
-  await page.mouse.move(30, 350);
+test('All Projects scrolls without moving the dashboard behind it', async ({ page }) => {
+  const trigger = page.getByRole('button', { name: 'View all projects', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'All Projects' });
+  await expect(dialog.locator('.recent-card')).toHaveCount(18);
+  await expect.poll(() => dialog.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+  const position = await page.evaluate(() => window.scrollY);
+  await dialog.locator('.recent-card').first().hover();
   await page.mouse.wheel(0, 260);
-  await expect(page.locator('html')).toHaveClass(/lenis-scrolling/);
-  const box = await grid.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, Math.max(100, box.y + box.height / 2));
-  await page.mouse.wheel(0, 150);
-  await expect.poll(() => grid.evaluate(el => el.scrollTop)).toBeGreaterThan(30);
-  const top = await page.evaluate(() => window.scrollY);
-  await frames(page, 25);
-  expect(Math.abs(await page.evaluate(() => window.scrollY) - top)).toBeLessThanOrEqual(2);
+  await expect.poll(() => dialog.evaluate(element => element.scrollTop)).toBeGreaterThan(20);
+  expect(await page.evaluate(() => window.scrollY)).toBe(position);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
 });
 
-test('project boundaries hand scrolling back to the page and reversals stay inside the list', async ({ page }) => {
-  const grid = page.locator('.recent-grid');
-  await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await grid.hover();
-  await page.mouse.wheel(0, 180);
-  await expect(page.locator('html')).toHaveClass(/lenis-scrolling/);
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(30);
-  const box = await grid.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, Math.max(100, box.y + box.height / 2));
-  const bottom = await grid.evaluate(el => el.scrollTop);
-  await page.mouse.wheel(0, -140);
-  await expect.poll(() => grid.evaluate(el => el.scrollTop)).toBeLessThan(bottom - 30);
-  const pageTop = await page.evaluate(() => window.scrollY);
-  await frames(page, 20);
-  expect(Math.abs(await page.evaluate(() => window.scrollY) - pageTop)).toBeLessThanOrEqual(2);
-});
-
-test('top boundary and a filtered list use the page controller rather than trapping the wheel', async ({ page }) => {
-  const grid = page.locator('.recent-grid');
-  await page.evaluate(() => window.scrollTo(0, 160));
-  await frames(page, 4);
-  const initial = await page.evaluate(() => window.scrollY);
-  expect(initial).toBeGreaterThan(100);
-  // Synthetic wheel has no browser default scrolling: movement proves that
-  // the page controller consumed the boundary event, not native chaining.
-  await grid.dispatchEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true });
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(initial - 50);
-  await expect.poll(() => page.locator('html').getAttribute('class')).not.toMatch(/lenis-scrolling/);
-  await page.getByRole('searchbox', { name: 'Search recent projects' }).fill('Artwork 0');
+test('search finds projects across the grid and carries into All Projects', async ({ page }) => {
+  await page.getByRole('button', { name: 'Focus project search' }).click();
+  const search = page.getByRole('searchbox', { name: 'Search recent projects' });
+  await expect(search).toBeFocused();
+  await search.fill('Artwork 17');
   await expect(page.locator('.recent-card')).toHaveCount(1);
-  expect(await grid.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-  const before = await page.evaluate(() => window.scrollY);
-  await grid.dispatchEvent('wheel', { deltaY: 140, bubbles: true, cancelable: true });
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before + 50);
+  await expect(page.getByRole('button', { name: /Artwork 17/ })).toBeVisible();
+  await page.getByRole('button', { name: 'View all projects' }).click();
+  const dialog = page.getByRole('dialog', { name: 'All Projects' });
+  const dialogSearch = dialog.getByRole('searchbox', { name: 'Search all projects' });
+  await expect(dialogSearch).toHaveValue('Artwork 17');
+  await dialogSearch.clear();
+  await expect(dialog.locator('.recent-card')).toHaveCount(18);
+  await dialog.getByRole('button', { name: 'Close all projects' }).click();
+  await expect(page.locator('.recent-card')).toHaveCount(18);
+});
+
+test('dashboard labels saved crop projects that have not started processing as drafts', async ({ page }) => {
+  const base = { trace_type: 'mockup', original_image_url: 'https://example.test/crop.png', created_at: new Date().toISOString() };
+  const projects = [
+    { ...base, id: 'draft', name: 'Saved crop' },
+    { ...base, id: 'processing', name: 'Processing crop', credit_deducted: true },
+    { ...base, id: 'complete', name: 'Finished crop', generated_image_url: 'https://example.test/output.png' },
+    { ...base, id: 'failed', name: 'Failed crop', refunded: true },
+  ];
+  await page.route('**/rest/v1/projects?**', route => route.fulfill({ json: projects }));
+  await page.reload();
+  await expect(page.locator('.recent-card').getByText('Draft', { exact: true })).toHaveCount(1);
+  await expect(page.locator('.recent-card').filter({ hasText: 'Saved crop' }).getByText('Draft', { exact: true })).toBeVisible();
+});
+
+test('dashboard project cards wrap and can be scrolled to on desktop and mobile', async ({ page }) => {
+  const cards = page.locator('.recent-card');
+  await expect(cards.first()).toHaveCSS('border-top-width', '1px');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 760 });
+    const first = await cards.first().boundingBox();
+    const last = await cards.last().boundingBox();
+    expect(last.y).toBeGreaterThan(first.y + first.height);
+    const overlaps = await cards.evaluateAll(elements => {
+      const boxes = elements.map(element => element.getBoundingClientRect());
+      return boxes.some((box, index) => boxes.slice(index + 1).some(other =>
+        box.left < other.right - 1 && box.right > other.left + 1 &&
+        box.top < other.bottom - 1 && box.bottom > other.top + 1));
+    });
+    expect(overlaps).toBe(false);
+    await cards.last().scrollIntoViewIfNeeded();
+    await expect(cards.last()).toBeInViewport();
+  }
+});
+
+test('workspace filters and list mode use the real project library', async ({ page }) => {
+  const workspaces = page.getByRole('navigation', { name: 'Project workspaces' });
+  await workspaces.getByRole('button', { name: 'Garment Extract' }).click();
+  const library = page.getByRole('region', { name: 'Garment Extract' });
+  await expect(library.locator('.recent-card')).toHaveCount(18);
+  await library.getByRole('button', { name: 'List view' }).click();
+  await expect(library.locator('[data-view="list"]')).toBeVisible();
+  await library.getByRole('button', { name: 'Grid view' }).click();
+  await expect(library.locator('[data-view="grid"]')).toBeVisible();
+
+  const folders = page.getByRole('navigation', { name: 'Project folders' });
+  await folders.getByRole('button', { name: 'Create folder', exact: true }).first().click();
+  const createFolder = page.getByRole('form', { name: 'Create folder' });
+  await expect(folders.getByRole('textbox', { name: 'Folder name' })).toHaveCount(0);
+  const sidebarBox = await page.getByRole('complementary', { name: 'Dashboard navigation' }).boundingBox();
+  expect((await createFolder.boundingBox()).x).toBeCloseTo(sidebarBox.x + sidebarBox.width + 8, 0);
+  await createFolder.getByRole('textbox', { name: 'Folder name' }).fill('Jersey work');
+  await createFolder.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('button', { name: 'All projects', exact: true }).click();
+  const card = page.locator('.recent-card').filter({ hasText: 'Artwork 0' });
+  await card.getByRole('button', { name: 'Project actions' }).click();
+  await card.getByRole('combobox', { name: 'Move to folder' }).selectOption({ label: 'Jersey work' });
+  await page.reload();
+  await folders.getByRole('button', { name: 'Jersey work', exact: true }).click();
+  const folder = page.getByRole('region', { name: 'Jersey work' });
+  await expect(folder.locator('.recent-card')).toHaveCount(1);
+  await expect(folder.getByRole('button', { name: /Artwork 0/ })).toBeVisible();
+  await folders.getByRole('button', { name: 'See all' }).click();
+  await page.getByRole('dialog', { name: 'All folders' }).getByRole('button', { name: 'Jersey work', exact: true }).click();
+  await folder.getByRole('button', { name: 'Project actions' }).click();
+  await folder.getByRole('button', { name: 'Move to Trash' }).click();
+  await expect(folder.locator('.recent-card')).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Trash navigation' }).getByRole('button', { name: 'Trash' }).click();
+  const trash = page.getByRole('region', { name: 'Trash' });
+  await trash.getByRole('button', { name: 'Project actions' }).click();
+  await trash.getByRole('button', { name: 'Restore project' }).click();
+  await expect(trash.getByText('Trash is empty.')).toBeVisible();
+  await folders.getByRole('button', { name: 'Jersey work', exact: true }).click();
+  await expect(folder.locator('.recent-card')).toHaveCount(1);
+
+  await folders.getByRole('button', { name: 'See all' }).click();
+  const folderDialog = page.getByRole('dialog', { name: 'All folders' });
+  const expiry = await folderDialog.locator('time').getAttribute('datetime');
+  expect(Date.parse(expiry) - Date.now()).toBeGreaterThan(71 * 60 * 60 * 1000);
+  await folderDialog.getByRole('button', { name: 'Close folders' }).click();
+  const folderTrigger = folders.getByRole('button', { name: 'Folder actions for Jersey work' });
+  await folderTrigger.click();
+  const folderActions = folders.getByRole('group', { name: 'Actions for Jersey work' });
+  await expect(folderActions.getByRole('button')).toHaveText(['Rename', 'Delete']);
+  const triggerBox = await folderTrigger.boundingBox();
+  const menuBox = await folderActions.boundingBox();
+  expect(menuBox.x).toBeCloseTo(sidebarBox.x + sidebarBox.width + 8, 0);
+  expect(menuBox.y).toBeCloseTo(triggerBox.y, 0);
+  await folderActions.getByRole('button', { name: 'Rename' }).click();
+  await expect(folderDialog).toBeHidden();
+  await folders.getByRole('textbox', { name: 'New folder name' }).fill('Jersey archive');
+  await folders.getByRole('button', { name: 'Save name' }).click();
+  await folders.getByRole('button', { name: 'See all' }).click();
+  await expect(folderDialog.locator('time')).toHaveAttribute('datetime', expiry);
+  await folderDialog.getByRole('button', { name: 'Close folders' }).click();
+  await folders.getByRole('button', { name: 'Folder actions for Jersey archive' }).click();
+  await folders.getByRole('group', { name: 'Actions for Jersey archive' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(folderDialog).toBeHidden();
+  await folders.getByRole('button', { name: 'Delete folder', exact: true }).click();
+  await expect(folders.getByText('Folders expire after 3 days.')).toBeVisible();
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Project actions' }).click();
+  await card.getByRole('button', { name: 'Move to Trash' }).click();
+  await page.getByRole('button', { name: 'Trash', exact: true }).click();
+  await trash.getByRole('button', { name: 'Restore all' }).click();
+  await expect(trash.getByText('Trash is empty.')).toBeVisible();
+});
+
+test('dashboard migrates existing folders and removes expired ones', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('desaynclaw:project-folders:projects-scroll-user', JSON.stringify([
+    { id: 'folder:legacy', name: 'Legacy folder', projectIds: [] },
+    { id: 'folder:expired', name: 'Expired folder', projectIds: [], expiresAt: Date.now() - 1000 },
+  ])));
+  await page.reload();
+  const folders = page.getByRole('navigation', { name: 'Project folders' });
+  await expect(folders.getByRole('button', { name: 'Legacy folder', exact: true })).toBeVisible();
+  await expect(folders.getByRole('button', { name: 'Expired folder' })).toHaveCount(0);
+  await folders.getByRole('button', { name: 'See all' }).click();
+  await expect(page.getByRole('dialog', { name: 'All folders' }).locator('time')).toHaveAttribute('datetime', /T/);
+});
+
+test('dashboard help opens above the question mark and closes with Escape', async ({ page }) => {
+  const trigger = page.getByRole('button', { name: 'Help and support', exact: true });
+  await trigger.click();
+  const support = page.getByRole('group', { name: 'Support options' });
+  await expect(support.getByRole('link', { name: 'Contact support' })).toHaveAttribute('href', 'https://m.me/105884602605306');
+  await expect(support.getByRole('link', { name: 'support@desaynclaw.com' })).toHaveAttribute('href', 'mailto:support@desaynclaw.com');
+  const triggerBox = await trigger.boundingBox();
+  const menuBox = await support.boundingBox();
+  expect(triggerBox.y - menuBox.y - menuBox.height).toBeCloseTo(8, 0);
+  expect(menuBox.x + menuBox.width - triggerBox.x - triggerBox.width).toBeCloseTo(0, 0);
+  await page.keyboard.press('Escape');
+  await expect(support).toBeHidden();
+});
+
+test('dashboard workspace menu opens the existing plans dialog', async ({ page }) => {
+  await page.getByRole('button', { name: /Workspace menu for/ }).click();
+  const menu = page.getByRole('group', { name: 'Workspace options' });
+  await expect(menu).toContainText('scroll@example.test');
+  await menu.getByRole('button', { name: 'Plans & pricing' }).click();
+  await expect(menu).toBeHidden();
+  await expect(page.getByText('Get More Traces', { exact: true })).toBeVisible();
+});
+
+test('dashboard More shows the existing social links', async ({ page }) => {
+  const trigger = page.getByRole('button', { name: 'More', exact: true });
+  await trigger.click();
+  const socials = page.getByRole('group', { name: 'Follow DesaynClaw' });
+  await expect(socials.getByRole('link')).toHaveText(['Facebook', 'Instagram', 'Founder on LinkedIn']);
+  await expect(socials.getByRole('link', { name: 'Instagram' })).toHaveAttribute('href', 'https://www.instagram.com/desaynclaw/');
+  const triggerBox = await trigger.boundingBox();
+  const menuBox = await socials.boundingBox();
+  expect(menuBox.x - triggerBox.x - triggerBox.width).toBeCloseTo(8, 0);
+  await page.keyboard.press('Escape');
+  await expect(socials).toBeHidden();
+});
+
+test('dashboard favorites survive reload and can be removed from the Favorites tab', async ({ page }) => {
+  const card = page.locator('.recent-card').filter({ hasText: 'Artwork 0' });
+  const star = card.getByRole('button', { name: 'Favorite project' });
+  const favorites = page.getByRole('button', { name: 'Favorites', exact: true });
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await favorites.click();
+  await expect(page.locator('.recent-card')).toHaveCount(1);
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await star.click();
+  await expect(page.getByText('Star a project to add it to Favorites.')).toBeVisible();
+});
+
+test('project actions copy the workspace URL and toggle Favorites', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async value => { sessionStorage.setItem('copied-project-url', value); },
+    } });
+  });
+  const card = page.locator('.recent-card').filter({ hasText: 'Artwork 0' });
+  const actions = card.getByRole('button', { name: 'Project actions' });
+  await actions.click();
+  const copyLink = card.getByRole('button', { name: 'Copy link' });
+  const cardBox = await card.boundingBox();
+  const menuBox = await copyLink.locator('..').boundingBox();
+  expect(menuBox.y).toBeGreaterThan(cardBox.y + cardBox.height);
+  expect(menuBox.x).toBeCloseTo((await actions.boundingBox()).x, 0);
+  await expect(card.getByText(/Created /)).toBeVisible();
+  await card.getByRole('button', { name: 'Copy link' }).click();
+  await expect(card.getByRole('status')).toHaveText('Link copied');
+  expect(await page.evaluate(() => sessionStorage.getItem('copied-project-url'))).toBe(new URL('/workspace/project-0', page.url()).href);
+  await card.getByRole('button', { name: 'Add to Favorites' }).click();
+  await expect(card.getByRole('button', { name: 'Remove from Favorites' })).toBeVisible();
+});
+
+test('dashboard can undo moving a project to Trash', async ({ page }) => {
+  const card = page.locator('.recent-card').filter({ hasText: 'Artwork 0' });
+  await card.getByRole('button', { name: 'Project actions' }).click();
+  await card.getByRole('button', { name: 'Move to Trash' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('Moved “Artwork 0” to Trash.')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(card).toBeVisible();
+});
+
+test('Expiring soon sorts by deadline and shows relative dates', async ({ page }) => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(12, 0, 0, 0);
+  const projects = [tomorrow.toISOString(), new Date(Date.now() + 1000 * 30).toISOString()]
+    .map((expires_at, i) => ({ id: `expiry-${i}`, name: `Deadline ${i}`, trace_type: 'mockup', expires_at }));
+  await page.route('**/rest/v1/projects?**', route => route.fulfill({ json: projects }));
+  await page.reload();
+  await page.getByRole('group', { name: 'Library filters' }).getByRole('button', { name: 'Expiring soon' }).click();
+  const cards = page.locator('.recent-card');
+  await expect(cards.first()).toContainText('Deadline 1');
+  await expect(cards.last()).toContainText('Expires tomorrow');
+});
+
+test('dashboard removes an expired project while the page stays open', async ({ page }) => {
+  const start = new Date('2026-12-07T12:00:00');
+  await page.clock.install({ time: start });
+  const expires_at = new Date(start.getTime() + 60_000).toISOString();
+  await page.route('**/rest/v1/projects?**', route => route.fulfill({ json: [
+    { id: 'near-deadline', name: 'Nearly expired', expires_at, trace_type: 'mockup' },
+  ] }));
+  await page.reload();
+  const card = page.locator('.recent-card').filter({ hasText: 'Nearly expired' });
+  await expect(card).toContainText('Expires today');
+  await page.clock.fastForward(90_000);
+  await expect(card).toHaveCount(0);
+});
+
+test('dashboard offers to connect an unlinked Google Drive account', async ({ page }) => {
+  const shortcut = page.getByRole('link', { name: 'Connect Google Drive' });
+  await expect(shortcut).toHaveAttribute('href', '/api/integrations/google-drive/connect?next=%2F');
+});
+
+test('dashboard opens the connected Google Drive exports folder in a new tab', async ({ page, context }) => {
+  const driveUrl = 'https://drive.google.com/drive/folders/exports-folder';
+  await page.route('**/api/integrations/status', route => route.fulfill({ json: { configured: { googleDrive: true }, googleDrive: { connected: true, rootFolderId: 'exports-folder', email: 'drive@example.test' } } }));
+  await context.route(driveUrl, route => route.fulfill({ body: 'Google Drive' }));
+  await page.reload();
+  const shortcut = page.getByRole('navigation', { name: 'Integrations' })
+    .getByRole('link', { name: 'Open Google Drive' });
+  await expect(shortcut).toContainText('drive@example.test');
+  const [driveTab] = await Promise.all([page.waitForEvent('popup'), shortcut.click()]);
+  await expect(driveTab).toHaveURL(driveUrl);
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+});
+
+test('garment Retry requests only the selected refunded side', async ({ page }) => {
+  const id = '180e473f-b413-43a7-9f55-3593f7896118';
+  const attemptId = '7a0a3d80-05a7-4501-8eb0-03fbb68ce61c';
+  const replacementId = '687c1032-5562-4fd2-9998-e4561389ce98';
+  let retried = false;
+  await page.route('**/api/garment-pair**', route => {
+    if (route.request().method() === 'PATCH') {
+      expect(route.request().postDataJSON()).toEqual({ id, side: 'front', attemptId });
+      retried = true;
+      return route.fulfill({ status: 202, json: { side: 'front', attemptId: replacementId } });
+    }
+    return route.fulfill({ json: { sides: [
+      { side: 'front', status: retried ? 'processing' : 'refunded', attemptId: retried ? replacementId : attemptId,
+        projectId: 'front-project', project: { id: 'front-project', trace_type: 'mockup', original_image_url: '/favicon.ico' } },
+      { side: 'back', status: 'refund_pending', projectId: 'back-project' },
+    ] } });
+  });
+  await page.goto(`/garment-pair/${id}?side=front`);
+  const retry = page.getByRole('button', { name: 'Retry Front · 1 Claw' });
+  await expect(page.getByRole('link', { name: 'Download front crop' })).toBeVisible();
+  await retry.click();
+  await expect(retry).toBeHidden();
+  expect(retried).toBe(true);
 });

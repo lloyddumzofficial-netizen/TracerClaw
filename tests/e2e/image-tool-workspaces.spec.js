@@ -346,31 +346,25 @@ for (const { width, motion } of [
   { width: 1440, motion: "reduce" },
   { width: 390, motion: "no-preference" },
 ]) {
-  test(`header logo appears after the hero scrolls away and returns to the top (${width}, ${motion})`, async ({ page }) => {
+  test(`dashboard brand and credits stay readable (${width}, ${motion})`, async ({ page }) => {
     await setup(page);
     await page.setViewportSize({ width, height: 1000 });
     await page.emulateMedia({ reducedMotion: motion });
-    await page.addInitScript(() => {
+    await page.addInitScript(userId => {
       localStorage.setItem("ai_disclaimer_seen", "1");
       localStorage.setItem("onboarding_seen", "1");
-    });
+      localStorage.setItem(`desaynclaw:orbit:last-seen:${userId}`, String(Date.now()));
+    }, user.id);
     await page.route("**/rest/v1/projects*", route => route.fulfill({ json: [] }));
     await page.goto("/");
-    const heroLogo = page.locator(".home-hero-shell").getByAltText("DesaynClaw Logo", { exact: true });
-    const headerLogo = page.locator(".home-topbar-brand");
-    await expect(heroLogo).toBeInViewport();
-    await expect(headerLogo).toBeHidden();
-    await expect(headerLogo).toHaveAttribute("tabindex", "-1");
-    const creditsX = (await page.locator(".home-credit-pill").boundingBox()).x;
-    await page.locator("#workspace-tools").scrollIntoViewIfNeeded();
-    await expect(heroLogo).not.toBeInViewport();
-    await expect(headerLogo).toBeVisible();
-    await expect(headerLogo).toHaveCSS("opacity", "1");
-    expect((await page.locator(".home-credit-pill").boundingBox()).x).toBeCloseTo(creditsX, 0);
-    await headerLogo.click();
-    await expect(heroLogo).toBeInViewport();
-    await expect(headerLogo).toBeHidden();
-    await expect(heroLogo).toBeFocused();
+    const dashboard = page.getByRole("region", { name: "Project dashboard" });
+    const brand = dashboard.getByRole("link", { name: "DesaynClaw dashboard" });
+    await expect(brand).toBeInViewport();
+    await expect(dashboard.getByRole("button", { name: /Claws available/ })).toBeInViewport();
+    await expect(brand).toHaveAttribute("href", "#start");
+    await brand.focus();
+    await expect(brand).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 }
 

@@ -33,7 +33,7 @@ async function startFinish(frontAttemptId, backAttemptId) {
 
 export async function processGarmentPair(frontAttemptId, backAttemptId) {
   "use workflow";
-  for (const attemptId of [frontAttemptId, backAttemptId]) {
+  for (const attemptId of [frontAttemptId, backAttemptId].filter(Boolean)) {
     let status;
     for (let poll = 0; poll < 180; poll++) {
       status = await advanceSide(attemptId);

@@ -257,6 +257,12 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await expect(setup.getByText("Crop ready", { exact: true })).toBeVisible();
   await expect(setup.getByAltText("Front torso crop", { exact: true })).toHaveCount(0);
   await expect(setup.getByRole("button", { name: "Browse file for back" })).toBeVisible();
+  await expect(setup.getByText("Draft saved on this device.")).toBeVisible();
+  await setup.getByRole("button", { name: "Close draft" }).click();
+  await page.reload();
+  const draftCard = page.locator(".recent-card").filter({ hasText: "Draft" });
+  await draftCard.getByRole("button", { name: /Draft.*Untitled Design/ }).click();
+  await expect(setup.getByRole("button", { name: "Browse file for back" })).toBeVisible();
   const backImage = await page.evaluateHandle(bytes => {
     const transfer = new DataTransfer();
     transfer.items.add(new File([new Uint8Array(bytes)], "back.png", { type: "image/png" }));
@@ -309,6 +315,7 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   });
   await page.route("**/rest/v1/projects?**", route => {
     const id = new URL(route.request().url()).searchParams.get("id")?.slice(3);
+    if (!id) return route.fallback();
     const url = `https://improvements.test/${id}.png`;
     return route.fulfill({ json: { id, trace_type: "mockup", garment_pair_role: id === "back-project" ? "back" : "front",
       generated_image_url: url, original_image_url: url } });
@@ -327,20 +334,26 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await backCrop.getByRole("button", { name: "Apply back crop" }).click();
   await expect(backCrop.getByRole("status").filter({ hasText: "Back crop ready" })).toBeVisible();
   await expect(generate).toBeEnabled();
-  await setup.getByRole("button", { name: "Close workspace chooser" }).click();
-  const discard = page.getByRole("dialog", { name: "Discard your crops?" });
-  await expect(discard).toBeVisible();
-  const discardBounds = await discard.boundingBox();
-  const viewport = page.viewportSize();
-  expect(discardBounds.x + discardBounds.width / 2).toBeCloseTo(viewport.width / 2, 0);
-  expect(discardBounds.y + discardBounds.height / 2).toBeCloseTo(viewport.height / 2, 0);
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(setup.getByText("Draft saved on this device.")).toBeVisible();
+  await setup.getByRole("button", { name: "Close draft" }).click();
+  await page.reload();
+  await draftCard.getByRole("button", { name: /Draft.*Untitled Design/ }).click();
   await expect(setup.getByAltText("Front torso crop", { exact: true })).toBeVisible();
   await expect(setup.getByAltText("Back torso crop", { exact: true })).toBeVisible();
   expect(submissions).toBe(0);
   await generate.click();
   await expect.poll(() => submissions).toBe(1);
   await expect(page.locator(".garment-workspace-ui .garment-canvas-pair")).toBeVisible();
+  expect(await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open("desaynclaw-garment-drafts", 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const count = db.transaction("drafts").objectStore("drafts").count();
+      count.onsuccess = () => { db.close(); resolve(count.result); };
+      count.onerror = () => { db.close(); reject(count.error); };
+    };
+  }))).toBe(0);
   const sidebar = page.locator('.garment-settings-dock[aria-label="AI Trace Settings"]');
   await expect(sidebar).not.toHaveAttribute("data-retracted", "true");
   await expect(page.getByLabel("Front Flat Extract progress")).toBeVisible();
@@ -450,9 +463,9 @@ test("homepage only highlights and accepts image drops inside the upload box", a
     localStorage.setItem("ai_disclaimer_seen", "true");
   });
   await page.goto("/");
-  const upload = page.getByRole("region", { name: "Upload files" });
-  const outside = upload.locator("header");
-  const zone = upload.locator("[data-drag-active]");
+  const dashboard = page.getByRole("region", { name: "Project dashboard" });
+  const outside = dashboard.locator("header").first();
+  const zone = dashboard.getByRole("region", { name: "Upload files" });
   const chooser = page.getByText("What are you creating?", { exact: true });
   await expect(zone).toBeVisible();
   const image = await page.evaluateHandle(() => {
@@ -639,24 +652,16 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   const projectCard = page.getByRole("button", { name: /Project 0/ });
   await expect(projectCard).toBeVisible();
   expect(await measureThumbnails()).toEqual(loadingBounds);
-  await expect(page.locator(".home-hero-inner")).toHaveCSS("max-width", "1200px");
-  const topSpacing = await page.locator(".home-hero-inner").evaluate(element => parseFloat(getComputedStyle(element).paddingBlockStart));
-  expect(topSpacing).toBeGreaterThanOrEqual(24);
-  expect(topSpacing).toBeLessThanOrEqual(36);
-  expect(loadingBounds[0].width).toBeGreaterThan(175);
-  expect(loadingBounds[0].width).toBeLessThan(195);
-  await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toHaveCSS("height", "36px");
-  await expect(page.locator(".recent-privacy-note")).toContainText("Projects are private and permanently deleted after 3 days.");
-  await expect(page.locator(".recent-projects > .recent-grid")).toHaveCSS("gap", "6px");
-  const upload = page.getByRole("region", { name: "Upload files" });
-  const uploadWidth = await upload.evaluate(element => element.getBoundingClientRect().width / element.parentElement.getBoundingClientRect().width);
-  expect(uploadWidth).toBeCloseTo(1, 2);
-  const uploadBottom = await upload.evaluate(element => element.getBoundingClientRect().bottom);
-  const gridBottom = await page.locator(".recent-projects > .recent-grid").evaluate(element => element.getBoundingClientRect().bottom);
-  expect(Math.abs(uploadBottom - gridBottom)).toBeLessThan(2);
+  expect(loadingBounds[0].width).toBeGreaterThanOrEqual(220);
+  await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toHaveCSS("height", "42px");
+  await expect(page.locator(".recent-privacy-note")).toContainText("Private projects · Auto-delete after 3 days");
+  await expect(page.locator(".recent-privacy-note").getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
+  await expect(page.locator(".recent-projects > .recent-grid")).toHaveCSS("gap", "16px");
+  await expect(projectCard.locator(".recent-info")).toHaveCSS("border-top-style", "none");
   const newProject = page.locator(".hero-action-bar").getByRole("button", { name: "New Project", exact: true });
   await expect(newProject).toHaveCSS("background-image", "none");
-  await expect(newProject).toHaveCSS("background-color", "rgb(244, 244, 241)");
+  await expect(newProject).toHaveCSS("background-color", "rgb(255, 215, 0)");
+  await expect(newProject).toHaveCSS("border-top-left-radius", "999px");
   await newProject.click();
   const workspacePicker = page.getByRole("dialog", { name: "Choose a workspace" });
   expect(await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
@@ -682,10 +687,9 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   await page.setViewportSize(desktopViewport);
   await page.keyboard.press("Escape");
   await expect(workspacePicker).toBeHidden();
-  await expect(page.getByRole("button", { name: "Browse File" })).toHaveCSS("border-top-color", "rgb(203, 208, 220)");
   await expect(projectCard.locator(".recent-project-created")).toHaveAttribute("datetime", projects[0].created_at);
   const picker = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Browse File" }).click();
+  await page.getByRole("button", { name: "Upload image", exact: true }).click();
   await picker;
   const designPicker = page.waitForEvent("filechooser");
   await page.locator(".hero-action-bar").getByRole("button", { name: "Design Extract", exact: true }).click();

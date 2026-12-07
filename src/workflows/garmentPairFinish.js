@@ -24,7 +24,7 @@ async function finishWithRateLimitRetry(attemptId, stage) {
 
 export async function processGarmentPairFinish(frontAttemptId, backAttemptId) {
   "use workflow";
-  for (const attemptId of [frontAttemptId, backAttemptId]) {
+  for (const attemptId of [frontAttemptId, backAttemptId].filter(Boolean)) {
     try {
       if (await finishWithRateLimitRetry(attemptId, "hd")) await finishWithRateLimitRetry(attemptId, "svg");
     } catch (error) {

@@ -8,8 +8,6 @@ const REVEAL_SECTIONS = [
   '.home-content-frame > [aria-labelledby="workspace-features-heading"]',
   ".home-content-frame > .desktop-tools-shelf",
   ".home-content-frame .guest-landing-example",
-  ".home-content-frame > .edu-demo-section",
-  ".home-content-frame > .edu-cards-section",
   ".home-content-frame > .how-it-works-section",
   ".home-content-frame > .homepage-tutorial-section",
   ".home-content-frame > .product-features-section",

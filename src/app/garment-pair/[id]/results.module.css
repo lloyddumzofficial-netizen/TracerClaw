@@ -53,6 +53,9 @@
   text-decoration: none;
 }
 .failureAction:focus-visible { outline: 2px solid #F4F4F1; outline-offset: 2px; }
+.failureActions button.failureAction { background: #F4F4F1; color: #111315; cursor: pointer; }
+.failureActions button:disabled { opacity: .6; cursor: default; }
+.failureActions [role="alert"] { flex-basis: 100%; color: var(--dc-warning); }
 @media (max-width: 900px) {
   .sides button { min-width: 64px; padding-inline: 8px; }
 }

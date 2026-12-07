@@ -259,7 +259,10 @@ test('signed-in homepage keeps one controller through project modal and header r
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
   const reference = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split('.')[0];
   const session = { access_token: `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: user.id, exp: Math.floor(Date.now()/1000)+3600 })}.test`, refresh_token: 'test', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now()/1000)+3600, user };
-  await page.addInitScript(({ key, value }) => { document.cookie = `${key}=base64-${value}; path=/; SameSite=Lax`; }, { key: `sb-${reference}-auth-token`, value: encode(session) });
+  await page.addInitScript(({ key, value, id }) => {
+    document.cookie = `${key}=base64-${value}; path=/; SameSite=Lax`;
+    localStorage.setItem(`desaynclaw:orbit:last-seen:${id}`, String(Date.now()));
+  }, { key: `sb-${reference}-auth-token`, value: encode(session), id: user.id });
   await page.route('**/auth/v1/**', route => route.fulfill({ json: user }));
   await page.route('**/rest/v1/**', route => route.fulfill({ json: route.request().url().includes('/projects') ? [] : { credits: 8 } }));
   await page.route('**/api/referrals/status', route => route.fulfill({ json: { enabled: false } }));
@@ -267,20 +270,15 @@ test('signed-in homepage keeps one controller through project modal and header r
   await ready(page);
   await expect(page.locator('.has-guest-home')).toHaveCount(0);
   await expect(page.locator('[data-hero-horizon]')).toHaveCount(0);
-  await expect(page.locator('.home-hero-shell')).toHaveCSS('background-color', 'rgb(8, 9, 10)');
-  await expect(page.locator('.home-hero-shell')).toHaveCSS('background-image', 'none');
-  const trustRail = page.locator('.signed-in-trust-marquee .marquee-content');
-  await page.locator('.signed-in-trust-marquee').scrollIntoViewIfNeeded();
-  for (const reducedMotion of ['no-preference', 'reduce']) {
-    await page.emulateMedia({ reducedMotion });
-    await page.locator('.signed-in-trust-marquee').hover();
-    const position = () => trustRail.evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
-    const initial = await position();
-    await expect.poll(async () => Math.abs((await position()) - initial)).toBeGreaterThan(2);
-    await expect(trustRail).toHaveCSS('animation-play-state', 'running');
-    if (reducedMotion === 'reduce') await expect(trustRail).toHaveCSS('animation-duration', '60s');
-  }
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const dashboard = page.getByRole("region", { name: "Project dashboard" });
+  await expect(dashboard).toHaveCSS('background-color', 'rgb(11, 11, 11)');
+  await expect(dashboard).toHaveCSS('background-image', 'none');
+  await expect(page.locator('.home-content-frame')).toHaveCount(0);
+  await dashboard.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  const tutorial = page.getByRole('dialog', { name: 'Tutorial' });
+  await expect(tutorial).toBeVisible();
+  await tutorial.getByRole('button', { name: 'Close tutorial' }).click();
+  await expect(tutorial).toBeHidden();
   const create = page.getByRole('button', { name: 'New Project', exact: false }).first();
   await create.click();
   await expect(page.getByRole('heading', { name: 'What are you creating?' })).toBeVisible();
@@ -288,7 +286,7 @@ test('signed-in homepage keeps one controller through project modal and header r
   await expect(page.getByRole('heading', { name: 'What are you creating?' })).toBeHidden();
   await page.mouse.move(30, 400);
   await page.mouse.wheel(0, 800);
-  const top = page.getByRole('button', { name: 'Return to the top of your workspace' });
+  const top = dashboard.getByRole('link', { name: 'DesaynClaw dashboard' });
   await expect(top).toBeVisible();
   await top.click();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(2);

@@ -7,7 +7,7 @@ import styles from "./OrbitAnnouncement.module.css";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const sessionViews = new Map();
 
-export default function OrbitAnnouncement({ userId, blocked }) {
+export default function OrbitAnnouncement({ userId, blocked, onTools, onTutorial }) {
   const dialogRef = useRef(null);
   const [showVideo, setShowVideo] = useState(false);
 
@@ -80,10 +80,10 @@ export default function OrbitAnnouncement({ userId, blocked }) {
         <h2 id="orbit-announcement-title">DesaynClaw Orbit</h2>
         <p className={styles.lead}>Extract flat artwork, separate design elements, and convert logos into editable SVGs.</p>
         <p>Start with a garment mockup, logo, or flat design. Clean up the background, upscale the details, and export artwork for printing or further edits.</p>
-        <a href="#workspace-tools" onClick={close} className={styles.action}>
+        <button type="button" onClick={() => { close(); onTools(); }} className={styles.action}>
           Explore the tools <ArrowRight size={16} aria-hidden="true" />
-        </a>
-        <a href="#how-desaynclaw-works" onClick={close} className={styles.secondary}>Watch the walkthrough</a>
+        </button>
+        <button type="button" onClick={() => { close(); onTutorial(); }} className={styles.secondary}>Watch the walkthrough</button>
       </div>
     </dialog>
   );

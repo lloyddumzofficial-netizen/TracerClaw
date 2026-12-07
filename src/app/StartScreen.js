@@ -21,12 +21,14 @@ import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
+import { deleteGarmentPairDraft, listGarmentPairDrafts, saveGarmentPairDraft } from "@/lib/garmentPairDrafts";
 
-import { ImageIcon as ImageIcon, MonitorIcon as Monitor, SignInIcon as LogIn, FilePlusIcon as FilePlus, UserIcon as User, TrashIcon as Trash2, SignOutIcon as LogOut, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, PlayIcon as Play, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, GiftIcon as Gift, CloudArrowUpIcon as CloudUpload, PrinterIcon, StarIcon, ShieldCheckIcon, MagicWandIcon } from "@phosphor-icons/react/ssr";
+import { ImageIcon as ImageIcon, MonitorIcon as Monitor, TrashIcon as Trash2, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, PrinterIcon, StarIcon, ShieldCheckIcon, MagicWandIcon } from "@phosphor-icons/react/ssr";
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 import "./home.css";
 import actionStyles from "@/components/marketing/HomepageAction.module.css";
+import projectDashboardStyles from "@/components/marketing/ProjectDashboard.module.css";
 import dashboardStyles from "@/components/marketing/MemberDashboard.module.css";
 
 // ─── Components ───────────────────────────────────────────────────────────────
@@ -35,20 +37,18 @@ import NewProjectModal from "@/components/marketing/NewProjectModal";
 import WorkspaceToolThumbnail from "@/components/marketing/WorkspaceToolThumbnail";
 import toolsShelfStyles from "@/components/marketing/DesktopToolsShelf.module.css";
 import OnboardingModal from "@/components/marketing/OnboardingModal";
-import RecentProjects from "@/components/marketing/RecentProjects";
+import MemberProjectDashboard from "@/components/marketing/MemberProjectDashboard";
 import { HOME_VIEW_HINT_KEY } from "@/lib/homeViewHint";
 import OrbitAnnouncement from "@/components/marketing/OrbitAnnouncement";
-import EduSection from "@/components/marketing/EduSection";
 import BeforeAfterSlider from "@/components/marketing/BeforeAfterSlider";
 import FAQSection from "@/components/marketing/FAQSection";
 import AIDisclaimerModal from "@/components/marketing/AIDisclaimerModal";
-import TestimonialSection from "@/components/marketing/TestimonialSection";
+import WorkflowExamplesSection from "@/components/marketing/WorkflowExamplesSection";
 import GuestHomepageHero, { GuestHomepageConversionSections } from "@/components/marketing/GuestHomepageHero";
 import WorkspaceFeatureGrid from "@/components/marketing/WorkspaceFeatureGrid";
 import ProductionOverview from "@/components/marketing/ProductionOverview";
+import ProductFeaturesSection from "@/components/marketing/ProductFeaturesSection";
 import GarmentSamplePreview from "@/components/marketing/GarmentSamplePreview";
-import HomeHeaderBrand from "@/components/marketing/HomeHeaderBrand";
-import HomeTrustMarquee from "@/components/marketing/HomeTrustMarquee";
 import HomepageTutorialSection from "@/components/marketing/HomepageTutorialSection";
 import WorkspaceShowcase from "@/components/marketing/WorkspaceShowcase";
 import ReferralModal from "@/components/marketing/ReferralModal";
@@ -338,193 +338,14 @@ function HowItWorksSection() {
   );
 }
 
-function ProductFeaturesSection({ publicStats, onNewProject, onUpscale, onBgRemover }) {
-  const completed = Number.isFinite(publicStats.completedExtractions)
-    ? publicStats.completedExtractions.toLocaleString()
-    : "--";
-
-  return (
-    <section id="tools" className="product-features-section" aria-label="DesaynClaw product features">
-      <div className="product-features-heading">
-        <h2>Product Features</h2>
-        <p>Clean production tools for converting mockups, logos, and photos into usable print-ready files.</p>
-      </div>
-
-      <div className="product-features-grid">
-        <article className="feature-card feature-card-tall">
-          <div className="feature-icon-stack">
-            <div className="feature-icon-badge">
-              <img src="/favicon-feature.png" alt="" loading="lazy" />
-            </div>
-          </div>
-          <div className="feature-card-copy">
-            <h3>AI Production Workspace</h3>
-            <p>
-              Start from a raster image, isolate the artwork, clean the output, and prepare downloadable files without jumping between tools.
-            </p>
-          </div>
-          <div className="feature-card-actions">
-            <button type="button" onClick={onNewProject}>
-              <FilePlus size={14} />
-              New Project
-            </button>
-            <span className="feature-toggle" aria-hidden="true" />
-          </div>
-        </article>
-
-        <article className="feature-card feature-card-mini feature-card-tools">
-          <div>
-            <h3>Tools Connected</h3>
-            <p>Vectorize, Upscale, BG Remove</p>
-          </div>
-          <div className="feature-tool-row" aria-label="DesaynClaw tools">
-            <span><ImageIcon size={15} /></span>
-            <span><Scissors size={15} /></span>
-            <span><Monitor size={15} /></span>
-          </div>
-        </article>
-
-        <article className="feature-card feature-card-metric">
-          <strong>4K</strong>
-        </article>
-
-        <article className="feature-card feature-card-mini">
-          <div className="feature-card-inline">
-            <div>
-              <h3>Production Focus</h3>
-              <p>SVG, PNG, ZIP exports</p>
-            </div>
-            <span className="feature-pill">Print Ready</span>
-          </div>
-          <div className="feature-percent">98%</div>
-          <div className="feature-card-foot">
-            <span>Clean handoff</span>
-            <span>Fast revisions</span>
-          </div>
-        </article>
-
-        <article className="feature-card feature-card-mini feature-card-copy-only">
-          <h3>Client Delivery</h3>
-          <p>Send polished files for sublimation, branding, and apparel work with fewer manual cleanup steps.</p>
-        </article>
-
-        <article className="feature-card feature-card-wide">
-          <div>
-            <h3>Workspace Shortcuts</h3>
-            <p>Move faster through common production tasks.</p>
-          </div>
-          <div className="feature-key-row" aria-label="Workspace actions">
-            <button type="button" onClick={onUpscale}>Upscale</button>
-            <span>+</span>
-            <button type="button" onClick={onBgRemover}>Remove BG</button>
-          </div>
-          <div className="feature-stat-strip">
-            <span>{completed} extractions completed</span>
-            <span>Auto-delete after 3 days</span>
-          </div>
-        </article>
-      </div>
-    </section>
-  );
-}
-
-function AnimatedCounter({ value }) {
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    if (!Number.isFinite(value)) return;
-
-    const target = Math.max(0, value);
-    const start = count;
-    const distance = target - start;
-
-    if (distance === 0) return;
-
-    const duration = 2500; // 2.5 seconds
-    let startTime = null;
-    let frameId = null;
-
-    const animate = (timestamp) => {
-      if (!startTime) startTime = timestamp;
-      const progress = timestamp - startTime;
-      const percentage = Math.min(progress / duration, 1);
-
-      const easeOut = percentage === 1 ? 1 : 1 - Math.pow(2, -10 * percentage);
-
-      setCount(Math.round(start + (distance * easeOut)));
-
-      if (progress < duration) {
-        frameId = requestAnimationFrame(animate);
-      }
-    };
-
-    frameId = requestAnimationFrame(animate);
-
-    return () => {
-      if (frameId) cancelAnimationFrame(frameId);
-    };
-  }, [value]);
-
-  return (
-    <div className="extraction-counter" style={{
-      marginTop: "60px",
-      padding: "56px 40px",
-      background: "linear-gradient(180deg, rgba(14,14,14,0) 0%, rgba(18,18,18,0.85) 100%)",
-      borderTop: "1px solid rgba(255,255,255,0.07)",
-      borderBottom: "1px solid rgba(255,255,255,0.05)",
-      textAlign: "center",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      gap: "22px"
-    }}>
-      {/* Monochrome Glass Pill Badge */}
-      <div style={{
-        color: "rgba(255,255,255,0.72)",
-        fontSize: "10.5px",
-        fontWeight: "700",
-        letterSpacing: "0.18em",
-        textTransform: "uppercase",
-        background: "linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.02) 100%)",
-        border: "1px solid rgba(255,255,255,0.13)",
-        padding: "6px 18px",
-        borderRadius: "100px",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 4px 14px rgba(0,0,0,0.35)"
-      }}>
-        Trusted Nationwide
-      </div>
-
-      {/* White-to-dark-grey metallic gradient number */}
-      <div style={{
-        fontSize: "clamp(88px, 9vw, 118px)",
-        fontWeight: "600",
-        fontFamily: "var(--font-manrope), 'Segoe UI', Arial, sans-serif",
-        background: "linear-gradient(160deg, #ffffff 0%, #d4d4d8 38%, #71717a 80%)",
-        WebkitBackgroundClip: "text",
-        WebkitTextFillColor: "transparent",
-        lineHeight: "1.05",
-        letterSpacing: "-2px",
-        filter: "drop-shadow(0px 8px 22px rgba(0,0,0,0.45))"
-      }}>
-        {Number.isFinite(value) ? count.toLocaleString() : "--"}
-      </div>
-
-      {/* Description */}
-      <div style={{ color: "rgba(255,255,255,0.42)", fontSize: "15px", maxWidth: "400px", lineHeight: "1.65", fontWeight: "400" }}>
-        Real completed SVG extractions from DesaynClaw projects.
-      </div>
-    </div>
-  );
-}
-
 export default function StartScreen({ initialDesignExtractAvailable }) {
   const router = useAppRouter();
   const supabase = useMemo(() => createClient(), []);
   const isMobileDevice = useIsMobileDevice();
   const fileInputRef = useRef(null);
   const designFileInputRef = useRef(null);
+  const tutorialDialog = useRef(null);
   const homeRootRef = useRef(null);
-  const heroLogoRef = useRef(null);
   const publicStatsFetchRef = useRef({ inFlight: false, lastFetchAt: 0 });
   const projectLoadRef = useRef({ generation: 0, owner: null });
   const paymentReturnHandledRef = useRef(false);
@@ -537,6 +358,44 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   const [recentProjects, setRecentProjects] = useState([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [user, setUser] = useState(null);
+  const [pairDrafts, setPairDrafts] = useState([]);
+  const [initialPairDraft, setInitialPairDraft] = useState(null);
+  const ownerId = user?.id;
+  const localPairDrafts = pairDrafts.filter(draft => draft.owner === ownerId);
+
+  useEffect(() => {
+    if (!ownerId) return;
+    let active = true;
+    listGarmentPairDrafts(ownerId).then(drafts => {
+      if (active) setPairDrafts(current => [...drafts.filter(draft => !current.some(item => item.id === draft.id)), ...current]);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [ownerId]);
+
+  const persistPairDraft = useCallback(async draft => {
+    if (!ownerId) return;
+    const project = {
+      ...draft,
+      owner: ownerId,
+      name: draft.name?.trim() || "Untitled Design",
+      expires_at: new Date(Date.parse(draft.created_at) + 3 * 24 * 60 * 60 * 1000).toISOString(),
+      trace_type: "mockup",
+      pairDraft: true,
+    };
+    await saveGarmentPairDraft(project);
+    setPairDrafts(current => [...current.filter(item => item.id !== project.id || item.owner !== ownerId), project]);
+  }, [ownerId]);
+
+  const removePairDraft = useCallback(async id => {
+    if (!ownerId) return;
+    await deleteGarmentPairDraft(ownerId, id);
+    setPairDrafts(current => current.filter(draft => draft.id !== id || draft.owner !== ownerId));
+  }, [ownerId]);
+
+  const dashboardProjects = [
+    ...recentProjects,
+    ...localPairDrafts.filter(draft => !recentProjects.some(project => project.id === draft.id)),
+  ].sort((first, second) => Date.parse(second.created_at) - Date.parse(first.created_at));
   const [returningToDashboard] = useState(() => lastHomeViewWasMember);
   const showDashboardPlaceholder = returningToDashboard && !user && isLoadingProjects;
   useEffect(() => {
@@ -629,14 +488,14 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   const [projectToDelete, setProjectToDelete] = useState(null);
 
   // ─── Public Stats State ─────────────────────────────────────────────────────
-  const [publicStats, setPublicStats] = useState({ totalUsers: 0, completedExtractions: null, reviewCount: 0, avatars: [] });
+  const [publicStats, setPublicStats] = useState({ totalUsers: 0, reviewCount: 0, avatars: [] });
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState("");
   const [openMenuId, setOpenMenuId] = useState(null);
 
   // ─── Initialization ─────────────────────────────────────────────────────────
 
-  const scrollToHomeSection = useHomepageMotion({
+  useHomepageMotion({
     rootRef: homeRootRef,
     view: showDashboardPlaceholder ? "returning" : user ? "member" : "guest",
     blocked: Boolean(showModal || showTopUpModal || showLoginModal || showReferralModal
@@ -925,7 +784,6 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           if (cached && Number.isFinite(cached.totalUsers)) {
             setPublicStats({
               totalUsers: cached.totalUsers || 0,
-              completedExtractions: Number.isFinite(cached.completedExtractions) ? cached.completedExtractions : 0,
               reviewCount: cached.reviewCount || 0,
               avatars: cached.avatars || []
             });
@@ -946,7 +804,6 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           if (data.success) {
             const nextStats = {
               totalUsers: data.totalUsers || 0,
-              completedExtractions: Number.isFinite(data.completedExtractions) ? data.completedExtractions : 0,
               reviewCount: data.reviewCount || 0,
               avatars: data.avatars || []
             };
@@ -1095,7 +952,15 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   // ─── Project Actions ────────────────────────────────────────────────────────
   const saveRename = async (e, id) => {
     e.stopPropagation();
-    if (!editValue.trim() || editValue === recentProjects.find(p => p.id === id).name) {
+    const draft = localPairDrafts.find(item => item.id === id);
+    if (draft && !recentProjects.some(project => project.id === id)) {
+      if (!editValue.trim()) return;
+      try { await persistPairDraft({ ...draft, name: editValue }); }
+      catch { toast.error("Could not rename the saved draft."); }
+      setEditingId(null);
+      return;
+    }
+    if (!editValue.trim() || editValue === recentProjects.find(p => p.id === id)?.name) {
       setEditingId(null);
       return;
     }
@@ -1123,6 +988,13 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   const deleteProject = async () => {
     if (!projectToDelete) return;
     const id = projectToDelete.id;
+    if (projectToDelete.pairDraft) {
+      try {
+        await removePairDraft(id);
+        setProjectToDelete(null);
+      } catch { toast.error("Could not delete the saved draft."); }
+      return;
+    }
     if (projectToDelete.trace_type === "design_extract") forgetDesignProject(id);
     setRecentProjects(prev => prev.filter(p => p.id !== id));
     setProjectToDelete(null);
@@ -1287,239 +1159,90 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   }
 
   return (
-    <div ref={homeRootRef} id="start" className={`start-screen-container ${motionStyles.root}${user ? ` ${dashboardStyles.root}` : " has-guest-home"}`} onDragOver={preventOutsideFileDrop} onDrop={preventOutsideFileDrop} onClick={() => setOpenMenuId(null)}>
-      {user && <h1 style={{ position: "absolute", width: "1px", height: "1px", padding: 0, margin: "-1px", overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 }}>
-        DesaynClaw AI Vector Tracer and Sublimation Design Extractor
-      </h1>}
-      {/* Top Navigation Bar */}
-      {user && <header className="home-topbar">
-
-        <div className="home-topbar-inner">
-          <HomeHeaderBrand heroLogoRef={heroLogoRef} scrollRootRef={homeRootRef} onReturnTop={() => scrollToHomeSection(0)} />
-
-          {/* Right: Auth & Credits */}
-          <div className="home-account-actions">
-            {user ? (
-              <>
-                <button
-                  className="home-tutorial-button"
-                  type="button"
-                  onClick={() => scrollToHomeSection("how-desaynclaw-works")}
-                  aria-label="Scroll to the DesaynClaw tutorial"
-                >
-                  <Play size={13} weight="fill" aria-hidden="true" /> Tutorial <span>5 min</span>
-                </button>
-                {isReferralProgramEnabled && (
-                  <button
-                    className="home-referral-button"
-                    type="button"
-                    onClick={openReferralModal}
-                    aria-label="Open Refer and Earn"
-                  >
-                    <Gift size={14} aria-hidden="true" />
-                    <span>Refer &amp; Earn</span>
-                  </button>
-                )}
-                {/* Premium Credits Badge */}
-                <button
-                  className="home-credit-pill"
-                  type="button"
-                  onClick={() => { setTopUpInitialTab("plans"); setShowTopUpModal(true); }}
-                  aria-label={`${credits === null ? "Claw balance unavailable" : `${credits} Claws available`}${unreadReferralRewards > 0 ? `. ${unreadReferralRewards} new referral reward${unreadReferralRewards > 1 ? "s" : ""}` : ". Add more Claws"}`}
-                >
-                  <img src="/new-logo/claw-credit-v2.svg" alt="Claws" style={{ width: "14px", height: "14px", objectFit: "contain" }} />
-                  <span className="home-credit-count">{credits ?? "—"}</span>
-                  <span className="home-credit-label">Claws</span>
-                  {unreadReferralRewards > 0 && (
-                    <span className="home-credit-reward-badge" aria-hidden="true">
-                      +{unreadReferralRewards}
-                    </span>
-                  )}
-                </button>
-
-                {/* Profile Pill */}
-                <div className="home-profile-pill">
-                  {user.user_metadata?.avatar_url ? (
-                    <img src={user.user_metadata.avatar_url} referrerPolicy="no-referrer" alt="" />
-                  ) : <div className="home-profile-placeholder"><User size={14} aria-hidden="true" /></div>}
-                  <span>{user.user_metadata?.full_name?.split(' ')[0] || user.email?.split('@')[0]}</span>
-                </div>
-
-                {/* Logout Icon Button */}
-                <button className="home-logout-button" type="button" onClick={handleLogout} title="Log out" aria-label="Log out">
-                  <LogOut size={18} />
-                </button>
-              </>
-            ) : (
-              <button onClick={handleLogin} className="start-btn" style={{ background: "#FFD700", color: "#000", borderColor: "#FFD700", display: "flex", alignItems: "center", gap: "8px", fontWeight: "bold", padding: "8px 16px", borderRadius: "0", textTransform: "uppercase", letterSpacing: "1px" }}>
-                <LogIn size={16} /> Log In
-              </button>
-            )}
-          </div>
-        </div>
-      </header>}
-
-      {/* FULL WIDTH HERO SECTION */}
-      {!user && (
-        <GuestHomepageHero
-          onStart={handleLogin}
-          publicStats={publicStats}
+    <div ref={homeRootRef} id="start" className={`start-screen-container ${motionStyles.root}${user ? " has-member-dashboard" : " has-guest-home"}`} onDragOver={preventOutsideFileDrop} onDrop={preventOutsideFileDrop} onClick={() => setOpenMenuId(null)}>
+      {user ? (
+        <MemberProjectDashboard
+          key={`dashboard:${user.id}`}
+          user={user}
+          credits={credits}
+          unreadReferralRewards={unreadReferralRewards}
+          designExtractEnabled={designExtractEnabled}
+          isReferralProgramEnabled={isReferralProgramEnabled}
+          isUploading={isUploading}
+          onNewProject={() => {
+            if (requireDesktopTool()) return;
+            setInitialProjectCategory(null);
+            setShowModal(true);
+          }}
+          onUpload={() => { if (!requireDesktopTool()) fileInputRef.current?.click(); }}
+          onDesignExtract={() => { if (!requireDesktopTool()) designFileInputRef.current?.click(); }}
+          onTutorial={() => tutorialDialog.current?.showModal()}
+          onUpscale={() => { if (!requireDesktopTool()) router.push("/upscale"); }}
+          onReferral={openReferralModal}
+          onTopUp={() => { setTopUpInitialTab("plans"); setShowTopUpModal(true); }}
+          onLogout={handleLogout}
+          uploadDropZone={{
+            "data-drag-active": isDraggingUpload,
+            onDragEnter: handleUploadDrag,
+            onDragOver: handleUploadDrag,
+            onDragLeave: event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setIsDraggingUpload(false);
+            },
+            onDrop: event => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setIsDraggingUpload(false);
+              if (isUploading) return;
+              const file = Array.from(event.dataTransfer.files).find(isDashboardImage);
+              if (file) openModalWithFile(file);
+            },
+          }}
+          projectManager={{
+            isLoadingProjects,
+            recentProjects: dashboardProjects,
+            editingId,
+            editValue,
+            setEditValue,
+            openMenuId,
+            setOpenMenuId,
+            onNavigate: (project, workspace) => {
+              if (project.pairDraft) {
+                if (requireDesktopTool()) return;
+                setModalProjectName(project.name);
+                setModalTraceType(project.mode);
+                setInitialPairDraft(project);
+                setShowModal(true);
+                return;
+              }
+              if (project.trace_type === "design_extract") seedDesignPreview(user.id, project);
+              router.openProject(getProjectWorkspacePath(project), { name: project.name || "Untitled Design", workspace });
+            },
+            onPrefetch: project => {
+              if (project.trace_type !== "design_extract") return;
+              router.prefetch(getProjectWorkspacePath(project));
+              prefetchDesignProject(user.id, project);
+            },
+            onStartEditing: (event, project) => {
+              event.stopPropagation();
+              setOpenMenuId(null);
+              setEditingId(project.id);
+              setEditValue(project.name || "Untitled Design");
+            },
+            onCancelEditing: event => { event.stopPropagation(); setEditingId(null); },
+            onSaveRename: saveRename,
+            onConfirmDelete: (event, project) => { event.stopPropagation(); setProjectToDelete(project); },
+          }}
         />
+      ) : (
+        <GuestHomepageHero onStart={handleLogin} publicStats={publicStats} />
       )}
-      {user && <div className="home-hero-shell" style={{ position: "relative", width: "calc(100% + 40px)", marginLeft: "-20px", marginRight: "-20px", background: "#1a1a1a", paddingTop: "100px", paddingBottom: "40px", color: "#fff" }}>
-        <div className="home-hero-inner" style={{ maxWidth: "1176px", margin: "0 auto", padding: "0 20px", position: "relative", zIndex: 2 }}>
-
-          <div className="hero-section" style={{ justifyContent: "flex-start", margin: 0 }}>
-            {/* LOGO AND UPLOAD BOX (ALWAYS VISIBLE) */}
-            <div className="hero-left" style={{ margin: "0" }}>
-              <div className="start-logo" style={{ marginBottom: "20px", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <img ref={heroLogoRef} tabIndex={-1} src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw Logo" style={{ maxWidth: "100%", height: "auto", margin: 0 }} />
-
-                {/* Description */}
-                <p className="hero-copy" style={{ fontSize: "15px", color: "rgba(255,255,255,0.55)", textAlign: "center", marginTop: "5px", maxWidth: "500px", lineHeight: "1.65", textWrap: "balance", fontWeight: "400" }}>
-                  Instantly transform your raster images (PNG, JPG) into ultra-clean, scalable vector graphics (SVG) using our advanced AI neural engine.
-                </p>
-              </div>
-
-              <div className="hero-action-bar">
-                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } router.push("/bg-remover"); }} disabled={isUploading}>
-                  <Scissors size={15} /> BG Remover
-                </button>
-                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } fileInputRef.current.click(); }} disabled={isUploading}>
-                  {isUploading ? <><Monitor size={15} className="animate-pulse" /> Uploading...</> : <><Monitor size={15} /> Open PC</>}
-                </button>
-                <button type="button" className="start-btn" onClick={event => {
-                  event.stopPropagation();
-                  if (!requireDesktopTool()) designFileInputRef.current?.click();
-                }} disabled={isUploading || !designExtractEnabled}>
-                  <Layers size={15} /> Design Extract
-                </button>
-                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } router.push('/upscale'); }} disabled={isUploading}>
-                  <ImageIcon size={15} /> Image Upscale
-                </button>
-                <button type="button" className="start-btn" onClick={(e) => { e.stopPropagation(); if (requireDesktopTool()) return; if (!user) { setShowLoginModal(true); return; } setInitialProjectCategory(null); setShowModal(true); }} disabled={isUploading}>
-                  {isUploading ? <><Monitor size={15} className="animate-pulse" /> Creating...</> : <><FilePlus size={15} /> New Project</>}
-                </button>
-              </div>
-
-              <section className={dashboardStyles.uploadCard} aria-label="Upload files">
-                <header className={dashboardStyles.uploadHeading}>
-                  <span><CloudUpload size={19} weight="duotone" aria-hidden="true" /></span>
-                  <div><h2>Upload files</h2><p>Select an image to start a project.</p></div>
-                </header>
-                <div className={dashboardStyles.dropZone} data-drag-active={isDraggingUpload}
-                  onDragEnter={handleUploadDrag}
-                  onDragOver={handleUploadDrag}
-                  onDragLeave={event => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) setIsDraggingUpload(false);
-                  }}
-                  onDrop={event => {
-                    if (!event.dataTransfer.types.includes("Files")) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setIsDraggingUpload(false);
-                    if (isUploading) return;
-                    const file = Array.from(event.dataTransfer.files).find(isDashboardImage);
-                    if (file) openModalWithFile(file);
-                  }}>
-                  <CloudUpload size={28} weight="duotone" aria-hidden="true" />
-                  <div><p>Choose a file or drag &amp; drop it here</p><small>PNG, JPG, JPEG, and WebP</small></div>
-                  <button type="button" disabled={isUploading} onClick={event => {
-                    event.stopPropagation();
-                    if (!requireDesktopTool()) fileInputRef.current.click();
-                  }}>{isUploading ? "Uploading…" : "Browse File"}</button>
-                </div>
-              </section>
-            </div>
-
-            {/* RIGHT PANEL — Recent Projects (logged in) OR Sample Extractions (guest) */}
-            {user ? (
-              <div className="hero-right">
-                <RecentProjects
-                  user={user}
-                  isLoadingProjects={isLoadingProjects}
-                  recentProjects={recentProjects}
-                  editingId={editingId}
-                  editValue={editValue}
-                  setEditValue={setEditValue}
-                  openMenuId={openMenuId}
-                  setOpenMenuId={setOpenMenuId}
-                  onNavigate={(proj, workspace) => {
-                    if (proj.trace_type === "design_extract") seedDesignPreview(user.id, proj);
-                    router.openProject(getProjectWorkspacePath(proj), { name: proj.name || "Untitled Design", workspace });
-                  }}
-                  onPrefetch={proj => { if (proj.trace_type === "design_extract") { router.prefetch(getProjectWorkspacePath(proj)); prefetchDesignProject(user.id, proj); } }}
-                  onStartEditing={(e, proj) => { e.stopPropagation(); setOpenMenuId(null); setEditingId(proj.id); setEditValue(proj.name); }}
-                  onCancelEditing={(e) => { e.stopPropagation(); setEditingId(null); }}
-                  onSaveRename={saveRename}
-                  onConfirmDelete={(e, proj) => { e.stopPropagation(); setProjectToDelete(proj); }}
-                />
-              </div>
-            ) : (
-              <div className="hero-right" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "16px" }}>
-                  <BeforeAfterSlider
-                    title="Untitled Design 2"
-                    rasterUrl="/samples/Reference.png"
-                    vectorUrl="/samples/DesaynClaw_Tshirt_Design_4K.webp"
-                    height="220px"
-                    objectPosition="center 40%"
-                  />
-                  <BeforeAfterSlider
-                    title="Polo Shirt Pattern"
-                    rasterUrl="/samples/polo-original.png"
-                    vectorUrl="/samples/polo-vector.webp"
-                    height="220px"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* CURVED WAVE SVG DIVIDER (Matching the app background) */}
-        <div style={{ position: "absolute", bottom: "-1px", left: 0, width: "100%", overflow: "hidden", lineHeight: 0 }}>
-          <svg viewBox="0 0 1440 320" xmlns="http://www.w3.org/2000/svg" style={{ display: "block", width: "100%", height: "auto" }}>
-            <path fill="#262626" fillOpacity="1" d="M0,160L48,170.7C96,181,192,203,288,197.3C384,192,480,160,576,149.3C672,139,768,149,864,170.7C960,192,1056,224,1152,213.3C1248,203,1344,149,1392,122.7L1440,96L1440,320L1392,320C1344,320,1248,320,1152,320C1056,320,960,320,864,320C768,320,672,320,576,320C480,320,384,320,288,320C192,320,96,320,48,320L0,320Z"></path>
-          </svg>
-        </div>
-      </div>}
 
       {/* Main Content Wrapper (For the rest of the page) */}
-      <main
+      {!user && (<main
         className={`home-content-frame${showQrModal ? " has-qr-sync-modal" : ""}`}
         style={{ maxWidth: "1200px", margin: "0 auto", padding: "0 20px", width: "100%" }}
       >
-
-        {user && <HomeTrustMarquee />}
-
-{user && (
-          <DesktopToolsShelf designExtractEnabled={designExtractEnabled} designRefined={designRefined} onDesignExtract={() => { if (requireDesktopTool()) return; designFileInputRef.current?.click(); }}
-            onGarment={(e) => {
-              e?.stopPropagation?.();
-              if (requireDesktopTool()) return;
-              setInitialProjectCategory("garment");
-              setShowModal(true);
-            }}
-            onLogo={(e) => {
-              e?.stopPropagation?.();
-              if (requireDesktopTool()) return;
-              setInitialProjectCategory("logo");
-              setShowModal(true);
-            }}
-            onPattern={(e) => {
-              e?.stopPropagation?.();
-              if (requireDesktopTool()) return;
-              setInitialProjectCategory("pattern");
-              setShowModal(true);
-            }}
-            onBgRemover={(e) => {
-              e?.stopPropagation?.();
-              if (requireDesktopTool()) return;
-              router.push("/bg-remover");
-            }}
-          />
-        )}
 
 {!user && (
           <DesktopToolsShelf designExtractEnabled={publicDesignExtractAvailable} onDesignExtract={event => { if (!requireDesktopTool()) handleLogin(event); }}
@@ -1671,8 +1394,6 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           </div>
         </section>
 
-        <EduSection />
-
         <HowItWorksSection />
 
         <HomepageTutorialSection />
@@ -1680,7 +1401,6 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
         {!user && <WorkspaceShowcase onOpen={handleLogin} />}
 
         <ProductFeaturesSection
-          publicStats={publicStats}
           onNewProject={(e) => {
             e?.stopPropagation?.();
             if (requireDesktopTool()) return;
@@ -1780,10 +1500,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
 
         </section>
 
-        {/* Animated Counter Section */}
-        <TestimonialSection />
-
-        <AnimatedCounter value={publicStats.completedExtractions} />
+        <WorkflowExamplesSection />
 
         {!user && <GuestHomepageConversionSections onStart={handleLogin} />}
 
@@ -1791,6 +1508,66 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
         <FAQSection />
 
         {/* ────────────────────────────────────────────────────────────────────── */}
+
+        <section className="prefooter-cta" aria-labelledby="prefooter-cta-heading">
+          <Image className="prefooter-cta-logo" src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw" width={220} height={48} />
+          <span className="prefooter-cta-kicker">Production tools for real artwork</span>
+          <h2 id="prefooter-cta-heading">Turn rough artwork into production-ready files.</h2>
+          <p>Trace, clean up, remove backgrounds, and upscale client artwork in one focused workspace.</p>
+          <button className={actionStyles.action} type="button" onClick={() => { if (!user) { setShowLoginModal(true); return; } setInitialProjectCategory(null); setShowModal(true); }}>
+            Start designing
+          </button>
+          <small>Private by default <i aria-hidden="true" /> No subscription required <i aria-hidden="true" /> Auto-deleted after 3 days</small>
+        </section>
+        <footer className="site-footer">
+          <div className="site-footer-main">
+            <div className="site-footer-brand">
+              <img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw Logo" />
+              <p>AI-powered production tools for clean SVG tracing, background removal, upscaling, and print-ready artwork delivery.</p>
+              <address className="site-footer-address">
+                <strong>Headquarters</strong>
+                <span>Guihing, Hagonoy</span>
+                <span>Davao del Sur 8006, Philippines</span>
+              </address>
+              <div className="site-footer-socials" aria-label="DesaynClaw social links">
+                <a href="https://www.facebook.com/profile.php?id=61564332563389" target="_blank" rel="noreferrer" aria-label="Follow DesaynClaw on Facebook" title="Facebook">
+                  <Image src="/social/facebook.svg" alt="" width={18} height={18} aria-hidden="true" />
+                </a>
+                <a href="https://www.instagram.com/desaynclaw/" target="_blank" rel="noreferrer" aria-label="Follow DesaynClaw on Instagram" title="Instagram">
+                  <Image src="/social/instagram.svg" alt="" width={18} height={18} aria-hidden="true" />
+                </a>
+                <a href="https://ph.linkedin.com/in/lloyd-dumz-a8a754370" target="_blank" rel="noreferrer" aria-label="Follow DesaynClaw founder on LinkedIn" title="LinkedIn">
+                  <Image src="/social/linkedin.svg" alt="" width={18} height={18} aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            <nav className="site-footer-links" aria-label="Footer links">
+              <div>
+                <h3>Resources</h3>
+                <Link href="/privacy">Privacy Policy</Link>
+                <Link href="/terms">Terms of Service</Link>
+                <Link href="/refunds">Refund Policy</Link>
+                <Link href="/#faq">FAQ</Link>
+              </div>
+              <div>
+                <h3>Company</h3>
+                <Link href="/team">Team</Link>
+                <a href="https://m.me/105884602605306" target="_blank" rel="noreferrer">Contact</a>
+                <a href="https://m.me/105884602605306" target="_blank" rel="noreferrer">Customer Support</a>
+                <Link href="/#start">Start Workspace</Link>
+                <Link href="/upscale">Image Upscale</Link>
+              </div>
+            </nav>
+          </div>
+
+          <div className="site-footer-bottom">
+            <span>© DesaynClaw. All rights reserved 2024-2026</span>
+          </div>
+        </footer>
+        </div>
+
+      </main>)}
 
         {/* Hidden File Input — shows type-selector modal before uploading */}
         <input type="file" ref={fileInputRef} onChange={(e) => { if (e.target.files[0]) openModalWithFile(e.target.files[0]); e.target.value = ""; }} accept="image/*" style={{ display: "none" }} />
@@ -1804,8 +1581,11 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           projectName={modalProjectName} setProjectName={setModalProjectName}
           traceType={modalTraceType} setTraceType={setModalTraceType}
           initialCategory={initialProjectCategory}
+          initialPairDraft={initialPairDraft?.owner === ownerId ? initialPairDraft : null}
+          onSavePairDraft={persistPairDraft}
+          onRemovePairDraft={removePairDraft}
           isUploading={isUploading}
-          onClose={() => { setShowModal(false); setPendingFile(null); setInitialProjectCategory(null); }}
+          onClose={() => { setShowModal(false); setPendingFile(null); setInitialProjectCategory(null); setInitialPairDraft(null); }}
           onSelectImage={() => {
             if (requireDesktopTool()) return;
             if (pendingFile) {
@@ -1879,7 +1659,9 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           }}
         />
 
-        {user && <OrbitAnnouncement key={user.id} userId={user.id}
+        {user && <OrbitAnnouncement key={`orbit:${user.id}`} userId={user.id}
+          onTools={() => { if (!requireDesktopTool()) { setInitialProjectCategory(null); setShowModal(true); } }}
+          onTutorial={() => tutorialDialog.current?.showModal()}
           blocked={Boolean(showReferralModal || showModal || showTopUpModal || showLoginModal || showOnboarding
             || showQrModal || isUploading || projectToDelete || isLoadingProjects)} />}
 
@@ -1896,7 +1678,9 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
               </div>
               <h3 style={{ marginBottom: "10px" }}>Delete Project?</h3>
               <p style={{ color: "#888", marginBottom: "25px", fontSize: "13px" }}>
-                Are you sure you want to delete <strong>"{projectToDelete.name}"</strong>? This will permanently remove the project and its files from the cloud. This action cannot be undone.
+                Are you sure you want to delete <strong>"{projectToDelete.name}"</strong>? {projectToDelete.pairDraft
+                  ? "This will permanently remove the draft from this device."
+                  : "This will permanently remove the project and its files from the cloud."} This action cannot be undone.
               </p>
               <div className="modal-actions" style={{ justifyContent: "center" }}>
                 <button className="ui-cancel btn-secondary" onClick={() => setProjectToDelete(null)}>Cancel</button>
@@ -1976,67 +1760,17 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           </div>
         )}
 
-        <section className="prefooter-cta" aria-labelledby="prefooter-cta-heading">
-          <Image className="prefooter-cta-logo" src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw" width={220} height={48} />
-          <span className="prefooter-cta-kicker">Production tools for real artwork</span>
-          <h2 id="prefooter-cta-heading">Turn rough artwork into production-ready files.</h2>
-          <p>Trace, clean up, remove backgrounds, and upscale client artwork in one focused workspace.</p>
-          <button className={actionStyles.action} type="button" onClick={() => { if (!user) { setShowLoginModal(true); return; } setInitialProjectCategory(null); setShowModal(true); }}>
-            Start designing
-          </button>
-          <small>Private by default <i aria-hidden="true" /> No subscription required <i aria-hidden="true" /> Auto-deleted after 3 days</small>
-        </section>
-        <footer className="site-footer">
-          <div className="site-footer-main">
-            <div className="site-footer-brand">
-              <img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw Logo" />
-              <p>AI-powered production tools for clean SVG tracing, background removal, upscaling, and print-ready artwork delivery.</p>
-              <address className="site-footer-address">
-                <strong>Headquarters</strong>
-                <span>Guihing, Hagonoy</span>
-                <span>Davao del Sur 8006, Philippines</span>
-              </address>
-              <div className="site-footer-socials" aria-label="DesaynClaw social links">
-                <a href="https://www.facebook.com/profile.php?id=61564332563389" target="_blank" rel="noreferrer" aria-label="Follow DesaynClaw on Facebook" title="Facebook">
-                  <Image src="/social/facebook.svg" alt="" width={18} height={18} aria-hidden="true" />
-                </a>
-                <a href="https://www.instagram.com/desaynclaw/" target="_blank" rel="noreferrer" aria-label="Follow DesaynClaw on Instagram" title="Instagram">
-                  <Image src="/social/instagram.svg" alt="" width={18} height={18} aria-hidden="true" />
-                </a>
-                <a href="https://ph.linkedin.com/in/lloyd-dumz-a8a754370" target="_blank" rel="noreferrer" aria-label="Follow DesaynClaw founder on LinkedIn" title="LinkedIn">
-                  <Image src="/social/linkedin.svg" alt="" width={18} height={18} aria-hidden="true" />
-                </a>
-              </div>
-            </div>
-
-            <nav className="site-footer-links" aria-label="Footer links">
-              <div>
-                <h3>Resources</h3>
-                <Link href="/privacy">Privacy Policy</Link>
-                <Link href="/terms">Terms of Service</Link>
-                <Link href="/refunds">Refund Policy</Link>
-                <Link href="/#faq">FAQ</Link>
-              </div>
-              <div>
-                <h3>Company</h3>
-                <Link href="/team">Team</Link>
-                <a href="https://m.me/105884602605306" target="_blank" rel="noreferrer">Contact</a>
-                <a href="https://m.me/105884602605306" target="_blank" rel="noreferrer">Customer Support</a>
-                <Link href="/#start">Start Workspace</Link>
-                <Link href="/upscale">Image Upscale</Link>
-              </div>
-            </nav>
-          </div>
-
-          <div className="site-footer-bottom">
-            <span>© DesaynClaw. All rights reserved 2024-2026</span>
-          </div>
-        </footer>
-        </div>
-
-      </main>
 
 
+
+
+      {user && <dialog ref={tutorialDialog} className={projectDashboardStyles.tutorialDialog}
+        aria-label="Tutorial" data-home-native-scroll
+        onClose={event => event.currentTarget.querySelector("video")?.pause()}>
+        <button type="button" className={projectDashboardStyles.tutorialClose}
+          onClick={() => tutorialDialog.current.close()} aria-label="Close tutorial"><X size={18} /></button>
+        <HomepageTutorialSection />
+      </dialog>}
 
       {/* AI Guidelines Popup */}
       <AIDisclaimerModal />

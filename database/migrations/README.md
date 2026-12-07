@@ -73,3 +73,4 @@ that older refund/credit approach.
 - `045_polar_payments.sql` — Adds the Polar checkout ledger and atomic Claw fulfillment for signed paid orders.
 - `046_paddle_sandbox_claws.sql` — Records one isolated sandbox Claw grant per completed Paddle test transaction.
 - `047_garment_pair_claims.sql` — Adds paired Garment projects and atomic per-side Claw reservations. Apply before enabling `GARMENT_PAIR_ENABLED=1`.
+- `048_garment_pair_side_retry.sql` — Adds atomic, replay-safe retry claims for refunded Garment sides. Apply after 047 before deploying the side Retry feature.

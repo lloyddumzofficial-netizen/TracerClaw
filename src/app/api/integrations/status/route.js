@@ -13,7 +13,7 @@ export async function GET(request) {
 
   const { data, error: readError } = await adminSupabase
     .from("user_integrations")
-    .select("google_drive_email, google_drive_connected_at, webhook_url, webhook_enabled, webhook_last_status, webhook_last_delivered_at, webhook_last_error")
+    .select("google_drive_email, google_drive_connected_at, google_drive_folder_id, webhook_url, webhook_enabled, webhook_last_status, webhook_last_delivered_at, webhook_last_error")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -31,6 +31,7 @@ export async function GET(request) {
       connected: Boolean(data?.google_drive_connected_at),
       email: data?.google_drive_email || null,
       connectedAt: data?.google_drive_connected_at || null,
+      rootFolderId: data?.google_drive_connected_at ? data.google_drive_folder_id || null : null,
     },
     webhook: {
       configured: integrationsCryptoConfigured(),

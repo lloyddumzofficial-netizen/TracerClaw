@@ -1,49 +1,135 @@
 "use client";
 
-import { memo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react/ssr";
-import { ImageIcon as ImageIcon, DotsThreeVerticalIcon as MoreVertical, PencilSimpleIcon as Edit3, TrashIcon as Trash2, CheckIcon as Check, XIcon as X, ShieldCheckIcon, ClockIcon as Clock, CornersOutIcon as Maximize2 } from "@phosphor-icons/react/ssr";
+import {
+  CaretDownIcon,
+  CheckIcon,
+  ClockIcon,
+  CornersOutIcon,
+  DotsThreeVerticalIcon,
+  FoldersIcon,
+  GridFourIcon,
+  ListBulletsIcon,
+  LinkSimpleIcon,
+  MagnifyingGlassIcon,
+  PencilSimpleIcon,
+  StarIcon,
+  TrashIcon,
+  UploadSimpleIcon,
+  XIcon,
+} from "@phosphor-icons/react/ssr";
+import { getProjectWorkspacePath } from "@/lib/projectNavigation";
+import styles from "./ProjectDashboard.module.css";
 
 const PROJECT_TOOLS = {
-  garment_pair: { label: "Garment Extract · Front + Back" },
-  design_extract: { label: "Design Extract workspace" },
-  design_refined: { label: "Design Refined" },
-  logo: { label: "Logo Vectorizer" },
-  mockup: { label: "Garment Extract" },
-  pattern: { label: "Pattern Rebuilder" },
-  bg_remover: { label: "Background Remover" },
-  upscale: { label: "Image Upscale" },
+  garment_pair: "Garment Extract · Front + Back",
+  design_extract: "Design Extract",
+  design_refined: "Design Refined",
+  logo: "Logo Vectorizer",
+  mockup: "Garment Extract",
+  pattern: "Pattern Rebuilder",
+  bg_remover: "Background Remover",
+  upscale: "Image Upscale",
 };
 
-const RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
+const LIBRARY_FILTERS = [
+  { id: "", label: "All", icon: FoldersIcon },
+  { id: "expiring", label: "Expiring soon", icon: ClockIcon },
+  { id: "uploads", label: "Uploads", icon: UploadSimpleIcon },
+  { id: "favorites", label: "Favorites", icon: StarIcon },
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SKELETON_COUNT = 6;
+const PROJECT_MENU_WIDTH = 232;
 const expiryDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
 const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const expiryDetails = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
-function ProjectExpiry({ project }) {
-  const expiresAt = project.expires_at ? Date.parse(project.expires_at) : Date.parse(project.created_at) + RETENTION_MS;
-  if (!Number.isFinite(expiresAt)) return null;
-  return <time className="recent-project-expiry" dateTime={new Date(expiresAt).toISOString()}
-    title={`Expires ${expiryDetails.format(expiresAt)} (local time)`}>
-    <Clock size={11} aria-hidden="true" />Expires {expiryDate.format(expiresAt)}
-  </time>;
+function revealProjectMenu(menu) {
+  menu?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+export function getExpiry(project) {
+  return project.expires_at ? Date.parse(project.expires_at) : Date.parse(project.created_at) + 3 * DAY_MS;
+}
+
+export function isProjectExpiringSoon(project, now) {
+  const remaining = getExpiry(project) - now;
+  return remaining > 0 && remaining <= 2 * DAY_MS;
 }
 
 function getToolLabel(project) {
-  const traceType = project.garment_pair_role ? "garment_pair" : project.workspaceMode === "refine" ? "design_refined" : project.trace_type;
-  return PROJECT_TOOLS[traceType]?.label;
+  if (project.garment_pair_role === "pair" || project.pairDraft) return PROJECT_TOOLS.garment_pair;
+  if (project.workspaceMode === "refine") return PROJECT_TOOLS.design_refined;
+  return PROJECT_TOOLS[project.trace_type];
 }
 
-function ProjectToolLabel({ project }) {
-  const label = getToolLabel(project);
-  return label ? <span className="recent-tool-label" title={label}>{label}</span> : null;
+function isCropDraft(project) {
+  if (project.pairDraft) return true;
+  return ["mockup", "logo", "pattern"].includes(project.trace_type) &&
+    !project.garment_pair_role && Boolean(project.original_image_url) &&
+    !project.credit_deducted && !project.refunded && !project.failed_at && !project.failed_step &&
+    !project.generated_image_url && !project.upscaled_image_url && !project.svg_url;
 }
 
-const RecentProjects = memo(function RecentProjects({
-  user,
+function matchesFilter(project, filter, now) {
+  if (!filter || filter === "trash") return true;
+  if (filter === "expiring") return isProjectExpiringSoon(project, now);
+  if (filter === "uploads") return Boolean(project.original_image_url || project.pairDraft);
+  if (filter === "mockup" && project.garment_pair_role === "pair") return true;
+  return project.trace_type === filter;
+}
+
+function ProjectExpiry({ project, now }) {
+  const expiresAt = getExpiry(project);
+  if (!Number.isFinite(expiresAt)) return null;
+
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const dayAfter = new Date(today);
+  dayAfter.setDate(dayAfter.getDate() + 2);
+  const label = expiresAt >= now && expiresAt < dayAfter
+    ? expiresAt < tomorrow ? "Expires today" : "Expires tomorrow"
+    : `Expires ${expiryDate.format(expiresAt)}`;
+
+  return (
+    <time className={`recent-project-expiry ${styles.expiry}`} dateTime={new Date(expiresAt).toISOString()}
+      title={`Expires ${expiryDetails.format(expiresAt)} (local time)`}>
+      <ClockIcon size={13} aria-hidden="true" /> {label}
+    </time>
+  );
+}
+
+function DraftCropThumbnail({ crop }) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(crop);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [crop]);
+  return url && <Image src={url} alt="" fill unoptimized sizes="280px" />;
+}
+
+export default function RecentProjects({
   isLoadingProjects,
   recentProjects,
+  filter,
+  filterLabel,
+  activeFolder,
+  folders,
+  onMoveToFolder,
+  onSetTrashed,
+  onRestoreAll,
+  favoriteIds,
+  onToggleFavorite,
+  onFilter,
+  searchQuery,
+  onSearch,
+  now,
   editingId,
   editValue,
   setEditValue,
@@ -56,206 +142,291 @@ const RecentProjects = memo(function RecentProjects({
   onSaveRename,
   onConfirmDelete,
 }) {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [view, setView] = useState("grid");
   const [expanded, setExpanded] = useState(false);
+  const [alignMenuRight, setAlignMenuRight] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState(null);
+  const [undoProject, setUndoProject] = useState(null);
   const projectsDialog = useRef(null);
-  const handleCardClick = (proj) => {
-    if (projectsDialog.current?.open) projectsDialog.current.close();
-    onNavigate(proj, getToolLabel(proj) || "Project");
-  };
+  useEffect(() => {
+    if (!openMenuId) return;
+    function closeOnOutsideClick(event) {
+      if (!event.target.closest?.(`.${styles.projectMenu}`)) setOpenMenuId(null);
+    }
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [openMenuId, setOpenMenuId]);
+  const loading = isLoadingProjects && recentProjects.length === 0;
+  const term = searchQuery.trim().toLowerCase();
+  const allMatches = recentProjects.filter(project =>
+    `${project.name || "Untitled Design"} ${getToolLabel(project) || ""}`.toLowerCase().includes(term));
+  const filtered = allMatches.filter(project => activeFolder
+    ? activeFolder.projectIds.includes(project.id)
+    : filter === "favorites" ? favoriteIds.includes(project.id) : matchesFilter(project, filter, now));
+  if (filter === "expiring") filtered.sort((first, second) => getExpiry(first) - getExpiry(second));
+  const title = filterLabel || LIBRARY_FILTERS.find(item => item.id && item.id === filter)?.label || "Recent projects";
 
-  const visibleProjects = recentProjects.filter(project =>
-    project.garment_pair_role !== "front" && project.garment_pair_role !== "back");
-  if (isLoadingProjects || visibleProjects.length > 0) {
-    const loading = isLoadingProjects && visibleProjects.length === 0;
-    const query = searchQuery.trim().toLowerCase();
-    const filteredProjects = visibleProjects.filter(p => (p.name || "Untitled Design").toLowerCase().includes(query));
-    const recentMatches = query ? filteredProjects : filteredProjects.slice(0, 6);
-    const renderSearch = (label) => (
-      <div className="recent-projects-search">
-        <MagnifyingGlassIcon size={16} aria-hidden="true" />
-        <input
-          type="search"
-          aria-label={label}
-          placeholder="Search..."
-          value={searchQuery}
-          disabled={loading}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-        <MoreVertical className="recent-projects-search-decoration" size={16} aria-hidden="true" />
+  function openProject(project) {
+    if (projectsDialog.current?.open) projectsDialog.current.close();
+    onNavigate(project, getToolLabel(project) || "Project");
+  }
+
+  function toggleProjectMenu(event, projectId) {
+    if (openMenuId === projectId) {
+      setOpenMenuId(null);
+      return;
+    }
+    const { left } = event.currentTarget.getBoundingClientRect();
+    setAlignMenuRight(left + PROJECT_MENU_WIDTH + 12 > document.documentElement.clientWidth);
+    setCopyFeedback(null);
+    setOpenMenuId(projectId);
+  }
+
+  async function copyProjectLink(project) {
+    try {
+      const url = new URL(getProjectWorkspacePath(project), window.location.origin);
+      await navigator.clipboard.writeText(url.href);
+      setCopyFeedback({ id: project.id, message: "Link copied" });
+    } catch {
+      setCopyFeedback({ id: project.id, message: "Could not copy link. Try again." });
+    }
+  }
+
+  function renderTrashUndo() {
+    if (!undoProject) return null;
+    return (
+      <div className={styles.trashUndo}>
+        <span role="status">Moved “{undoProject.name || "Untitled Design"}” to Trash.</span>
+        <button type="button" className={styles.secondary} onClick={() => {
+          onSetTrashed(undoProject.id, false);
+          setUndoProject(null);
+        }}>Undo</button>
+        <button type="button" className={styles.close} aria-label="Dismiss Trash notice" onClick={() => setUndoProject(null)}>
+          <XIcon size={16} aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
+  function renderProjects(projects, inDialog = false) {
+    const emptyMessage = filter === "favorites" && !term && !inDialog
+      ? "Star a project to add it to Favorites."
+      : filter === "trash" && !term ? "Trash is empty."
+        : recentProjects.length ? "No projects match this view." : "Your projects will appear here after you add an image.";
+    if (!projects.length) return (
+      <div className={styles.empty}>
+        <FoldersIcon size={24} aria-hidden="true" />
+        {emptyMessage}
       </div>
     );
 
-    const renderGrid = (projects, inDialog = false) => (
-        projects.length === 0 ? (
-          <div className="recent-projects-empty">
-            No projects found matching "{searchQuery}"
-          </div>
-        ) : (
-          <div className="recent-grid">
-            {projects.map(proj => (
-              <div
-                key={proj.id}
-                className="recent-card"
-                onClick={() => handleCardClick(proj)}
-                onMouseEnter={() => onPrefetch?.(proj)}
-                onFocus={() => onPrefetch?.(proj)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); handleCardClick(proj); } }}
-              >
-                <div className="recent-thumb">
-                  {proj.original_image_url && (
-                    <Image
-                      alt=""
-                      fill
-                      unoptimized
-                      sizes={inDialog ? "(max-width: 600px) 50vw, (max-width: 1000px) 25vw, 240px" : "180px"}
-                      src={proj.trace_type === "design_extract" ? proj.original_image_url : `/api/proxy?url=${encodeURIComponent(proj.original_image_url)}`}
-                      className="recent-thumb-image"
-                    />
+    return (
+      <div className={`recent-grid ${styles.projects}`} data-view={view}>
+        {projects.map(project => {
+          const name = project.name || "Untitled Design";
+          const nameId = `dashboard-${inDialog ? "all" : "recent"}-${project.id}-name`;
+          const label = getToolLabel(project);
+          const isActiveLayer = expanded === inDialog;
+          const editing = isActiveLayer && editingId === project.id;
+          const menuOpen = isActiveLayer && openMenuId === project.id;
+
+          return (
+            <article className={`recent-card ${styles.card}`} key={project.id} data-menu-open={menuOpen} data-can-favorite={filter !== "trash"}>
+              {editing ? (
+                <form className={`inline-edit ${styles.renameForm}`} onSubmit={event => {
+                  event.preventDefault();
+                  onSaveRename(event, project.id);
+                }}>
+                  <label htmlFor="dashboard-project-name">Project name</label>
+                  <input id="dashboard-project-name" value={editValue} onChange={event => setEditValue(event.target.value)} autoFocus required />
+                  <div>
+                    <button className={styles.secondary} type="submit"><CheckIcon size={15} aria-hidden="true" /> Save</button>
+                    <button className={styles.secondary} type="button" onClick={onCancelEditing}>Cancel</button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <button className={styles.openCard} type="button" onClick={() => openProject(project)} onMouseEnter={() => onPrefetch?.(project)} onFocus={() => onPrefetch?.(project)}>
+                    <span className={`recent-thumb ${styles.thumbnail}`} data-fit={project.trace_type === "logo" ? "contain" : undefined}>
+                      {project.pairDraft ? <DraftCropThumbnail crop={project.crops.front} /> : project.original_image_url ? (
+                        <Image
+                          alt=""
+                          fill
+                          unoptimized
+                          sizes="(max-width: 700px) 45vw, 280px"
+                          src={project.trace_type === "design_extract" ? project.original_image_url : `/api/proxy?url=${encodeURIComponent(project.original_image_url)}`}
+                        />
+                      ) : <FoldersIcon size={25} aria-hidden="true" />}
+                      {isCropDraft(project) && <span className={styles.draftBadge}>Draft</span>}
+                    </span>
+                    <span className={`recent-info ${styles.details}`}>
+                      <span className={styles.projectName}>
+                        <strong id={nameId} className="recent-name" title={name}>{name}</strong>
+                      </span>
+                      {label && <span className={`recent-tool-label ${styles.projectTool}`} title={label}>{label}</span>}
+                      {Number.isFinite(Date.parse(project.created_at)) && (
+                        <time className={`recent-project-created ${styles.created}`} dateTime={project.created_at}>
+                          Date created: {createdDate.format(new Date(project.created_at))}
+                        </time>
+                      )}
+                      <ProjectExpiry project={project} now={now} />
+                    </span>
+                  </button>
+                  {filter !== "trash" && (
+                    <button className={`${styles.menuTrigger} ${styles.favoriteTrigger}`} type="button" aria-label="Favorite project" aria-describedby={nameId}
+                      aria-pressed={favoriteIds.includes(project.id)} onClick={() => onToggleFavorite(project.id)}>
+                      <StarIcon size={16} weight={favoriteIds.includes(project.id) ? "fill" : "regular"} aria-hidden="true" />
+                    </button>
                   )}
-                </div>
-                <div className="recent-info">
-                  
-                  {editingId === proj.id && expanded === inDialog ? (
-                    <div className="inline-edit" onClick={(e) => e.stopPropagation()}>
-                      <input 
-                        type="text" 
-                        value={editValue} 
-                        onChange={(e) => setEditValue(e.target.value)} 
-                        onKeyDown={(e) => e.key === 'Enter' && onSaveRename(e, proj.id)}
-                        autoFocus
-                      />
-                      <button onClick={(e) => onSaveRename(e, proj.id)} className="save-btn"><Check size={14}/></button>
-                      <button onClick={onCancelEditing} className="cancel-btn"><X size={14}/></button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="recent-project-copy">
-                        <div className="recent-name" title={proj.name}>{proj.name}</div>
-                        <ProjectToolLabel project={proj} />
-                        {Number.isFinite(Date.parse(proj.created_at)) && <time className="recent-project-created" dateTime={proj.created_at}>
-                          Date created: {createdDate.format(new Date(proj.created_at))}
-                        </time>}
-                        <ProjectExpiry project={proj} />
-                      </div>
-                      <div className="menu-container" onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === proj.id ? null : proj.id); }}>
-                        <button className="dots-btn"><MoreVertical size={16} /></button>
-                        {openMenuId === proj.id && expanded === inDialog && (
-                          <div className="dropdown-menu">
-                            <button onClick={(e) => onStartEditing(e, proj)}><Edit3 size={14} /> Rename</button>
-                            <button onClick={(e) => {
-                              if (inDialog) projectsDialog.current.close();
-                              onConfirmDelete(e, proj);
-                            }} className="delete-option"><Trash2 size={14} /> Delete</button>
-                          </div>
+                  <div className={styles.projectMenu}
+                    onClick={event => event.stopPropagation()}
+                    onKeyDown={event => {
+                      if (event.key !== "Escape" || !menuOpen) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setOpenMenuId(null);
+                      event.currentTarget.firstElementChild.focus();
+                    }}>
+                    <button className={`dots-btn ${styles.menuTrigger}`} type="button"
+                      aria-label="Project actions" aria-describedby={nameId} aria-expanded={menuOpen}
+                      onClick={event => toggleProjectMenu(event, project.id)}>
+                      <DotsThreeVerticalIcon size={17} weight="bold" aria-hidden="true" />
+                    </button>
+                    {menuOpen && <div className={styles.menu} data-align-right={alignMenuRight}
+                      style={{ width: `min(${PROJECT_MENU_WIDTH}px, calc(100vw - 32px))` }}
+                      ref={revealProjectMenu}>
+                      <div className={styles.projectMenuHeader}>
+                        <strong>{name}</strong>
+                        {Number.isFinite(Date.parse(project.created_at)) && (
+                          <time dateTime={project.created_at}>Created {createdDate.format(new Date(project.created_at))}</time>
                         )}
                       </div>
-                    </>
-                  )}
+                      {filter !== "trash" && <>
+                        <button type="button" onClick={event => onStartEditing(event, project)}><PencilSimpleIcon size={16} aria-hidden="true" /> Rename</button>
+                        <button type="button" onClick={() => onToggleFavorite(project.id)}>
+                          <StarIcon size={16} weight={favoriteIds.includes(project.id) ? "fill" : "regular"} aria-hidden="true" />
+                          {favoriteIds.includes(project.id) ? "Remove from Favorites" : "Add to Favorites"}
+                        </button>
+                        {!project.pairDraft && <button type="button" onClick={() => copyProjectLink(project)}><LinkSimpleIcon size={16} aria-hidden="true" /> Copy link</button>}
+                        <span className={styles.copyFeedback} role="status">{copyFeedback?.id === project.id ? copyFeedback.message : ""}</span>
+                      </>}
+                      {filter !== "trash" && folders.length > 0 && (
+                        <div className={styles.folderField}>
+                          <FoldersIcon size={16} aria-hidden="true" />
+                          <select className={styles.folderSelect} aria-label="Move to folder"
+                            value={folders.find(folder => folder.projectIds.includes(project.id))?.id || ""}
+                            onChange={event => {
+                              onMoveToFolder(project.id, event.target.value);
+                              setOpenMenuId(null);
+                              event.currentTarget.closest(`.${styles.projectMenu}`)?.firstElementChild.focus();
+                            }}>
+                            <option value="">No folder</option>
+                            {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+                          </select>
+                          <CaretDownIcon size={13} aria-hidden="true" />
+                        </div>
+                      )}
+                      <div className={styles.projectMenuDivider} />
+                      <button type="button" onClick={() => {
+                        onSetTrashed(project.id, filter !== "trash");
+                        if (filter !== "trash") setUndoProject(project);
+                        else if (undoProject?.id === project.id) setUndoProject(null);
+                        setOpenMenuId(null);
+                      }}><TrashIcon size={15} aria-hidden="true" /> {filter === "trash" ? "Restore project" : "Move to Trash"}</button>
+                      <button className={styles.delete} type="button" onClick={event => {
+                        if (inDialog) projectsDialog.current.close();
+                        setOpenMenuId(null);
+                        onConfirmDelete(event, project);
+                      }}><TrashIcon size={15} aria-hidden="true" /> {filter === "trash" ? "Delete permanently" : "Delete"}</button>
+                    </div>}
+                  </div>
+                </>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    );
+  }
 
-                </div>
-              </div>
+  return (
+    <section id="recent-projects" className="recent-projects" aria-labelledby="recent-projects-title" aria-busy={loading}>
+      <div className={styles.libraryBar}>
+        <div className={styles.libraryStart}>
+          <div className={styles.libraryFilters} role="group" aria-label="Library filters">
+            {LIBRARY_FILTERS.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" aria-pressed={filter === id} onClick={() => onFilter(id)}>
+                <Icon size={15} aria-hidden="true" /> {label}
+              </button>
             ))}
           </div>
-        )
-    );
-
-    return (
-      <div className="recent-projects" aria-busy={loading}>
-        <div className="recent-projects-head">
-          <div className="recent-projects-title">
-            <h3>Recent Projects</h3>
-            <div className="recent-projects-retention">
-              Auto-deleted after 3 days
-            </div>
-          </div>
-          {renderSearch("Search recent projects")}
+          <h2 id="recent-projects-title" className={filterLabel ? styles.toolContext : styles.screenReader}>{title}</h2>
         </div>
-        <div className="recent-privacy-note">
-          <span className="recent-privacy-icon" aria-hidden="true">
-            <ShieldCheckIcon size={17} weight="duotone" />
+        <div className={styles.libraryEnd}>
+          <span className={styles.projectCount} aria-live="polite">
+            {loading ? "Loading projects…" : `${filtered.length} ${filtered.length === 1 ? "project" : "projects"}`}
           </span>
-          <div>
-            <strong>Project privacy</strong>
-            <p>Projects are private and permanently deleted after <b>3 days</b>.</p>
-          </div>
-        </div>
-        <div className="recent-projects-view-controls">
-          <span>{loading ? "Loading projects…" : `${filteredProjects.length} ${filteredProjects.length === 1 ? "project" : "projects"}`}</span>
-          <button
-            type="button"
-            className="recent-projects-view-button"
-            aria-haspopup="dialog"
-            aria-controls="all-projects-dialog"
-            disabled={loading}
+          <button type="button" className={styles.viewAll} aria-haspopup="dialog" aria-controls="all-projects-dialog"
+            disabled={!recentProjects.length || filter === "trash"}
             onClick={() => {
               setOpenMenuId(null);
-              projectsDialog.current.showModal();
               setExpanded(true);
-            }}
-          >
-            View all projects <Maximize2 size={13} aria-hidden="true" />
+              projectsDialog.current.showModal();
+            }}>
+            View all projects <CornersOutIcon size={13} aria-hidden="true" />
           </button>
-        </div>
-        {loading ? (
-          <div className="recent-grid" aria-hidden="true">
-            {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className="recent-card skeleton-card">
-                <div className="recent-thumb skeleton-thumb" />
-                <div className="recent-info">
-                  <div className="recent-project-copy">
-                    <span className="skeleton-text" />
-                    <span className="skeleton-text" />
-                    <span className="skeleton-text" />
-                    <span className="skeleton-text" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : renderGrid(recentMatches)}
-        <dialog
-          id="all-projects-dialog"
-          ref={projectsDialog}
-          className="all-projects-dialog"
-          aria-labelledby="all-projects-title"
-          onClose={() => { setExpanded(false); setOpenMenuId(null); }}
-        >
-          <header className="all-projects-header">
-            <h3 id="all-projects-title">All Projects</h3>
-            {renderSearch("Search all projects")}
-            <button
-              type="button"
-              className="recent-projects-view-button"
-              aria-label="Close all projects"
-              autoFocus
-              onClick={() => projectsDialog.current.close()}
-            >
-              <X size={16} aria-hidden="true" />
+          <div className={styles.viewSwitch} role="group" aria-label="Project view">
+            <button type="button" aria-pressed={view === "grid"} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}>
+              <GridFourIcon size={16} aria-hidden="true" />
             </button>
-          </header>
-          {expanded && <div className="all-projects-body" data-home-native-scroll>{renderGrid(filteredProjects, true)}</div>}
-        </dialog>
-      </div>
-    );
-  }
-
-  if (user) {
-    return (
-      <div className="recent-projects" style={{ textAlign: "center", padding: "40px 0", background: "#1a1a1a", border: "1px dashed #333", marginTop: "24px" }}>
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: "16px" }}>
-          <div style={{ background: "#222", padding: "16px", borderRadius: "50%", border: "1px solid #333" }}>
-            <ImageIcon size={32} color="#555" />
+            <button type="button" aria-pressed={view === "list"} aria-label="List view" title="List view" onClick={() => setView("list")}>
+              <ListBulletsIcon size={16} aria-hidden="true" />
+            </button>
           </div>
         </div>
-        <p style={{ color: "#888", fontSize: "14px", margin: 0 }}>No projects yet. Upload a design above to start your first trace.</p>
       </div>
-    );
-  }
+      {!expanded && renderTrashUndo()}
+      {filter === "trash" && (
+        <div className={styles.trashHeader}>
+          <p className={styles.trashNote}>Trash is saved in this browser. Projects keep their original expiry dates.</p>
+          {recentProjects.length > 0 && <button className={styles.secondary} type="button" onClick={() => {
+            onRestoreAll();
+            setUndoProject(null);
+          }}>Restore all</button>}
+        </div>
+      )}
+      {loading ? (
+        <div className={`recent-grid ${styles.projects}`} data-view={view} aria-hidden="true">
+          {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+            <div className={`recent-card skeleton-card ${styles.card}`} key={index}>
+              <div className={styles.openCard}>
+                <span className={`recent-thumb ${styles.thumbnail}`} />
+                <span className={styles.details}>
+                  <span className={styles.skeletonLine} />
+                  <span className={styles.skeletonLine} />
+                  <span className={styles.expiry}><span className={styles.skeletonLine} /></span>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : renderProjects(filtered)}
 
-  return null;
-});
-
-export default RecentProjects;
+      <dialog id="all-projects-dialog" ref={projectsDialog} className={`${styles.dialog} ${styles.libraryDialog}`} data-home-native-scroll
+        aria-labelledby="all-projects-title" onClose={() => { setExpanded(false); setOpenMenuId(null); }}>
+        <header className={styles.dialogHeader}>
+          <h2 id="all-projects-title">All Projects</h2>
+          <div className={styles.search}>
+            <MagnifyingGlassIcon size={16} aria-hidden="true" />
+            <input type="search" aria-label="Search all projects" placeholder="Search projects" value={searchQuery} onChange={event => onSearch(event.target.value)} />
+          </div>
+          <button type="button" className={styles.close} onClick={() => projectsDialog.current.close()} aria-label="Close all projects" autoFocus>
+            <XIcon size={17} aria-hidden="true" />
+          </button>
+        </header>
+        {expanded && renderTrashUndo()}
+        {expanded && renderProjects(allMatches, true)}
+      </dialog>
+    </section>
+  );
+}

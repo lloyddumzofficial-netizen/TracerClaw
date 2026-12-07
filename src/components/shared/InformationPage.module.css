@@ -1,0 +1,75 @@
+.page {
+  --info-background: var(--dc-bg, #0B0B0B);
+  --info-panel: #1A1C1E;
+  --info-border: #333333;
+  --info-text: #F4F4F1;
+  --info-muted: #929591;
+  --info-copy: rgba(244, 244, 241, .82);
+  min-height: 100svh;
+  background: var(--info-background);
+  color: var(--info-text);
+  font-family: var(--font-manrope), "Segoe UI", sans-serif;
+  user-select: text;
+}
+
+.topbar { border-bottom: 1px solid var(--info-border); }
+
+.header,
+.main {
+  width: min(1120px, calc(100% - clamp(32px, 8vw, 96px)));
+  margin-inline: auto;
+}
+
+.header {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand {
+  display: block;
+  flex: 0 1 144px;
+  min-width: 0;
+}
+
+.brand img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  color: var(--info-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.back:hover {
+  background: var(--info-panel);
+  color: var(--info-text);
+}
+
+.page a:focus-visible {
+  outline: 2px solid var(--info-text);
+  outline-offset: 4px;
+}
+
+@media (max-width: 620px) {
+  .header { min-height: 60px; }
+  .brand { flex-basis: 126px; }
+  .back { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back { transition: none; }
+}

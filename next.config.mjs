@@ -36,6 +36,7 @@ function resolveBuildDirty() {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: false,
   // A dedicated output directory keeps local release builds separate from dev.
   distDir: process.env.DESAYNCLAW_BUILD_CHECK === '1' ? '.tmp/release-build' : '.next',
   experimental: {

@@ -3,7 +3,7 @@ import { adminSupabase as db } from "@/lib/supabase";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { isOwnedStorageUrl } from "@/lib/ssrf";
 import { checked, readGarmentCrop, settleGarmentPairFailure } from "@/server/garmentPair";
-import { launchGarmentPair } from "@/server/garmentPairLauncher";
+import { launchGarmentPair, launchGarmentPairRetries } from "@/server/garmentPairLauncher";
 import { launchGarmentPairFinish } from "@/server/garmentPairFinishLauncher";
 
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
@@ -88,7 +88,11 @@ export async function GET(request) {
     if (!pair) return json({ error: "Paired project not found." }, 404);
     if (sideId) return json({ pairId: pair.project_id }, 200);
     if (!pair.workflow_run_id && !localRuntimeUnsupported) await launchGarmentPair(pair);
-    const attempts = checked(await db.from("generation_attempts").select("id,status,result_url,error_code,updated_at").eq("user_id", owner)
+    if (!localRuntimeUnsupported && (pair.front_retry_pending || pair.back_retry_pending)) {
+      try { await launchGarmentPairRetries(pair); }
+      catch (error) { console.warn("[Garment pair] Retry startup is queued", error?.code || error?.name); }
+    }
+    const attempts = checked(await db.from("generation_attempts").select("id,request_key,status,result_url,error_code").eq("user_id", owner)
       .in("id", [pair.front_attempt_id, pair.back_attempt_id]));
     const projects = checked(await db.from("projects").select("id,trace_type,original_image_url,generated_image_url,upscaled_image_url,svg_url")
       .eq("user_id", owner).in("id", [pair.front_project_id, pair.back_project_id]));
@@ -109,12 +113,18 @@ export async function GET(request) {
       const finishStage = attempt?.status === "completed" && project && !project.svg_url && !finishFailed
         ? project.upscaled_image_url ? "step3" : "step2"
         : null;
-      return { side, status: refundPending ? "refund_pending" : attempt?.status, url: attempt?.result_url || project?.generated_image_url,
+      return { side, attemptId: attempt?.id, status: refundPending ? "refund_pending" : attempt?.status, url: attempt?.result_url || project?.generated_image_url,
         projectId, project, finishStage, finishFailed };
     });
     if (!localRuntimeUnsupported && attempts.every(attempt => attempt.status !== "processing") && sides.some(side => side.finishStage)) {
       try {
-        await launchGarmentPairFinish(pair.front_attempt_id, pair.back_attempt_id);
+        const retryIds = attempts.filter(attempt => attempt.request_key?.startsWith("retry-")).map(attempt => attempt.id);
+        if (retryIds.length) {
+          await Promise.all(sides.filter(side => side.finishStage && retryIds.includes(side.attemptId))
+            .map(side => launchGarmentPairFinish(side.attemptId, null)));
+        } else {
+          await launchGarmentPairFinish(pair.front_attempt_id, pair.back_attempt_id);
+        }
       } catch (error) {
         console.warn("[Garment pair] Automatic finishing will retry", error?.code || error?.name);
       }
@@ -123,5 +133,31 @@ export async function GET(request) {
   } catch (error) {
     console.error("[Garment pair] Status unavailable", error?.code || error?.name);
     return json({ error: "Could not read paired results." }, 503);
+  }
+}
+
+export async function PATCH(request) {
+  try {
+    const owner = await getOwner(request);
+    if (!owner) return json({ error: "Sign in to retry extraction." }, 401);
+    const { id, side, attemptId } = await request.json().catch(() => ({})) || {};
+    if (typeof id !== "string" || !uuid.test(id) || typeof attemptId !== "string" || !uuid.test(attemptId) || !["front", "back"].includes(side)) {
+      return json({ error: "Invalid extraction retry." }, 400);
+    }
+    if (localRuntimeUnsupported || !process.env.FAL_KEY) return json({ error: "Extraction is temporarily unavailable." }, 503);
+    const limit = await enforceRateLimit({ namespace: "api:garment-pair:retry", identifier: owner, max: 6, window: "60 s", windowMs: 60000 });
+    if (!limit.success) return limit.response;
+    const result = checked(await db.rpc("claim_garment_pair_side_retry", {
+      owner_id: owner, workspace_id: id, retry_side: side, failed_attempt_id: attemptId,
+    }));
+    if (result.status === "insufficient_credits") return json({ error: "You need 1 Claw to retry this side." }, 402);
+    if (result.status === "not_found") return json({ error: "This project is unavailable or has expired." }, 404);
+    if (!result.pair) return json({ error: "This attempt is no longer eligible for retry. Refresh its status and try again." }, 409);
+    try { await launchGarmentPairRetries(result.pair); }
+    catch (error) { console.warn("[Garment pair] Retry startup is queued", error?.code || error?.name); }
+    return json({ side, attemptId: result.pair[`${side}_attempt_id`] }, 202);
+  } catch (error) {
+    console.error("[Garment pair] Could not confirm retry", error?.code || error?.name);
+    return json({ error: "Could not confirm the retry. Try again to resume the same request." }, 503);
   }
 }

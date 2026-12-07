@@ -113,6 +113,9 @@ const NewProjectModal = memo(function NewProjectModal({
   onSelectDesignExtract,
   designExtractEnabled = false,
   designRefined = false,
+  initialPairDraft,
+  onSavePairDraft,
+  onRemovePairDraft,
 }) {
   const [step, setStep] = useState("category");
   const [category, setCategory] = useState(null);
@@ -121,20 +124,44 @@ const NewProjectModal = memo(function NewProjectModal({
   const [pairCrops, setPairCrops] = useState(null);
   const [pairSubmitting, setPairSubmitting] = useState(false);
   const [pairError, setPairError] = useState("");
+  const [draftStatus, setDraftStatus] = useState("");
   const pairRequest = useRef(null);
   const submitting = useRef(false);
   const router = useAppRouter();
   const showPairCrops = step === "details" && category === "garment" && garmentSides === "pair";
   const [mounted, setMounted] = useState(false);
   const dialogRef = useRef(null);
-  const discardDialog = useRef(null);
+  const draftIdentity = useRef(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
-    if (!show || !initialCategory) return;
+    if (!show || !initialPairDraft) return;
+    const { id, created_at, crops } = initialPairDraft;
+    draftIdentity.current = { id, created_at };
+    setCategory("garment");
+    setGarmentSides("pair");
+    setPairCrops(crops);
+    setStep("details");
+  }, [show, initialPairDraft]);
+
+  useEffect(() => {
+    if (!showPairCrops || !show || !pairCrops?.front || !onSavePairDraft) return;
+    const identity = draftIdentity.current ??= { id: crypto.randomUUID(), created_at: new Date().toISOString() };
+    let active = true;
+    setDraftStatus("Saving draft…");
+    onSavePairDraft({ ...identity, name: projectName, mode: traceType, crops: pairCrops }).then(() => {
+      if (active) setDraftStatus("Draft saved on this device.");
+    }).catch(() => {
+      if (active) setDraftStatus("Could not save this draft. Keep this window open to finish your crops.");
+    });
+    return () => { active = false; };
+  }, [show, showPairCrops, pairCrops, projectName, traceType, onSavePairDraft]);
+
+  useEffect(() => {
+    if (!show || !initialCategory || initialPairDraft) return;
 
     setCategory(initialCategory);
     if (initialCategory === "logo") {
@@ -145,7 +172,7 @@ const NewProjectModal = memo(function NewProjectModal({
       setTraceType("mockup_erase");
     }
     setStep("details");
-  }, [initialCategory, setTraceType, show]);
+  }, [initialCategory, initialPairDraft, setTraceType, show]);
 
   const handleCategorySelect = (cat) => {
     setCategory(cat);
@@ -168,6 +195,8 @@ const NewProjectModal = memo(function NewProjectModal({
   const handleBack = () => {
     if (submitting.current) return;
     setPairCrops(null);
+    draftIdentity.current = null;
+    pairRequest.current = null;
     setGarmentSides("single");
     setStep("category");
     setCategory(null);
@@ -176,6 +205,8 @@ const NewProjectModal = memo(function NewProjectModal({
   const handleClose = () => {
     if (submitting.current) return;
     setPairCrops(null);
+    draftIdentity.current = null;
+    pairRequest.current = null;
     setPairError("");
     setPairCropOpen(false);
     setGarmentSides("single");
@@ -185,9 +216,16 @@ const NewProjectModal = memo(function NewProjectModal({
   };
 
   function requestClose() {
-    if (submitting.current || pairCropOpen || discardDialog.current?.open) return;
-    if (showPairCrops && pairCrops?.front) discardDialog.current?.showModal();
-    else handleClose();
+    if (!submitting.current && !pairCropOpen) handleClose();
+  }
+
+  function updateCrops(crops) {
+    if (!crops && draftIdentity.current) {
+      onRemovePairDraft?.(draftIdentity.current.id).catch(() => setPairError("Could not remove the saved draft."));
+      draftIdentity.current = null;
+      pairRequest.current = null;
+    }
+    setPairCrops(crops);
   }
 
   async function generatePair() {
@@ -200,7 +238,7 @@ const NewProjectModal = memo(function NewProjectModal({
       const token = data.session?.access_token;
       if (!token) throw new Error("Sign in to generate both sides.");
       if (pairRequest.current?.crops !== pairCrops) {
-        pairRequest.current = { id: crypto.randomUUID(), crops: pairCrops };
+        pairRequest.current = { id: draftIdentity.current?.id || crypto.randomUUID(), crops: pairCrops };
       }
       const draft = pairRequest.current;
       if (!draft.urls) {
@@ -215,6 +253,7 @@ const NewProjectModal = memo(function NewProjectModal({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not start paired extraction.");
+      await onRemovePairDraft?.(draft.id).catch(() => {});
       submitting.current = false;
       handleClose();
       router.push(`/garment-pair/${result.id}`);
@@ -388,6 +427,7 @@ const NewProjectModal = memo(function NewProjectModal({
               </label>
               <input
                 type="text"
+                disabled={pairSubmitting}
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 className="modal-input"
@@ -400,7 +440,7 @@ const NewProjectModal = memo(function NewProjectModal({
               <fieldset className={modalStyles.garmentSides}>
                 <legend>Garment sides</legend>
                 <div>
-                  <button type="button" disabled={pairSubmitting} aria-pressed={garmentSides === "single"} onClick={() => { setGarmentSides("single"); setPairCrops(null); setPairError(""); }}>Single side</button>
+                  <button type="button" disabled={pairSubmitting} aria-pressed={garmentSides === "single"} onClick={() => { setGarmentSides("single"); setPairCrops(null); draftIdentity.current = null; pairRequest.current = null; setPairError(""); }}>Single side</button>
                   <button type="button" disabled={pairSubmitting} aria-pressed={garmentSides === "pair"} onClick={() => setGarmentSides("pair")}>Front + Back</button>
                 </div>
               </fieldset>
@@ -418,14 +458,14 @@ const NewProjectModal = memo(function NewProjectModal({
                   <TraceOptionCard
                     value="mockup_erase"
                     current={traceType}
-                    onChange={setTraceType}
+                    onChange={value => { if (!pairSubmitting) setTraceType(value); }}
                     title="Clean Pattern Only (Recommended)"
                     description="Most-used mode. Removes logos, text, and numbers, then rebuilds the clean pattern underneath."
                   />
                   <TraceOptionCard
                     value="mockup_preserve"
                     current={traceType}
-                    onChange={setTraceType}
+                    onChange={value => { if (!pairSubmitting) setTraceType(value); }}
                     title="Keep Complete Design"
                     description="Best for customer mockups. Keeps names, numbers, logos, text, badges, and all visible artwork."
                     badge="New"
@@ -478,12 +518,13 @@ const NewProjectModal = memo(function NewProjectModal({
 
             </div>
             {showPairCrops && <div className={modalStyles.pairReveal}>
-              <GarmentPairCrops onCropOpenChange={setPairCropOpen} onCropsReady={setPairCrops} submitting={pairSubmitting} />
+              <GarmentPairCrops crops={pairCrops} onCropOpenChange={setPairCropOpen} onCropsReady={updateCrops} submitting={pairSubmitting} />
             </div>}
             </div>
             <div className={category === "garment" ? `modal-actions ${modalStyles.pairFooter}` : "modal-actions"}>
               {showPairCrops && pairError && <p role="alert" className={modalStyles.pairStatus}>{pairError}</p>}
-              <button className="ui-cancel btn-cancel" onClick={requestClose}>Cancel</button>
+              {showPairCrops && pairCrops?.front && <p role="status" className={modalStyles.draftStatus}>{draftStatus}</p>}
+              <button className="ui-cancel btn-cancel" onClick={requestClose}>{showPairCrops && pairCrops?.front ? "Close draft" : "Cancel"}</button>
               <button type="button" className="btn-primary" onClick={showPairCrops ? generatePair : onSelectImage}
                 disabled={isUploading || (showPairCrops && (!pairCrops?.back || pairCropOpen || pairSubmitting))}>
                 {showPairCrops ? pairSubmitting ? "Starting extraction…" : "Generate both · 2 Claws" : isUploading ? "Uploading…" : "Select Image & Create →"}
@@ -492,18 +533,6 @@ const NewProjectModal = memo(function NewProjectModal({
           </>
         )}
       </div>
-      <dialog ref={discardDialog} className={modalStyles.discardDialog} aria-labelledby="discard-garment-title"
-        aria-describedby="discard-garment-description" onClick={event => event.stopPropagation()}>
-        <h2 id="discard-garment-title">Discard your crops?</h2>
-        <p id="discard-garment-description">Closing this project setup will discard your cropped images.</p>
-        <div>
-          <button type="button" autoFocus onClick={() => discardDialog.current.close()}>Keep editing</button>
-          <button type="button" onClick={() => {
-            discardDialog.current.close();
-            handleClose();
-          }}>Discard crops</button>
-        </div>
-      </dialog>
     </div>,
     document.body
   );

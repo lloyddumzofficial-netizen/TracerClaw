@@ -7,15 +7,14 @@ import dashboardStyles from "./MemberDashboard.module.css";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
-export default function GarmentPairCrops({ onCropOpenChange, onCropsReady, submitting }) {
-  const [front, setFront] = useState(null);
-  const [back, setBack] = useState(null);
+export default function GarmentPairCrops({ crops, onCropOpenChange, onCropsReady, submitting }) {
+  const [previews, setPreviews] = useState({});
   const [file, setFile] = useState(null);
   const [source, setSource] = useState(null);
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const fileInput = useRef(null);
-  const frontBlob = useRef(null);
+  const { front, back } = crops || {};
   const side = front ? "Back" : "Front";
 
   useEffect(() => {
@@ -24,8 +23,11 @@ export default function GarmentPairCrops({ onCropOpenChange, onCropsReady, submi
     setSource(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  useEffect(() => () => { if (front) URL.revokeObjectURL(front); }, [front]);
-  useEffect(() => () => { if (back) URL.revokeObjectURL(back); }, [back]);
+  useEffect(() => {
+    const urls = { Front: front && URL.createObjectURL(front), Back: back && URL.createObjectURL(back) };
+    setPreviews(urls);
+    return () => Object.values(urls).forEach(url => { if (url) URL.revokeObjectURL(url); });
+  }, [front, back]);
 
   function selectImage(selected) {
     if (!selected) return;
@@ -45,24 +47,21 @@ export default function GarmentPairCrops({ onCropOpenChange, onCropsReady, submi
   }
 
   function resetCrops() {
-    frontBlob.current = null;
     onCropsReady(null);
-    setFront(null);
-    setBack(null);
     setError("");
     closeCrop();
   }
 
   return <section className={styles.garmentPairCrops} aria-label="Front and back crops">
     <div className={styles.pairPreviews} data-ready={Boolean(front && back)}>
-      {[[front, "Front"], [back, "Back"]].map(([preview, label]) => {
+      {[[front, "Front"], [back, "Back"]].map(([saved, label]) => {
         const active = !back && side === label;
         const Icon = active ? TShirtIcon : LockSimpleIcon;
         return <div key={label} data-active={active} aria-current={active ? "step" : undefined}>
-          {back ? <div className={styles.pairPreviewImage}><img src={preview} alt={`${label} torso crop`} /></div>
-            : preview ? <CheckCircleIcon className={styles.cropReadyCheck} size={22} weight="duotone" aria-hidden="true" />
+          {back && previews[label] ? <div className={styles.pairPreviewImage}><img src={previews[label]} alt={`${label} torso crop`} /></div>
+            : saved ? <CheckCircleIcon className={styles.cropReadyCheck} size={22} weight="duotone" aria-hidden="true" />
               : <Icon size={22} weight="duotone" aria-hidden="true" />}
-          <span><strong>{label}</strong><small>{preview ? "Crop ready" : active ? "Current step" : "After front crop"}</small></span>
+          <span><strong>{label}</strong><small>{saved ? "Crop ready" : active ? "Current step" : "After front crop"}</small></span>
           {back && label === "Back" && <button type="button" className={`ui-cancel ${styles.pairReset}`} aria-label="Reset crops" disabled={submitting} onClick={resetCrops}>Reset</button>}
         </div>;
       })}
@@ -104,15 +103,7 @@ export default function GarmentPairCrops({ onCropOpenChange, onCropsReady, submi
     {front && !back && <button type="button" onClick={resetCrops} className="ui-cancel">Reset crops</button>}
     {source && createPortal(
       <CropModal show localSource={source} garmentSide={side} onClose={closeCrop} onLocalCrop={blob => {
-        const preview = URL.createObjectURL(blob);
-        if (front) {
-          setBack(preview);
-          onCropsReady({ front: frontBlob.current, back: blob });
-        } else {
-          frontBlob.current = blob;
-          setFront(preview);
-          onCropsReady({ front: blob });
-        }
+        onCropsReady(front ? { front, back: blob } : { front: blob });
       }} />,
       document.body,
     )}

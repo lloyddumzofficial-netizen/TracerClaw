@@ -31,6 +31,9 @@ export default function GarmentPairResults() {
   const [sidebarPhase, setSidebarPhase] = useState("open");
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [showDuringExtraction, setShowDuringExtraction] = useState(false);
+  const [pollVersion, setPollVersion] = useState(0);
+  const [retryingSide, setRetryingSide] = useState(null);
+  const [retryError, setRetryError] = useState(null);
 
   useEffect(() => {
     const requestedSide = new URLSearchParams(window.location.search).get("side");
@@ -60,7 +63,7 @@ export default function GarmentPairResults() {
     }
     poll();
     return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [id]);
+  }, [id, pollVersion]);
 
   const processing = sides.find(side => side.status === "processing");
   const isProcessing = Boolean(processing);
@@ -84,12 +87,47 @@ export default function GarmentPairResults() {
   const savedCrop = failedSide ? current.project?.original_image_url : null;
   const cropExtension = savedCrop?.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] || "png";
   const sideName = current?.side === "front" ? "Front" : "Back";
+  async function retrySide() {
+    if (retryingSide || !savedCrop || current.status !== "refunded" || !current.attemptId) return;
+    const { side, attemptId } = current;
+    setRetryingSide(side);
+    setRetryError(null);
+    try {
+      const { data } = await createClient().auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Sign in to retry extraction.");
+      const response = await fetch("/api/garment-pair", {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ id, side, attemptId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 409) setPollVersion(version => version + 1);
+        throw new Error(result.error || "Could not confirm the retry. Try again to resume this request.");
+      }
+      setSides(previous => previous.map(item => item.attemptId === attemptId
+        ? { ...item, attemptId: result.attemptId, status: "processing", url: null }
+        : item));
+      setPollVersion(version => version + 1);
+    } catch (err) {
+      setRetryError({ side, message: err.message });
+    } finally {
+      setRetryingSide(null);
+    }
+  }
   const failureActions = failedSide && <div className={styles.failureActions}>
+    {savedCrop && current.status === "refunded" && current.attemptId && (
+      <button className={styles.failureAction} type="button" disabled={Boolean(retryingSide)} onClick={retrySide}>
+        {retryingSide === current.side ? `Starting ${sideName} retry…` : `Retry ${sideName} · 1 Claw`}
+      </button>
+    )}
     {savedCrop && <a className={styles.failureAction}
       href={`/api/proxy?url=${encodeURIComponent(savedCrop)}&download=garment-${current.side}-crop.${cropExtension}`}>
       Download {current.side} crop
     </a>}
     <Link href="/#start" className={styles.failureAction}>Return to projects</Link>
+    {retryError?.side === current.side && <span role="alert">{retryError.message}</span>}
   </div>;
   const closeSettings = () => {
     setSettingsOpen(false);
