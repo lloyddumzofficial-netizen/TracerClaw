@@ -98,7 +98,17 @@ test('dashboard project cards wrap and can be scrolled to on desktop and mobile'
 
 test('workspace filters and list mode use the real project library', async ({ page }) => {
   const workspaces = page.getByRole('navigation', { name: 'Project workspaces' });
-  await workspaces.getByRole('button', { name: 'Garment Extract' }).click();
+  const garment = workspaces.getByRole('button', { name: 'Garment Extract' });
+  const labelStyle = element => {
+    const { fontSize, fontWeight, color } = getComputedStyle(element);
+    return { fontSize, fontWeight, color };
+  };
+  const unselectedStyle = await garment.evaluate(labelStyle);
+  await garment.click();
+  await page.mouse.move(1, 1);
+  await expect(garment).toHaveAttribute('aria-pressed', 'true');
+  await expect(garment).toHaveCSS('background-color', 'rgb(26, 28, 30)');
+  expect(await garment.evaluate(labelStyle)).toEqual(unselectedStyle);
   const library = page.getByRole('region', { name: 'Garment Extract' });
   await expect(library.locator('.recent-card')).toHaveCount(18);
   await library.getByRole('button', { name: 'List view' }).click();

@@ -174,11 +174,12 @@
   text-align: start;
   white-space: nowrap;
 }
+.navigation button[aria-pressed] { color: var(--foreground); }
 .navigation button[aria-pressed="true"], .navigation button:hover {
   background: var(--control);
   color: var(--foreground);
 }
-.navigation button[aria-pressed="true"] { font-weight: 710; }
+.navigation button[aria-pressed]:active { filter: none; }
 .navigation .driveLink {
   min-height: 38px;
   margin-top: 2px;
