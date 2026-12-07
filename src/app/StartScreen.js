@@ -360,6 +360,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   const [user, setUser] = useState(null);
   const [pairDrafts, setPairDrafts] = useState([]);
   const [initialPairDraft, setInitialPairDraft] = useState(null);
+  const [showOrbit, setShowOrbit] = useState(false);
   const ownerId = user?.id;
   const localPairDrafts = pairDrafts.filter(draft => draft.owner === ownerId);
 
@@ -1177,6 +1178,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           onUpload={() => { if (!requireDesktopTool()) fileInputRef.current?.click(); }}
           onDesignExtract={() => { if (!requireDesktopTool()) designFileInputRef.current?.click(); }}
           onTutorial={() => tutorialDialog.current?.showModal()}
+          onOrbit={() => setShowOrbit(true)}
           onUpscale={() => { if (!requireDesktopTool()) router.push("/upscale"); }}
           onReferral={openReferralModal}
           onTopUp={() => { setTopUpInitialTab("plans"); setShowTopUpModal(true); }}
@@ -1659,11 +1661,9 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
           }}
         />
 
-        {user && <OrbitAnnouncement key={`orbit:${user.id}`} userId={user.id}
+        {user && showOrbit && <OrbitAnnouncement key={`orbit:${user.id}`} onClose={() => setShowOrbit(false)}
           onTools={() => { if (!requireDesktopTool()) { setInitialProjectCategory(null); setShowModal(true); } }}
-          onTutorial={() => tutorialDialog.current?.showModal()}
-          blocked={Boolean(showReferralModal || showModal || showTopUpModal || showLoginModal || showOnboarding
-            || showQrModal || isUploading || projectToDelete || isLoadingProjects)} />}
+          onTutorial={() => tutorialDialog.current?.showModal()} />}
 
         <WelcomeTrialNotice user={user} supabase={supabase} onBalanceChange={setCredits}
           onGoogleSignIn={() => setShowLoginModal(true)}

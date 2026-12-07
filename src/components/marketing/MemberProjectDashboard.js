@@ -63,6 +63,7 @@ export default function MemberProjectDashboard({
   onUpload,
   onDesignExtract,
   onTutorial,
+  onOrbit,
   onUpscale,
   onReferral,
   onTopUp,
@@ -447,6 +448,9 @@ export default function MemberProjectDashboard({
         <QuestionIcon size={21} aria-hidden="true" />
       </button>
       <div ref={supportPopover} id="dashboard-support" popover="auto" className={`${styles.supportPopover} ${styles.helpPopover}`} role="group" aria-label="Support options">
+        <button type="button" onClick={() => { supportPopover.current.hidePopover(); onOrbit(); }}>
+          <FilmStripIcon size={17} aria-hidden="true" /> DesaynClaw Orbit
+        </button>
         <button type="button" onClick={() => { supportPopover.current.hidePopover(); onTutorial(); }}>
           <PlayCircleIcon size={17} aria-hidden="true" /> Watch tutorial
         </button>

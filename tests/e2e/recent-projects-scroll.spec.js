@@ -13,9 +13,8 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem('cookie_consent', 'declined');
     localStorage.setItem('ai_disclaimer_seen', '1');
     localStorage.setItem('onboarding_seen', '1');
-    localStorage.setItem('desaynclaw:orbit:last-seen:' + id, String(Date.now()));
     document.cookie = `${key}=base64-${value}; path=/; SameSite=Lax`;
-  }, { key: `sb-${reference}-auth-token`, value: encode(session), id: user.id });
+  }, { key: `sb-${reference}-auth-token`, value: encode(session) });
   const projects = Array.from({ length: 18 }, (_, i) => ({ id: `project-${i}`, name: `Artwork ${i}`, trace_type: 'mockup', created_at: new Date().toISOString(), original_image_url: null }));
   await page.route('**/auth/v1/**', route => route.fulfill({ json: user }));
   await page.route('**/rest/v1/**', route => route.fulfill({ json: route.request().url().includes('/projects') ? projects : { credits: 10 } }));
@@ -195,6 +194,14 @@ test('dashboard help opens above the question mark and closes with Escape', asyn
   expect(menuBox.x + menuBox.width - triggerBox.x - triggerBox.width).toBeCloseTo(0, 0);
   await page.keyboard.press('Escape');
   await expect(support).toBeHidden();
+  const orbit = page.getByRole('dialog', { name: 'DesaynClaw Orbit', exact: true });
+  await expect(orbit).toHaveCount(0);
+  await trigger.click();
+  await support.getByRole('button', { name: 'DesaynClaw Orbit' }).click();
+  await expect(orbit).toBeVisible();
+  await expect(orbit.locator('video')).toHaveJSProperty('paused', true);
+  await orbit.getByRole('button', { name: 'Close announcement' }).click();
+  await expect(orbit).toHaveCount(0);
 });
 
 test('dashboard workspace menu opens the existing plans dialog', async ({ page }) => {
