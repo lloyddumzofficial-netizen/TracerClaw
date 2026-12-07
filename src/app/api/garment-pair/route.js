@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { adminSupabase as db } from "@/lib/supabase";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { isOwnedStorageUrl } from "@/lib/ssrf";
-import { checked, readGarmentCrop, settleGarmentPairFailure } from "@/server/garmentPair";
+import { checked, isGarmentPairRefundPending, readGarmentCrop, settleGarmentPairFailure } from "@/server/garmentPair";
 import { launchGarmentPair, launchGarmentPairRetries } from "@/server/garmentPairLauncher";
 import { launchGarmentPairFinish } from "@/server/garmentPairFinishLauncher";
+import { AI_CONTENT_BLOCKED, getTraceProviderFailure } from "@/lib/traceProviderErrors";
+import { garmentModerationPauseResponse, getGarmentModerationPause } from "@/server/garmentModeration";
 
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const json = (body, status) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -92,30 +94,38 @@ export async function GET(request) {
       try { await launchGarmentPairRetries(pair); }
       catch (error) { console.warn("[Garment pair] Retry startup is queued", error?.code || error?.name); }
     }
-    const attempts = checked(await db.from("generation_attempts").select("id,request_key,status,result_url,error_code").eq("user_id", owner)
+    const attempts = checked(await db.from("generation_attempts").select("id,request_key,status,result_url,error_code,provider_request_id").eq("user_id", owner)
       .in("id", [pair.front_attempt_id, pair.back_attempt_id]));
     const projects = checked(await db.from("projects").select("id,trace_type,original_image_url,generated_image_url,upscaled_image_url,svg_url")
       .eq("user_id", owner).in("id", [pair.front_project_id, pair.back_project_id]));
-    await Promise.all(attempts.filter(attempt => attempt.status === "processing" &&
-      ["REVIEW_REQUIRED", "REFUND_PENDING"].includes(attempt.error_code)).map(async attempt => {
+    await Promise.all(attempts.filter(isGarmentPairRefundPending).map(async attempt => {
       try {
         attempt.status = await settleGarmentPairFailure(attempt.id);
       } catch (error) {
         console.warn("[Garment pair] Refund will retry", error?.code || error?.name);
       }
     }));
-    const sides = ["front", "back"].map(side => {
+    const sides = await Promise.all(["front", "back"].map(async side => {
       const attempt = attempts.find(row => row.id === pair[`${side}_attempt_id`]);
       const projectId = pair[`${side}_project_id`];
       const project = projects.find(row => row.id === projectId);
-      const refundPending = attempt?.status === "processing" && ["REVIEW_REQUIRED", "REFUND_PENDING"].includes(attempt.error_code);
+      const refundPending = isGarmentPairRefundPending(attempt);
       const finishFailed = attempt?.error_code === "PAIR_FINISH_FAILED";
       const finishStage = attempt?.status === "completed" && project && !project.svg_url && !finishFailed
         ? project.upscaled_image_url ? "step3" : "step2"
         : null;
+      const contentBlocked = attempt?.error_code === AI_CONTENT_BLOCKED && (refundPending || attempt.status === "refunded");
+      const pause = contentBlocked && attempt.request_key?.startsWith("retry-") && await getGarmentModerationPause({
+        userId: owner, projectId, operation: "garment_pair", errorCode: AI_CONTENT_BLOCKED,
+      });
       return { side, attemptId: attempt?.id, status: refundPending ? "refund_pending" : attempt?.status, url: attempt?.result_url || project?.generated_image_url,
-        projectId, project, finishStage, finishFailed };
-    });
+        projectId, project, finishStage, finishFailed,
+        ...(contentBlocked && { moderation: {
+          reference: getTraceProviderFailure({ requestId: attempt.provider_request_id }).requestId,
+          retryAt: pause?.retryAt ?? null,
+        } }),
+      };
+    }));
     if (!localRuntimeUnsupported && attempts.every(attempt => attempt.status !== "processing") && sides.some(side => side.finishStage)) {
       try {
         const retryIds = attempts.filter(attempt => attempt.request_key?.startsWith("retry-")).map(attempt => attempt.id);
@@ -147,6 +157,15 @@ export async function PATCH(request) {
     if (localRuntimeUnsupported || !process.env.FAL_KEY) return json({ error: "Extraction is temporarily unavailable." }, 503);
     const limit = await enforceRateLimit({ namespace: "api:garment-pair:retry", identifier: owner, max: 6, window: "60 s", windowMs: 60000 });
     if (!limit.success) return limit.response;
+    const currentPair = await getPair(owner, id);
+    if (!currentPair) return json({ error: "This project is unavailable or has expired." }, 404);
+    // Older attempt IDs can only replay through the retry RPC. They cannot claim a new attempt.
+    if (currentPair[`${side}_attempt_id`] === attemptId) {
+      const pause = await getGarmentModerationPause({
+        userId: owner, projectId: currentPair[`${side}_project_id`], operation: "garment_pair", errorCode: AI_CONTENT_BLOCKED,
+      });
+      if (pause) return json(garmentModerationPauseResponse(pause), 429);
+    }
     const result = checked(await db.rpc("claim_garment_pair_side_retry", {
       owner_id: owner, workspace_id: id, retry_side: side, failed_attempt_id: attemptId,
     }));

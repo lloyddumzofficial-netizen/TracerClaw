@@ -392,6 +392,33 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await expect(sidebarSwitch.getByRole("button", { name: "Front" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("Garment pair keeps the crop and support reference when repeat extraction is paused", async ({ page }) => {
+  await session(page);
+  const crop = "https://improvements.test/front.png";
+  const back = { id: "back-project", trace_type: "mockup", garment_pair_role: "back", original_image_url: crop, generated_image_url: crop, svg_url: "https://improvements.test/back.svg" };
+  await page.route("**/rest/v1/projects?**", route => route.fulfill({ json: back }));
+  await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"/>' }));
+  let retryCalls = 0;
+  await page.route("**/api/garment-pair**", route => {
+    if (route.request().method() === "PATCH") retryCalls += 1;
+    return route.fulfill({ json: { sides: [
+      { side: "front", status: "refunded", attemptId: "front-attempt", projectId: "front-project",
+        project: { id: "front-project", trace_type: "mockup", original_image_url: crop },
+        moderation: { reference: "fal-front-reference", retryAt: Date.now() + 60_000 } },
+      { side: "back", status: "completed", projectId: back.id, project: back, url: back.generated_image_url },
+    ] } });
+  });
+  await page.goto("/garment-pair/paused-pair?side=front");
+  const alert = page.getByRole("alert").filter({ hasText: "fal-front-reference" });
+  await expect(alert).toContainText("1 Claw refunded.");
+  await expect(alert.getByRole("link", { name: "Download front crop" })).toBeVisible();
+  await expect(alert.getByRole("link", { name: "Contact support" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry Front · 1 Claw" })).toHaveCount(0);
+  await page.getByRole("group", { name: "Garment side" }).getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("button", { name: "Export as SVG" })).toBeEnabled();
+  expect(retryCalls).toBe(0);
+});
+
 test("paired workspace shows automatic HD and SVG progress without a resume click", async ({ page }) => {
   await session(page);
   const resultUrl = "https://improvements.test/front.png";

@@ -21,6 +21,12 @@ describe("trace provider failure diagnostics", () => {
     expect(getTraceProviderFailure({ body: { detail: [{ type: "enum", categories: [] }] } }).contentBlocked).toBe(false);
   });
 
+  it("reads an explicit content check failure from a completed queue status", () => {
+    expect(getTraceProviderFailure({ status: "COMPLETED", error_type: "content_policy_violation", request_id: "queue-id" }))
+      .toMatchObject({ contentBlocked: true, requestId: "queue-id" });
+    expect(getTraceProviderFailure({ status: "COMPLETED", error_type: "internal_server_error", error: "content_policy_violation" }).contentBlocked).toBe(false);
+  });
+
   it.each([undefined, {}, { body: { detail: "Unprocessable Entity" } }, { body: { detail: [null, { categories: "invalid" }] } }])("handles unstructured errors safely", error => {
     expect(getTraceProviderFailure(error).contentBlocked).toBe(false);
   });

@@ -3,6 +3,7 @@ import { jsonRequest, mockQuery } from "../helpers/routeTestUtils.js";
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(), from: vi.fn(), subscribe: vi.fn(), claim: vi.fn(), refund: vi.fn(), metadata: vi.fn(),
+  source: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => ({ adminSupabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
 vi.mock("@/lib/rateLimit", () => ({ enforceRateLimit: async () => ({ success: true }) }));
@@ -16,7 +17,7 @@ vi.mock("@/lib/ssrf", () => ({
   normalizeUserImageUrl: url => url, isOwnedStorageUrl: () => true,
   validateUrlForSSRF: async () => true,
   getAllowedStorageHosts: () => ["storage.example"], getAllowedProviderHosts: () => ["provider.example"],
-  fetchWithSSRFProtection: async () => ({ response: { ok: true }, buffer: Buffer.from("test source"), finalUrl: "https://storage.example/source.png" }),
+  fetchWithSSRFProtection: async () => ({ response: { ok: true }, buffer: mocks.source(), finalUrl: "https://storage.example/source.png" }),
 }));
 vi.mock("sharp", () => ({ default: () => ({ metadata: mocks.metadata }) }));
 vi.mock("@fal-ai/client", () => ({ fal: { subscribe: mocks.subscribe } }));
@@ -28,6 +29,7 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1" } } });
   mocks.claim.mockResolvedValue({ mode: "idempotent", status: "charged", attempt_id: "attempt-1" });
   mocks.refund.mockResolvedValue({ status: "refunded" });
+  mocks.source.mockReturnValue(Buffer.from("test source"));
   // Stop at the mocked provider boundary: no paid generation or output storage.
   mocks.subscribe.mockRejectedValue(new Error("Mock provider stopped after dispatch"));
 });
@@ -119,8 +121,52 @@ describe("workspace model dispatch", () => {
     const { POST } = await import("@/app/api/trace/route.js");
     const response = await POST(jsonRequest({ projectId: "project-1", step: 1, requestKey: "unconfirmed-refund" }));
     const body = await response.json();
-    expect(body.refunded).toBe(false);
+    expect(body).toMatchObject({ refunded: false, refundPending: true });
     expect(body.error).not.toContain("has been refunded");
+  });
+  it("settles a previously declined attempt without submitting it again", async () => {
+    const errorCode = `AI_CONTENT_BLOCKED:${"a".repeat(64)}`;
+    const attempts = mockQuery({ data: { error_code: errorCode, provider_request_id: "fal-pending-refund" } });
+    const project = mockQuery({ data: { user_id: "user-1", trace_type: "mockup", original_image_url: "https://storage.example/source.png" } });
+    mocks.from.mockImplementation(table => table === "generation_attempts" ? attempts : project);
+    mocks.claim.mockResolvedValue({ mode: "idempotent", status: "already_claimed", attempt_status: "processing", attempt_id: "attempt-1" });
+    const { POST } = await import("@/app/api/trace/route.js");
+
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, requestKey: "resume-refund-attempt" }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "AI_CONTENT_BLOCKED", refunded: true, error: expect.stringContaining("fal-pending-refund") });
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+    expect(mocks.refund).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId: "attempt-1", errorCode }));
+  });
+  it("pauses a repeated moderation rejection before charging and permits a changed crop", async () => {
+    const project = mockQuery({ data: { id: "project-1", user_id: "user-1", trace_type: "mockup", original_image_url: "https://storage.example/source.png" } });
+    const attempts = mockQuery({ data: null });
+    attempts.limit.mockResolvedValue({ data: [] });
+    mocks.from.mockImplementation(table => table === "generation_attempts" ? attempts : project);
+    mocks.subscribe.mockRejectedValue({ status: 422, requestId: "fal-ref-1", body: { detail: [{ type: "content_policy_violation" }] } });
+    const { POST } = await import("@/app/api/trace/route.js");
+    const run = requestKey => POST(jsonRequest({ projectId: "project-1", step: 1, requestKey }));
+
+    expect((await run("first-moderation-attempt")).status).toBe(422);
+    const { errorCode } = mocks.refund.mock.calls[0][0];
+    expect(errorCode).toMatch(/^AI_CONTENT_BLOCKED:[a-f0-9]{64}$/);
+    expect(attempts.update).toHaveBeenCalledWith(expect.objectContaining({ error_code: errorCode, provider_request_id: "fal-ref-1" }));
+    const blocked = { status: "refunded", error_code: errorCode, provider_request_id: "fal-ref-1", updated_at: new Date().toISOString() };
+    attempts.limit.mockResolvedValue({ data: [blocked] });
+    expect((await run("second-moderation-attempt")).status).toBe(422);
+    attempts.limit.mockResolvedValue({ data: [blocked, blocked] });
+
+    const paused = await run("third-moderation-attempt");
+    expect(paused.status).toBe(429);
+    expect(await paused.json()).toMatchObject({ code: "GARMENT_MODERATION_PAUSED", charged: false, reference: "fal-ref-1" });
+    expect(mocks.claim).toHaveBeenCalledTimes(2);
+    expect(mocks.subscribe).toHaveBeenCalledTimes(2);
+    expect(mocks.refund).toHaveBeenCalledTimes(2);
+
+    mocks.source.mockReturnValue(Buffer.from("changed crop bytes"));
+    expect((await run("changed-source-attempt")).status).toBe(422);
+    expect(mocks.subscribe).toHaveBeenCalledTimes(3);
+    expect(mocks.refund.mock.lastCall[0].errorCode).not.toBe(errorCode);
   });
   it.each([
     ["mockup", "PRESERVE_LOGOS", "google/nano-banana-2.1/edit", "1K"],

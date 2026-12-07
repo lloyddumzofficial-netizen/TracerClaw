@@ -3,8 +3,13 @@ import { loadEnvConfig } from "@next/env";
 
 loadEnvConfig(process.cwd());
 
-for (const code of ["AI_CONTENT_BLOCKED", "AI_PROVIDER_UNAVAILABLE"]) {
-test(`${code} explains the provider failure without a console exception or automatic retry`, async ({ page }) => {
+for (const { code, status, message, settlement } of [
+  { code: "AI_CONTENT_BLOCKED", status: 422, message: "The AI provider's automated content check stopped this generation. The Claw used for this attempt has been refunded.", settlement: { refunded: true } },
+  { code: "AI_CONTENT_BLOCKED", status: 422, message: "The AI provider's automated content check stopped this generation. Your Claw refund is pending.", settlement: { refundPending: true, refunded: false } },
+  { code: "GARMENT_MODERATION_PAUSED", status: 429, message: "Retries with this image are paused for a few minutes. No Claws were charged for this retry.", settlement: { charged: false } },
+  { code: "AI_PROVIDER_UNAVAILABLE", status: 503, message: "The AI provider couldn't complete this request right now. The Claw used for this attempt has been refunded.", settlement: { refunded: true } },
+]) {
+test(`${code} (${Object.keys(settlement)[0]}) explains the failure without a console exception or automatic retry`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const user = { id: "moderation-test-user", email: "moderation@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
   const reference = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
@@ -25,11 +30,7 @@ test(`${code} explains the provider failure without a console exception or autom
   await page.route("**/rejection.test/**", route => route.fulfill({ contentType: "image/svg+xml", body: source }));
   await page.route("**/api/integrations/status", route => route.fulfill({ json: { googleDrive: { connected: false } } }));
   let requests = 0, refundRequests = 0;
-  const message = (code === "AI_CONTENT_BLOCKED"
-    ? "The AI provider's automated content check stopped this generation. Your workspace is still available."
-    : "The AI provider couldn't complete this request right now. Your workspace is still available.")
-    + " The Claw used for this attempt has been refunded.";
-  await page.route("**/api/trace", route => { requests++; return route.fulfill({ status: code === "AI_CONTENT_BLOCKED" ? 422 : 503, json: { error: message, code, refunded: true, retryable: false } }); });
+  await page.route("**/api/trace", route => { requests++; return route.fulfill({ status, json: { error: message, code, retryable: false, ...settlement } }); });
   await page.route("**/api/refund", route => { refundRequests++; return route.fulfill({ json: { success: true } }); });
   const exceptions = [];
   page.on("pageerror", error => exceptions.push(error.message));

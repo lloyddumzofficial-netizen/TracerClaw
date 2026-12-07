@@ -54,7 +54,12 @@ export default function GarmentPairResults() {
         if (!active) return;
         setError("");
         setSides(result.sides);
-        if (result.sides.some(side => side.finishStage || ["processing", "refund_pending"].includes(side.status))) timer = setTimeout(poll, 5000);
+        const retryAt = Math.min(...result.sides.map(side => side.moderation?.retryAt ?? Infinity));
+        if (result.sides.some(side => side.finishStage || ["processing", "refund_pending"].includes(side.status))) {
+          timer = setTimeout(poll, 5000);
+        } else if (Number.isFinite(retryAt)) {
+          timer = setTimeout(poll, Math.max(1000, retryAt - Date.now()));
+        }
       } catch (err) {
         if (!active) return;
         setError(err.message || "Could not load extraction status.");
@@ -87,8 +92,16 @@ export default function GarmentPairResults() {
   const savedCrop = failedSide ? current.project?.original_image_url : null;
   const cropExtension = savedCrop?.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] || "png";
   const sideName = current?.side === "front" ? "Front" : "Back";
+  const moderation = current?.moderation;
+  const canRetry = savedCrop && current.status === "refunded" && current.attemptId && !moderation?.retryAt;
+  const failureMessage = failedSide && [
+    moderation ? `The AI provider's automated content check stopped ${sideName.toLowerCase()} extraction.` : `${sideName} extraction failed.`,
+    current.status === "refunded" ? "1 Claw refunded." : "Refund pending.",
+    moderation?.retryAt && "The same crop was declined twice. Retry will be available in a few minutes.",
+    moderation?.reference && `Reference: ${moderation.reference}.`,
+  ].filter(Boolean).join(" ");
   async function retrySide() {
-    if (retryingSide || !savedCrop || current.status !== "refunded" || !current.attemptId) return;
+    if (retryingSide || !canRetry) return;
     const { side, attemptId } = current;
     setRetryingSide(side);
     setRetryError(null);
@@ -103,11 +116,11 @@ export default function GarmentPairResults() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
-        if (response.status === 409) setPollVersion(version => version + 1);
+        if (response.status === 409 || result.retryAt) setPollVersion(version => version + 1);
         throw new Error(result.error || "Could not confirm the retry. Try again to resume this request.");
       }
       setSides(previous => previous.map(item => item.attemptId === attemptId
-        ? { ...item, attemptId: result.attemptId, status: "processing", url: null }
+        ? { ...item, attemptId: result.attemptId, status: "processing", url: null, moderation: null }
         : item));
       setPollVersion(version => version + 1);
     } catch (err) {
@@ -117,7 +130,7 @@ export default function GarmentPairResults() {
     }
   }
   const failureActions = failedSide && <div className={styles.failureActions}>
-    {savedCrop && current.status === "refunded" && current.attemptId && (
+    {canRetry && (
       <button className={styles.failureAction} type="button" disabled={Boolean(retryingSide)} onClick={retrySide}>
         {retryingSide === current.side ? `Starting ${sideName} retry…` : `Retry ${sideName} · 1 Claw`}
       </button>
@@ -126,6 +139,7 @@ export default function GarmentPairResults() {
       href={`/api/proxy?url=${encodeURIComponent(savedCrop)}&download=garment-${current.side}-crop.${cropExtension}`}>
       Download {current.side} crop
     </a>}
+    {moderation && <a className={styles.failureAction} href="mailto:support@desaynclaw.com">Contact support</a>}
     <Link href="/#start" className={styles.failureAction}>Return to projects</Link>
     {retryError?.side === current.side && <span role="alert">{retryError.message}</span>}
   </div>;
@@ -176,7 +190,7 @@ export default function GarmentPairResults() {
         {current?.project ? <SplitViewCanvas key={current.projectId} project={current.project}
           traceState={processing === current && sidebarPhase === "retracted" ? "step1" : "idle"}
           flatExtractLabel={current.side === "front" ? "Front Flat Extract" : "Back Flat Extract"}
-          nodeErrors={failedSide ? { step1: `${sideName} extraction failed. ${current.status === "refunded" ? "1 Claw refunded." : "Refund pending."}` } : undefined}
+          nodeErrors={failedSide ? { step1: failureMessage } : undefined}
           failureActions={failureActions} />
           : <div className="empty-state"><h3>{status}</h3>{failureActions}</div>}
       </div>

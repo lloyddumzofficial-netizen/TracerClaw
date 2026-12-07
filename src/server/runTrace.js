@@ -14,14 +14,14 @@ import { upscaleLogoDeterministically } from "@/server/logoProcessing";
 import { prepareFlatTraceOutput } from "@/server/flatTraceOutput";
 import { getFlatExtractMaxBytes } from "@/lib/traceAssetLimits";
 import { getRecoverableAttemptOutput } from "@/server/billing/recoverAttemptOutput";
-import { getTraceProviderFailure } from "@/lib/traceProviderErrors";
+import { AI_CONTENT_BLOCKED, getTraceProviderFailure } from "@/lib/traceProviderErrors";
 import { getTraceRequestDiagnostics } from "@/server/traceRequestDiagnostics";
+import { garmentModerationPauseResponse, garmentTraceModerationCode, getGarmentModerationPause, isGarmentTraceModeration } from "@/server/garmentModeration";
 import { guardArtworkRevision } from "@/server/artworkEdits/revision";
 import { isPairedFinishPending } from "@/server/pairedTraceGuard";
 
 
 const AI_PROVIDER_UNAVAILABLE = "AI_PROVIDER_UNAVAILABLE";
-const AI_CONTENT_BLOCKED = "AI_CONTENT_BLOCKED";
 
 function isAiGenerationConfigured() {
   return Boolean(process.env.FAL_KEY);
@@ -44,18 +44,21 @@ function isAiProviderError(error) {
   );
 }
 
-function getClientTraceError(error, didRefund) {
+function getClientTraceError(error, didRefund, refundPending = false) {
   if (error?.code === AI_CONTENT_BLOCKED) {
     return {
       status: 422,
       body: {
         error: "The AI provider's automated content check stopped this generation. Your workspace is still available."
-          + (didRefund ? " The Claw used for this attempt has been refunded." : "")
-          + " If this seems incorrect, you can retry manually. The same image may still be declined; contact support if it continues."
+          + (didRefund ? " The Claw used for this attempt has been refunded." : refundPending ? " Your Claw refund is pending." : "")
+          + (error.garmentContentBlock
+            ? " Try a different source image or contact support if you believe this was flagged in error."
+            : " If this seems incorrect, you can retry manually. The same image may still be declined; contact support if it continues.")
           + (error.providerRequestId ? ` Reference: ${error.providerRequestId}.` : ""),
         code: AI_CONTENT_BLOCKED,
         retryable: false,
         refunded: didRefund,
+        ...(refundPending && { refundPending }),
       },
     };
   }
@@ -89,6 +92,7 @@ export async function runTrace(request, trustedOwnerId) {
   let generationAttemptId = null;
   let usedIdempotentBilling = false;
   let stepOnePersisted = false;
+  let garmentModerationCode;
   try {
     // ─── Auth: verify caller identity server-side ─────────────────────────────
     let user = { id: trustedOwnerId };
@@ -197,6 +201,18 @@ export async function runTrace(request, trustedOwnerId) {
       }
     }
 
+    const extraction = step === 1 ? buildFlatTraceRequest({
+      traceType: project.trace_type, aiPrompt: project.ai_prompt, sourceUrl, metadata: sourceMetadata,
+    }) : null;
+    const diagnostics = extraction && getTraceRequestDiagnostics({ ...extraction, sourceBuffer: rawSourceBuffer });
+    if (extraction && project.trace_type === "mockup") {
+      garmentModerationCode = garmentTraceModerationCode(diagnostics.requestFingerprint);
+      const pause = await getGarmentModerationPause({
+        userId, projectId, operation: "trace", errorCode: garmentModerationCode, requestKey,
+      });
+      if (pause) return NextResponse.json(garmentModerationPauseResponse(pause), { status: 429 });
+    }
+
     // ============================================================
     // ATOMIC CREDIT DEDUCTION — Step 1 ONLY, MANDATORY check
     // project.user_id is guaranteed non-null from check above.
@@ -231,6 +247,16 @@ export async function runTrace(request, trustedOwnerId) {
             });
           }
           if (idempotentClaim.attempt_status === "processing") {
+            const prior = garmentModerationCode && (await adminSupabase.from("generation_attempts")
+              .select("error_code,provider_request_id").eq("id", generationAttemptId).eq("user_id", userId).maybeSingle()).data;
+            if (isGarmentTraceModeration(prior?.error_code)) {
+              garmentModerationCode = prior.error_code;
+              throw Object.assign(new Error("Provider content check declined extraction"), {
+                code: AI_CONTENT_BLOCKED,
+                garmentContentBlock: true,
+                providerRequestId: getTraceProviderFailure({ requestId: prior.provider_request_id }).requestId,
+              });
+            }
             const recoveredUrl = getRecoverableAttemptOutput({
               operation: 'trace', attempt_created_at: idempotentClaim.attempt_created_at,
             }, project);
@@ -294,15 +320,8 @@ export async function runTrace(request, trustedOwnerId) {
       // STAGE 1: Nano Banana Pro reference restoration / garment extraction
       // ==========================================
 
-      // Read image metadata to calculate the closest allowed aspect ratio for fal.ai
       const metadata = sourceMetadata;
-
-      const { model: flatExtractionModel, input: providerInput } = buildFlatTraceRequest({
-        traceType: project.trace_type,
-        aiPrompt: project.ai_prompt,
-        sourceUrl,
-        metadata,
-      });
+      const { model: flatExtractionModel, input: providerInput } = extraction;
 
       let generatedImageBuffer;
       let generatedMimeType = "image/png";
@@ -332,10 +351,7 @@ export async function runTrace(request, trustedOwnerId) {
         // charged with no server-side refund. Bound it with headroom for the
         // download, resize and R2 upload that still have to happen after this.
         const FAL_BUDGET_MS = 85_000;
-        logger.info("[fal.ai] Request diagnostics", {
-          projectId,
-          ...getTraceRequestDiagnostics({ model: flatExtractionModel, input: providerInput, sourceBuffer: rawSourceBuffer }),
-        });
+        logger.info("[fal.ai] Request diagnostics", { projectId, ...diagnostics });
         const result = await fal.subscribe(flatExtractionModel, {
             input: providerInput,
             logs: true,
@@ -360,13 +376,16 @@ export async function runTrace(request, trustedOwnerId) {
       } catch (err) {
         const failure = getTraceProviderFailure(err);
         logger.error("[fal.ai] Generation failed", {
-          message: String(err?.message || "Unknown provider error").slice(0, 300),
-          status: err?.status || err?.statusCode || null,
+          projectId,
+          ...(!failure.contentBlocked && { message: String(err?.message || "Unknown provider error").slice(0, 300) }),
+          status: getProviderStatus(err),
           model: flatExtractionModel,
           ...failure,
         });
-        const providerError = new Error(err?.message || "Failed to generate image with fal.ai");
+        const providerError = new Error(failure.contentBlocked ? "Provider content check declined extraction"
+          : err?.message || "Failed to generate image with fal.ai");
         providerError.code = failure.contentBlocked ? AI_CONTENT_BLOCKED : AI_PROVIDER_UNAVAILABLE;
+        providerError.garmentContentBlock = Boolean(failure.contentBlocked && garmentModerationCode);
         providerError.status = getProviderStatus(err);
         providerError.providerRequestId = failure.requestId;
         throw providerError;
@@ -636,6 +655,18 @@ export async function runTrace(request, trustedOwnerId) {
     logger.error("[Trace API] Request failed", { message: error?.message, projectId, failedStep });
 
     let didRefund = false;
+    const chargedAttemptFailed = usedIdempotentBilling && generationAttemptId && failedStep === '1' && !stepOnePersisted;
+    if (chargedAttemptFailed && error?.garmentContentBlock) {
+      try {
+        const { error: recordError } = await adminSupabase.from("generation_attempts").update({
+          error_code: garmentModerationCode, provider_request_id: error.providerRequestId,
+          updated_at: new Date().toISOString(),
+        }).eq("id", generationAttemptId).eq("user_id", userId).eq("status", "processing");
+        if (recordError) throw recordError;
+      } catch (recordError) {
+        logger.warn("[Garment] Could not save provider rejection before refund", { projectId, code: recordError?.code || recordError?.name });
+      }
+    }
     try {
       if (projectId) {
         // Record the failure. /api/refund requires this stamp, so a successful
@@ -666,14 +697,19 @@ export async function runTrace(request, trustedOwnerId) {
 
         // An older output belongs to an older charge. It must not prevent a
         // refund of this new attempt; only this attempt's saved output does.
-        if (usedIdempotentBilling && generationAttemptId && failedStep === '1' && !stepOnePersisted) {
+        if (chargedAttemptFailed) {
           const refund = await refundGenerationAttempt({
             userId,
             attemptId: generationAttemptId,
             action: 'Refund (Failed Generation)',
-            errorCode: error?.code || 'TRACE_STEP_FAILED',
+            errorCode: error?.garmentContentBlock ? garmentModerationCode : error?.code || 'TRACE_STEP_FAILED',
           });
           didRefund = refund?.status === 'refunded' || refund?.status === 'already_refunded';
+          if (error?.garmentContentBlock && refund?.status === 'not_eligible') {
+            const { data: settled } = await adminSupabase.from("generation_attempts").select("status")
+              .eq("id", generationAttemptId).eq("user_id", userId).maybeSingle();
+            didRefund = settled?.status === 'refunded';
+          }
         } else if (current?.credit_deducted && !current.refunded && !hasUsableOutput) {
           // Move the money FIRST, then mark it. The old order set refunded=true
           // before the transfer, so a failed transfer left the ledger and the
@@ -702,7 +738,7 @@ export async function runTrace(request, trustedOwnerId) {
     // provider stack traces) to the client. fal.ai can surface account/billing
     // problems as a plain "Forbidden"; classify that as an operational outage
     // and keep the user's project recoverable/refundable.
-    const clientError = getClientTraceError(error, didRefund);
+    const clientError = getClientTraceError(error, didRefund, Boolean(chargedAttemptFailed && error?.garmentContentBlock && !didRefund));
     return NextResponse.json(clientError.body, { status: clientError.status });
   }
 }

@@ -5,13 +5,14 @@ import { analytics } from "@/lib/analytics";
 import { safeJson } from "@/lib/safeJson";
 import { clearGenerationRequestKey, getOrCreateGenerationRequestKey } from "@/lib/generationRequestKey";
 import { getTraceResumePlan } from "@/lib/traceResume";
+import { AI_CONTENT_BLOCKED, GARMENT_MODERATION_PAUSED } from "@/lib/traceProviderErrors";
 
 function isTraceTimeoutError(error) {
   return /504|failed to fetch|timed?\s*out|too long to respond/i.test(error?.message || "");
 }
 
 function isExpectedTraceError(error) {
-  return ["AI_CONTENT_BLOCKED", "AI_PROVIDER_UNAVAILABLE", "INVALID_SOURCE_IMAGE"].includes(error?.code)
+  return [AI_CONTENT_BLOCKED, GARMENT_MODERATION_PAUSED, "AI_PROVIDER_UNAVAILABLE", "INVALID_SOURCE_IMAGE"].includes(error?.code)
     || /temporarily unavailable|session expired|too many requests|INSUFFICIENT_CREDITS|billing verification failed/i.test(error?.message || "");
 }
 
@@ -153,7 +154,8 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
         const stepError = new Error(msg);
         stepError.code = errData?.code;
         stepError.serverRefunded = Boolean(errData?.refunded);
-        stepError.skipRefund = ["BILLING_VERIFICATION_FAILED", "INVALID_SOURCE_IMAGE"].includes(errData?.code);
+        stepError.skipRefund = errData?.charged === false || errData?.refundPending === true ||
+          ["BILLING_VERIFICATION_FAILED", "INVALID_SOURCE_IMAGE"].includes(errData?.code);
         throw stepError;
       }
 
@@ -339,7 +341,8 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
         });
       } else {
         analytics.tracingFunnelStep({
-          step: isTimeout ? "trace_timeout" : error.code === "AI_CONTENT_BLOCKED" ? "trace_content_blocked" : "trace_request_rejected",
+          step: isTimeout ? "trace_timeout" : error.code === AI_CONTENT_BLOCKED || error.code === GARMENT_MODERATION_PAUSED
+            ? "trace_content_blocked" : "trace_request_rejected",
           project_id: project.id,
           trace_type: project.trace_type,
         });

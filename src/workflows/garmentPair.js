@@ -14,8 +14,9 @@ async function advanceSide(attemptId) {
 async function settleFailedSide(attemptId) {
   "use step";
   const { adminSupabase } = await import("@/lib/supabase");
+  const { AI_CONTENT_BLOCKED } = await import("@/lib/traceProviderErrors");
   const { error } = await adminSupabase.from("generation_attempts").update({ error_code: "REFUND_PENDING" })
-    .eq("id", attemptId).eq("status", "processing");
+    .eq("id", attemptId).eq("status", "processing").or(`error_code.is.null,error_code.neq.${AI_CONTENT_BLOCKED}`);
   if (error) throw error;
   const { settleGarmentPairFailure } = await import("@/server/garmentPair");
   try {

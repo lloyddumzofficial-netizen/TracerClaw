@@ -8,6 +8,7 @@ import { logger } from '@/lib/logger';
 import { getRecoverableAttemptOutput } from '@/server/billing/recoverAttemptOutput';
 import { reconcileArtworkEdits } from '@/server/artworkEdits/service';
 import { maintainDesignExtract } from '@/server/designExtract/maintenance';
+import { isGarmentTraceModeration } from '@/server/garmentModeration';
 
 // Ensure this route doesn't run at the Edge since it uses AWS SDK heavily
 export const runtime = 'nodejs';
@@ -78,7 +79,7 @@ async function reconcileGenerationAttempts(results) {
   const staleBefore = new Date(Date.now() - GENERATION_STALE_MINUTES * 60_000).toISOString();
   const { data: attempts, error: attemptsError } = await adminSupabase
     .from('generation_attempts')
-    .select('id, user_id, project_id, operation, created_at')
+    .select('id, user_id, project_id, operation, created_at, error_code')
     .eq('status', 'processing')
     .neq('operation', 'artwork_edit')
     .neq('operation', 'garment_pair')
@@ -100,7 +101,8 @@ async function reconcileGenerationAttempts(results) {
         .eq('user_id', attempt.user_id)
         .single();
       if (projectError) throw projectError;
-      const savedOutput = getRecoverableAttemptOutput(attempt, project);
+      const moderationDecline = isGarmentTraceModeration(attempt.error_code);
+      const savedOutput = moderationDecline ? null : getRecoverableAttemptOutput(attempt, project);
       if (savedOutput) {
         const { error: completeError } = await adminSupabase
           .from('generation_attempts')
@@ -115,7 +117,7 @@ async function reconcileGenerationAttempts(results) {
           target_user_id: attempt.user_id,
           target_attempt_id: attempt.id,
           refund_action: 'Refund (Interrupted Generation)',
-          error_code_value: 'INTERRUPTED_GENERATION',
+          error_code_value: moderationDecline ? attempt.error_code : 'INTERRUPTED_GENERATION',
         });
       const refund = Array.isArray(refundRows) ? refundRows[0] : refundRows;
       if (refundError || !['refunded', 'already_refunded'].includes(refund?.status)) {
