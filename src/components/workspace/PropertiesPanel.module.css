@@ -218,8 +218,14 @@
 }
 
 .panel.panel.panel.panel :global(.pp-scroll-region) {
-  overflow: clip;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   justify-content: flex-start;
+}
+
+.panel :global(.pp-scroll-region > .pp-section) {
+  flex-shrink: 0;
 }
 
 .panel.panel.panel.panel :global(.pp-section) {
@@ -471,7 +477,6 @@
   .panel.panel.panel.panel :global(.pp-actions-section):has(.exportFormat) :global(.pp-sec) {
     min-height: 32px !important;
   }
-  .printChecklistSlot { display: none; }
 }
 
 @container (min-height: 701px) {
@@ -484,7 +489,6 @@
     flex-direction: column !important;
   }
 }
-.compact.compact.compact.compact :global(.pp-scroll-region) { overflow: hidden !important; }
 .panel :global([data-output-unavailable]) :is(button, select):disabled {
   cursor: not-allowed;
 }
