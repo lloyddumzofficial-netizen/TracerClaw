@@ -342,19 +342,48 @@
   filter: drop-shadow(0 26px 60px rgba(0, 0, 0, 0.5));
 }
 
+.garment-workspace-ui .workspace-original-artwork {
+  outline: 1px solid #333333;
+}
+
 /* Settings panel */
 .garment-workspace-ui .garment-settings-dock {
   --settings-slide-duration: 560ms;
+  --settings-slide-easing: cubic-bezier(.55, .05, .45, .95);
+  --settings-rail-width: 44px;
+  position: relative;
   flex: 0 0 auto;
   width: var(--garment-settings-width, 280px);
   min-width: 0;
   height: 100%;
   overflow: clip;
-  transition: width var(--settings-slide-duration) cubic-bezier(.55, .05, .45, .95);
+  transition: width var(--settings-slide-duration) var(--settings-slide-easing);
 }
 
 .garment-workspace-ui .garment-settings-dock[data-retracted="true"] {
   width: 0;
+}
+
+.garment-workspace-ui .garment-settings-dock[data-closed="true"] {
+  width: var(--settings-rail-width);
+}
+
+.garment-settings-content {
+  position: relative;
+  z-index: 1;
+  width: var(--garment-settings-width, 280px);
+  height: 100%;
+  transition: transform var(--settings-slide-duration) var(--settings-slide-easing);
+}
+
+.garment-settings-dock[data-closed="true"] .garment-settings-content {
+  transform: translateX(var(--settings-rail-width));
+}
+
+.garment-settings-rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
 }
 
 .garment-workspace-ui .workspace-properties-panel {
@@ -609,7 +638,7 @@
 }
 
 .garment-workspace-ui .workspace-properties-panel .pp-warn {
-  padding: 9px 10px !important;
+  --pp-warning-padding: 5px 8px;
   background: rgba(239, 68, 68, 0.055) !important;
   border: 1px solid rgba(239, 68, 68, 0.18) !important;
   border-radius: 9px !important;
@@ -758,9 +787,9 @@
     animation-iteration-count: 1 !important;
   }
 
-  /* Generation motion is functional feedback. Keep the active processing
-     indicators alive even when decorative page motion is reduced. */
-  .garment-workspace-ui .garment-settings-dock {
+  /* Keep the settings slide consistent when opening, closing, or generating. */
+  .garment-workspace-ui .garment-settings-dock,
+  .garment-workspace-ui .garment-settings-content {
     transition-duration: var(--settings-slide-duration) !important;
   }
 
@@ -1155,3 +1184,28 @@
 }
 .garment-workspace-ui .studio-topbar .design-extract-entry:hover:not(:disabled) { background: #F4F4F1 !important; color: #111315 !important; opacity: .92; }
 .garment-workspace-ui .studio-topbar .design-extract-entry:disabled { opacity: .6; cursor: wait; }
+
+.garment-workspace-ui .garment-crop-recovery {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  color: #F4F4F1;
+  text-align: center;
+}
+.garment-crop-recovery > svg { color: var(--dc-warning); }
+.garment-crop-recovery > p, .garment-crop-recovery > small { max-width: 320px; color: #929591; }
+.garment-crop-recovery > small { overflow-wrap: anywhere; }
+.garment-crop-recovery > button {
+  min-height: 36px;
+  margin-block: 4px;
+  padding: 0 14px;
+  border: 2px solid #F4F4F1;
+  border-radius: 6px;
+  background: #F4F4F1;
+  color: #0B0B0B;
+  font-weight: 600;
+}

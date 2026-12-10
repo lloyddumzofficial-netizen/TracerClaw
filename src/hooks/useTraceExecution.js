@@ -38,6 +38,7 @@ function getTraceErrorMessage(response, errData) {
 export function useTraceExecution({ project, setProject, userCredits, setUserCredits, supabase, onNoCredits }) {
   const [traceState, setTraceState] = useState("idle"); // idle | step1 | step2 | step3
   const [nodeErrors, setNodeErrors] = useState({ step1: null, step2: null, step3: null });
+  const clearTraceErrors = useCallback(() => setNodeErrors({ step1: null, step2: null, step3: null }), []);
   const consoleRef = useRef(null); // DOM ref for the console <div>
   // Synchronous in-flight lock. `traceState` cannot guard a double-click on its
   // own: setState is asynchronous, so two clicks landing in the same tick — or
@@ -89,7 +90,7 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
     setTraceState(resumeVectorization ? "step3" : resumeUpscale ? "step2" : "step1");
 
     // Reset per-node errors
-    setNodeErrors({ step1: null, step2: null, step3: null });
+    clearTraceErrors();
     analytics.traceStarted({
       project_id: project.id,
       trace_type: project.trace_type,
@@ -150,7 +151,10 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
           setTraceState("idle");
           return;
         }
-        setNodeErrors(prev => ({ ...prev, step1: msg }));
+        setNodeErrors(prev => ({ ...prev, step1: {
+          message: msg, code: errData?.code, reference: errData?.reference,
+          refunded: errData?.refunded, refundPending: errData?.refundPending,
+        } }));
         const stepError = new Error(msg);
         stepError.code = errData?.code;
         stepError.serverRefunded = Boolean(errData?.refunded);
@@ -356,11 +360,12 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
       // INSUFFICIENT_CREDITS early return inside the try above.
       isRunningRef.current = false;
     }
-  }, [project, traceState, userCredits, setUserCredits, setProject, supabase, onNoCredits, logToConsole, clearConsole]);
+  }, [project, traceState, userCredits, setUserCredits, setProject, supabase, onNoCredits, logToConsole, clearConsole, clearTraceErrors]);
 
   return {
     traceState,
     nodeErrors,
+    clearTraceErrors,
     consoleRef,
     logToConsole,
     clearConsole,

@@ -41,9 +41,43 @@ test(`${code} (${Object.keys(settlement)[0]}) explains the failure without a con
   await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   const run = page.getByRole("button", { name: /Run Auto-Trace/ });
   await run.click();
-  await expect(page.getByText(message, { exact: false }).first()).toBeVisible();
-  await expect(page.getByRole('alert').getByText("We couldn't finish this step", { exact: true })).toBeVisible();
-  await expect(page.getByText('Your source image is still available.', { exact: false })).toBeVisible();
+  const alert = page.locator(".canvas-area").getByRole("alert");
+  if (code === "AI_PROVIDER_UNAVAILABLE") {
+    await expect(alert).toContainText("We couldn't finish this step");
+    await expect(alert).toContainText(message);
+    await expect(alert.getByRole("button", { name: "Crop again" })).toHaveCount(0);
+  } else {
+    await expect(alert).toContainText("The AI provider declined this image during its content check.");
+    const settlementText = settlement.refunded ? "1 Claw refunded." : settlement.refundPending
+      ? "Claw refund pending." : "No Claws were charged for this retry.";
+    await expect(alert).toContainText(settlementText);
+    await expect(alert.getByText("We couldn't finish this step", { exact: true })).toHaveCount(0);
+    await alert.getByRole("button", { name: "Crop again" }).click();
+    const editor = page.getByRole("dialog", { name: "Crop artwork" });
+    await expect(editor.getByRole("button", { name: "Save crop" })).toBeVisible();
+    if (settlement.refunded) {
+      const croppedImageUrl = "https://rejection.test/crop_again.jpg";
+      await page.route("**/api/upload-url", route => route.fulfill({ json: { uploadUrl: "https://rejection.test/upload", publicUrl: croppedImageUrl } }));
+      await page.route("https://rejection.test/upload", route => route.fulfill({ status: 200, body: "" }));
+      await page.route("**/api/crop", route => {
+        expect(route.request().postDataJSON()).toEqual({ projectId: "moderation-test", croppedImageUrl });
+        return route.fulfill({ json: { success: true } });
+      });
+      const sourceImage = editor.getByAltText("Crop source", { exact: true });
+      await expect.poll(() => sourceImage.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+      const { x, y, width, height } = await sourceImage.boundingBox();
+      await page.mouse.move(x + width * .25, y + height * .25);
+      await page.mouse.down();
+      await page.mouse.move(x + width * .65, y + height * .65, { steps: 12 });
+      await page.mouse.up();
+      await expect(editor.locator(".ReactCrop__crop-selection")).toBeVisible();
+      await editor.getByRole("button", { name: "Save crop" }).click();
+      await expect(alert.getByRole("button", { name: "Crop again" })).toHaveCount(0);
+    } else {
+      await editor.getByRole("button", { name: "Close crop modal" }).click();
+      await expect(alert.getByRole("button", { name: "Crop again" })).toBeVisible();
+    }
+  }
   await expect(run).toBeEnabled();
   expect(requests).toBe(1);
   expect(refundRequests).toBe(0);

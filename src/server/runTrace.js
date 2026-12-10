@@ -58,6 +58,7 @@ function getClientTraceError(error, didRefund, refundPending = false) {
         code: AI_CONTENT_BLOCKED,
         retryable: false,
         refunded: didRefund,
+        ...(error.garmentContentBlock && error.providerRequestId && { reference: error.providerRequestId }),
         ...(refundPending && { refundPending }),
       },
     };

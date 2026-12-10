@@ -258,7 +258,7 @@ test("applying a crop after zoom exports the selected source pixels with the exi
   let uploadedImage;
   await page.route("**/api/upload-url", route => {
     uploadRequest = route.request().postDataJSON();
-    return route.fulfill({ json: { uploadUrl: "https://crop.test/upload", publicUrl: "https://crop.test/crop_saved.jpg" } });
+    return route.fulfill({ json: { uploadUrl: "https://crop.test/upload", publicUrl: "https://crop.test/uploads/1796889600001_crop_1796889600000.jpg" } });
   });
   await page.route("https://crop.test/upload", route => {
     uploadedImage = route.request().postDataBuffer();
@@ -274,7 +274,13 @@ test("applying a crop after zoom exports the selected source pixels with the exi
   await page.getByRole("button", { name: "Apply Crop & Extract", exact: true }).click();
   await expect(page.locator(".crop-workspace-modal")).toHaveCount(0);
   expect(uploadRequest).toMatchObject({ contentType: "image/jpeg", purpose: "standard" });
-  expect(savedCrop).toEqual({ projectId: "crop-test", croppedImageUrl: "https://crop.test/crop_saved.jpg" });
+  expect(savedCrop).toEqual({ projectId: "crop-test", croppedImageUrl: "https://crop.test/uploads/1796889600001_crop_1796889600000.jpg" });
+  await page.route("**/rest/v1/projects?**", route => route.fulfill({ json: {
+    id: "crop-test", name: "Crop test", trace_type: "mockup", original_image_url: savedCrop.croppedImageUrl, generated_image_url: null,
+  } }));
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Run Auto-Trace/ })).toBeEnabled();
+  await expect(page.locator(".crop-workspace-modal")).toHaveCount(0);
   const metadata = await sharp(uploadedImage).metadata();
   expect(Math.abs(metadata.width - expected.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(metadata.height - expected.height)).toBeLessThanOrEqual(1);

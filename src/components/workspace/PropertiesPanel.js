@@ -24,6 +24,7 @@ import {
   StackIcon,
 } from "@phosphor-icons/react/ssr";
 import GoogleDriveMark from "./integrations/GoogleDriveMark";
+import { ArchiveMark, PaletteMark, CompareMark } from "./GarmentActionIcons";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
 import { getTraceResumePlan } from "@/lib/traceResume";
 import { isCompleteDesignProject } from "@/lib/artworkEdits";
@@ -613,7 +614,8 @@ const PropertiesPanel = memo(function PropertiesPanel({
             aria-label="Download all (ZIP)" title="Download all (ZIP)"
             onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
             disabled={outputUnavailable || !project?.original_image_url || !!downloading}>
-            {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span> : <FileZipIcon size={15} aria-hidden="true" />}
+            {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span>
+              : showPsdExport ? <ArchiveMark /> : <FileZipIcon size={15} aria-hidden="true" />}
             <span>Download ZIP</span>
           </button>
           <button className="pp-sec"
@@ -633,14 +635,14 @@ const PropertiesPanel = memo(function PropertiesPanel({
             onClick={onOpenPalettePreview}
             disabled={outputUnavailable || !project?.svg_url}
             title={canUsePaletteStudio ? "Open Palette Studio" : "Generate SVG first"}>
-            <Palette size={15} />
+            {showPsdExport ? <PaletteMark /> : <Palette size={15} aria-hidden="true" />}
             <span>Palette preview</span>
           </button>
           <button className="pp-sec"
             aria-label="Before / After Compare"
             onClick={onOpenCompare}
             disabled={outputUnavailable || !project?.svg_url}>
-            <SplitSquareHorizontal size={15} />
+            {showPsdExport ? <CompareMark /> : <SplitSquareHorizontal size={15} aria-hidden="true" />}
             <span>Compare results</span>
           </button>
         </div>

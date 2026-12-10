@@ -96,6 +96,122 @@ test('dashboard project cards wrap and can be scrolled to on desktop and mobile'
   }
 });
 
+test('dashboard actions stay reachable on narrow and short screens', async ({ page, context }) => {
+  const shortcuts = page.getByRole('group', { name: 'Dashboard shortcuts' });
+  const logout = shortcuts.getByRole('button', { name: 'Log out' });
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 440 });
+    await logout.scrollIntoViewIfNeeded();
+    await expect(logout).toBeInViewport({ ratio: 1 });
+  }
+
+  const touch = await context.newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    const card = page.locator('.recent-card').first();
+    const trigger = card.getByRole('button', { name: 'Project actions' });
+    await trigger.scrollIntoViewIfNeeded();
+    const triggerBox = await trigger.boundingBox();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
+      { x: triggerBox.x + triggerBox.width / 2, y: triggerBox.y + triggerBox.height / 2 },
+    ] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const action = card.getByRole('button', { name: 'Rename', exact: true });
+    await expect(action).toBeVisible();
+    const box = await action.locator('..').boundingBox();
+    const cardBox = await card.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(11);
+    expect(box.x + box.width).toBeLessThanOrEqual(width - 11);
+    expect(box.y).toBeGreaterThan(cardBox.y + cardBox.height);
+    await trigger.focus();
+    await page.keyboard.press('Escape');
+    await expect(action).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+
+  await page.getByRole('button', { name: 'View all projects', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'All Projects' });
+  const modalCard = dialog.locator('.recent-card').first();
+  await modalCard.getByRole('button', { name: 'Project actions' }).click();
+  const menuBox = await modalCard.getByRole('button', { name: 'Rename', exact: true }).locator('..').boundingBox();
+  const dialogBox = await dialog.boundingBox();
+  expect(menuBox.x).toBeGreaterThan(dialogBox.x);
+  expect(menuBox.x + menuBox.width).toBeLessThan(dialogBox.x + dialogBox.width);
+  expect(menuBox.y).toBeGreaterThan((await modalCard.boundingBox()).y + (await modalCard.boundingBox()).height);
+});
+
+test('hover and press give feedback with steady card geometry and visible keyboard focus', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const toolbarButton = page.getByRole('button', { name: 'New Project', exact: true });
+  const initial = await toolbarButton.evaluate(button => getComputedStyle(button).backgroundColor);
+  await toolbarButton.hover();
+  const hovered = await toolbarButton.evaluate(button => getComputedStyle(button).backgroundColor);
+  expect(hovered).not.toBe(initial);
+  await page.mouse.down();
+  expect(await toolbarButton.evaluate(button => getComputedStyle(button).backgroundColor)).not.toBe(hovered);
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  const longestTransition = await toolbarButton.evaluate(button => Math.max(
+    ...getComputedStyle(button).transitionDuration.split(',').map(duration => parseFloat(duration)),
+  ));
+  expect(longestTransition).toBeLessThan(0.001);
+  const card = page.locator('.recent-card').first();
+  const cardBox = await card.boundingBox();
+  await card.getByRole('button', { name: /Artwork 0/ }).first().hover();
+  expect(await card.boundingBox()).toEqual(cardBox);
+  const trigger = card.getByRole('button', { name: 'Project actions' });
+  await page.keyboard.press('Tab');
+  await trigger.focus();
+  await expect(trigger).toHaveCSS('outline-width', '2px');
+});
+
+test('project rename preserves edits on failure and allows retry', async ({ page }) => {
+  let attempts = 0;
+  let releaseRequest;
+  const release = new Promise(resolve => { releaseRequest = resolve; });
+  await page.route('**/api/project', async route => {
+    attempts++;
+    if (attempts === 1) {
+      await release;
+      await route.abort();
+    } else {
+      await route.fulfill({ json: { success: true } });
+    }
+  });
+  const card = page.locator('.recent-card').first();
+  const trigger = card.getByRole('button', { name: 'Project actions' });
+  await trigger.click();
+  await card.getByRole('button', { name: 'Rename', exact: true }).click();
+  const input = card.getByRole('textbox', { name: 'Project name' });
+  await input.fill('Renamed artwork');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+  await input.press('Enter');
+  releaseRequest();
+  await expect(card.getByRole('alert')).toContainText('Could not rename');
+  await expect(input).toHaveValue('Renamed artwork');
+  expect(attempts).toBe(1);
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.getByText('Renamed artwork', { exact: true })).toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(attempts).toBe(2);
+});
+
+test('clearing a search keeps the active dashboard filter', async ({ page }) => {
+  const card = page.locator('.recent-card').first();
+  await card.getByRole('button', { name: 'Favorite project' }).click();
+  const favorites = page.getByRole('button', { name: 'Favorites', exact: true });
+  await favorites.click();
+  const search = page.getByRole('searchbox', { name: 'Search recent projects' });
+  await search.fill('no matching artwork');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(favorites).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.recent-card')).toHaveCount(1);
+});
+
 test('workspace filters and list mode use the real project library', async ({ page }) => {
   const workspaces = page.getByRole('navigation', { name: 'Project workspaces' });
   const garment = workspaces.getByRole('button', { name: 'Garment Extract' });
@@ -104,11 +220,16 @@ test('workspace filters and list mode use the real project library', async ({ pa
     return { fontSize, fontWeight, color };
   };
   const unselectedStyle = await garment.evaluate(labelStyle);
-  await garment.click();
+  expect(unselectedStyle.color).not.toBe('rgb(244, 244, 241)');
+  await garment.hover();
+  await expect(garment).toHaveCSS('color', unselectedStyle.color);
+  await page.mouse.down();
+  await expect(garment).toHaveCSS('color', unselectedStyle.color);
+  await page.mouse.up();
   await page.mouse.move(1, 1);
   await expect(garment).toHaveAttribute('aria-pressed', 'true');
   await expect(garment).toHaveCSS('background-color', 'rgb(26, 28, 30)');
-  expect(await garment.evaluate(labelStyle)).toEqual(unselectedStyle);
+  await expect.poll(() => garment.evaluate(labelStyle)).toEqual({ ...unselectedStyle, color: 'rgb(244, 244, 241)' });
   const library = page.getByRole('region', { name: 'Garment Extract' });
   await expect(library.locator('.recent-card')).toHaveCount(18);
   await library.getByRole('button', { name: 'List view' }).click();

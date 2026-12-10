@@ -130,6 +130,7 @@ const CropModal = memo(function CropModal({
   onClose,
   onCropApplied,
   onLoginRequired,
+  cropRecovery = false,
   localSource,
   garmentSide,
   onLocalCrop,
@@ -159,7 +160,8 @@ const CropModal = memo(function CropModal({
   const [imageSize, setImageSize] = useState(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [showCropGuideIntro, setShowCropGuideIntro] = useState(true);
-  useDialogFocus(Boolean(show && localSource && !showCropGuideIntro), localDialogRef, () => {
+  const usesDialogFocus = Boolean(localSource || cropRecovery);
+  useDialogFocus(show && usesDialogFocus && !showCropGuideIntro, localDialogRef, () => {
     if (!isSaving) onClose();
   });
   const [cropTool, setCropTool] = useState("crop");
@@ -202,9 +204,9 @@ const CropModal = memo(function CropModal({
       setCompletedCrop(null);
       setCropError("");
       setImageSize(null);
-      setShowCropGuideIntro(true);
+      setShowCropGuideIntro(!cropRecovery);
     }
-  }, [show, stopZoom]);
+  }, [show, cropRecovery, stopZoom]);
 
   const handleResetSelection = useCallback(() => {
     setCropResetVersion(version => version + 1);
@@ -542,8 +544,8 @@ const CropModal = memo(function CropModal({
       style={localSource ? { zIndex: 2147483001 } : undefined}
       onClick={localSource ? event => event.stopPropagation() : undefined}>
       {showCropGuideIntro && <CropGuideIntro mode={isLogoMode ? "logo" : isPatternMode ? "pattern" : "garment"} onContinue={() => setShowCropGuideIntro(false)} />}
-      <div ref={localDialogRef} role={localSource ? "dialog" : undefined} aria-modal={localSource ? true : undefined}
-        aria-label={localSource ? cropTitle : undefined} tabIndex={localSource ? -1 : undefined}
+      <div ref={localDialogRef} role={usesDialogFocus ? "dialog" : undefined} aria-modal={usesDialogFocus ? true : undefined}
+        aria-label={usesDialogFocus ? cropTitle : undefined} tabIndex={usesDialogFocus ? -1 : undefined}
         inert={showCropGuideIntro} className={`crop-workspace-modal ${isPatternMode ? "is-pattern-workspace" : isLogoMode ? `is-logo-workspace ${logoGuideStyles.workspace}` : "is-garment-workspace"}`}>
         <div className="crop-workspace-header">
           <div className="crop-workspace-title">
@@ -710,7 +712,7 @@ const CropModal = memo(function CropModal({
               </>
             ) : (
               <>
-                {garmentSide ? `Apply ${garmentSide.toLowerCase()} crop` : localSource ? "Apply Crop" : isPatternMode ? "Apply Crop & Retrace" : "Apply Crop & Extract"}
+                {cropRecovery ? "Save crop" : garmentSide ? `Apply ${garmentSide.toLowerCase()} crop` : localSource ? "Apply Crop" : isPatternMode ? "Apply Crop & Retrace" : "Apply Crop & Extract"}
                 <ArrowRight size={14} />
               </>
             )}

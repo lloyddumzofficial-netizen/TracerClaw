@@ -5,6 +5,8 @@
   --foreground: #F4F4F1;
   --muted: #929591;
   --yellow: #FFD700;
+  --hover-fill: color-mix(in srgb, var(--surface) 92%, var(--foreground));
+  --press-fill: color-mix(in srgb, var(--control) 86%, var(--foreground));
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: 316px minmax(0, 1fr);
@@ -24,6 +26,7 @@
   top: 0;
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
   border-right: 1px solid var(--divider);
   background: var(--surface);
@@ -33,6 +36,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
   gap: 7px;
   padding: 14px 0 12px;
   border-right: 1px solid var(--divider);
@@ -50,11 +56,20 @@
   text-decoration: none;
 }
 .rail .railBrand { margin-bottom: 12px; }
-.rail .railCurrent,
-.rail :is(a, button):hover { color: var(--foreground); background: var(--control); }
+.rail > :is(a, button), .railFooter { flex-shrink: 0; }
+.rail .railCurrent { color: var(--foreground); background: var(--control); }
+.shell .rail :is(a, button):focus-visible { outline-offset: -2px; }
 .railFooter { display: grid; gap: 5px; margin-top: auto; }
+.rail > :is(a:not(.railBrand), button), .railFooter > button {
+  align-content: center;
+  gap: 3px;
+  height: 48px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.15;
+  white-space: nowrap;
+}
 .rail .railFooter > button { color: color-mix(in srgb, var(--muted) 60%, var(--foreground)); }
-.rail .railFooter > button:hover { color: var(--foreground); }
 .supportTrigger {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
@@ -69,13 +84,15 @@
   background: var(--surface);
   color: var(--foreground);
 }
-.supportTrigger:hover, .supportTrigger[aria-expanded="true"] { background: var(--control); }
+.supportTrigger:has(+ .helpPopover:popover-open) { background: var(--control); }
 .supportPopover {
   position: fixed;
   inset: auto;
   margin: 0;
   width: max-content;
   max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   padding: 5px;
   border: 2px solid var(--divider);
   border-radius: 12px;
@@ -88,6 +105,7 @@
 .helpPopover {
   right: max(16px, env(safe-area-inset-right));
   bottom: calc(max(16px, env(safe-area-inset-bottom)) + 50px);
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-bottom)) - 58px);
 }
 .morePopover p {
   margin: 0 0 3px;
@@ -97,7 +115,7 @@
   font-size: 12px;
   font-weight: 700;
 }
-.rail button[aria-expanded="true"] { background: var(--control); color: var(--foreground); }
+.rail button:has(+ .morePopover:popover-open) { background: var(--control); color: var(--foreground); }
 .shell .supportPopover :is(a, button) {
   display: flex;
   justify-content: flex-start;
@@ -113,7 +131,6 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.shell .supportPopover :is(a, button):hover { background: var(--control); }
 
 .sidePanel { min-height: 0; padding: 18px 14px; overflow-y: auto; }
 .workspace {
@@ -137,7 +154,7 @@
   color: var(--foreground);
   text-align: start;
 }
-.workspaceTrigger:is(:hover, [aria-expanded="true"]) { background: var(--control); }
+.workspaceTrigger:has(+ .workspacePopover:popover-open) { background: var(--control); }
 .workspaceCopy { display: grid; min-width: 0; gap: 1px; }
 .workspace strong { overflow: hidden; color: var(--foreground); font-size: 15px; font-weight: 740; text-overflow: ellipsis; white-space: nowrap; }
 .workspaceCopy > span, .workspaceMenuHeading > span { color: var(--muted); font-size: 12px; }
@@ -159,7 +176,11 @@
   object-fit: cover;
 }
 
-.navigation { display: grid; gap: 3px; }
+.navigation {
+  --navigation-text: color-mix(in srgb, var(--muted) 60%, var(--foreground));
+  display: grid;
+  gap: 3px;
+}
 .navigation + .navigation { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider); }
 .navigation :is(button, .driveLink) {
   display: flex;
@@ -170,15 +191,11 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: color-mix(in srgb, var(--muted) 60%, var(--foreground));
+  color: var(--navigation-text);
   text-align: start;
   white-space: nowrap;
 }
-.navigation button[aria-pressed] { color: var(--foreground); }
-.navigation button[aria-pressed="true"], .navigation button:hover {
-  background: var(--control);
-  color: var(--foreground);
-}
+.navigation button[aria-pressed="true"] { background: var(--control); color: var(--foreground); }
 .navigation button[aria-pressed]:active { filter: none; }
 .navigation .driveLink {
   min-height: 38px;
@@ -189,9 +206,6 @@
   color: var(--foreground);
   font-weight: 650;
   text-decoration: none;
-}
-.navigation .driveLink:hover {
-  background: color-mix(in srgb, var(--control), var(--foreground) 5%);
 }
 .driveExternal { margin-inline-start: auto; color: var(--muted); }
 .driveCopy { display: grid; min-width: 0; padding-block: 5px; }
@@ -211,6 +225,8 @@
   position: fixed;
   inset: auto;
   width: min(272px, calc(100vw - 24px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
@@ -239,6 +255,7 @@
 .folderRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px; }
 .folderRow > button { min-width: 0; }
 .folderRow .folderTrigger { justify-content: center; width: 34px; padding: 0; }
+.folderTrigger:has(+ .folderMenu:popover-open) { background: var(--control); color: var(--foreground); }
 .navigation.trashNav { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--divider); }
 .trashNote { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
 .folderList { display: grid; gap: 8px; }
@@ -265,18 +282,24 @@
 .trashHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .trashHeader .trashNote { margin: 0; }
 .trashUndo {
+  position: fixed;
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 52px);
+  z-index: 3;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 6px 8px 6px 10px;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 6px 6px 6px 12px;
   border: 2px solid var(--divider);
   border-radius: 8px;
   background: var(--control);
+  box-shadow: 0 6px 18px rgb(11 11 11 / 45%);
+  font-size: 13px;
 }
-.trashUndo span { flex: 1 1 140px; overflow-wrap: anywhere; }
-.shell .trashUndo .secondary { min-height: 32px; }
+.trashUndo span { min-width: 0; overflow-wrap: anywhere; }
+.shell .trashUndo .secondary { flex: none; min-height: 32px; }
 @media (max-width: 660px) {
   .navigation.folders { display: grid; }
   .folderHeader p { display: block; }
@@ -300,7 +323,6 @@
   color: var(--foreground);
   white-space: nowrap;
 }
-.shell .balance:hover { background: var(--control); }
 .balance strong { font-weight: 750; }
 .balance span { color: var(--muted); font-size: 11px; }
 .balance .reward { color: var(--yellow); }
@@ -328,8 +350,6 @@
   font-weight: 700;
 }
 .shell .primary { border-color: var(--yellow); background: var(--yellow); color: var(--dc-bg); }
-.shell .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--yellow) 88%, var(--foreground)); }
-.shell .secondary:hover:not(:disabled) { background: var(--control); }
 .actions :is(.primary, .secondary) {
   gap: 9px;
   padding-inline: 16px;
@@ -339,7 +359,6 @@
 }
 .actions .secondary { font-weight: 640; }
 .actions .secondary svg { color: var(--muted); }
-.actions .secondary:hover:not(:disabled) svg { color: var(--foreground); }
 .shell button:disabled { opacity: .48; cursor: default; }
 .dropTarget[data-drag-active="true"] > button {
   border-color: var(--foreground);
@@ -386,7 +405,7 @@
   font-weight: 600;
   line-height: 1.25;
 }
-.shell .libraryFilters button:is(:hover, [aria-pressed="true"]) { background: var(--control); color: var(--foreground); }
+.shell .libraryFilters button[aria-pressed="true"] { background: var(--control); color: var(--foreground); }
 .shell .libraryFilters button[aria-pressed="true"] { font-weight: 680; }
 .toolContext { margin: 0; color: var(--muted); font-size: 12px; font-weight: 650; }
 .projectCount { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -402,7 +421,6 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.viewAll:hover { background: var(--control); color: var(--foreground); }
 .screenReader {
   position: absolute;
   width: 1px;
@@ -430,7 +448,7 @@
   background: transparent;
   color: var(--muted);
 }
-.viewSwitch button[aria-pressed="true"], .viewSwitch button:hover, .close:hover {
+.viewSwitch button[aria-pressed="true"] {
   background: var(--control);
   color: var(--foreground);
 }
@@ -460,7 +478,6 @@
   text-align: left;
 }
 .shell .openCard:focus-visible { outline-offset: -2px; }
-.openCard:hover .details { background: color-mix(in srgb, var(--control), var(--foreground) 5%); }
 .thumbnail {
   position: relative;
   display: grid;
@@ -490,7 +507,6 @@
   padding: 12px 12px 11px;
   color: var(--muted);
   font-size: 12px;
-  transition: background-color 160ms ease;
 }
 .projectName { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--foreground); }
 .projectName strong { overflow: hidden; font-size: 15px; font-weight: 730; text-overflow: ellipsis; white-space: nowrap; }
@@ -501,7 +517,7 @@
   align-items: center;
   gap: 5px;
   margin-top: 5px;
-  padding: 4px 25px 0 0;
+  padding: 4px 34px 0 0;
   font-size: 11px;
 }
 .projects[data-view="list"] { grid-template-columns: 1fr; gap: 7px; }
@@ -511,20 +527,19 @@
 .projects[data-view="list"] .expiry { margin-top: 2px; padding-top: 0; }
 .projects[data-view="list"] .created { display: block; font-size: 11px; }
 .projectMenu { position: absolute; right: 5px; bottom: 4px; }
-.favoriteTrigger { position: absolute; right: 32px; bottom: 4px; }
-.favoriteTrigger[aria-pressed="true"] { color: var(--yellow); }
-.card[data-can-favorite="true"] .expiry { padding-inline-end: 52px; }
+.favoriteTrigger { position: absolute; right: 42px; bottom: 4px; }
+.card[data-can-favorite="true"] .expiry { padding-inline-end: 71px; }
 .menuTrigger {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
 }
-.menuTrigger:hover, .menuTrigger[aria-expanded="true"] { background: var(--control); color: var(--foreground); }
+.menuTrigger[aria-expanded="true"] { background: var(--control); color: var(--foreground); }
 .menu, .folderMenu {
   gap: 2px;
   padding: 4px;
@@ -542,7 +557,6 @@
   max-height: min(340px, 60dvh);
   overflow-y: auto;
 }
-.menu[data-align-right="true"] { left: auto; right: 0; }
 .projectMenuHeader {
   display: grid;
   gap: 2px;
@@ -559,6 +573,8 @@
   position: fixed;
   inset: auto;
   width: 142px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   margin: 0;
 }
 .folderMenu:popover-open { display: grid; }
@@ -601,17 +617,18 @@
   text-align: left;
   font-size: 13px;
 }
-.menu button:hover, .folderRow .folderMenu button:hover { background: var(--surface); }
 .menu button svg, .folderMenu button svg { color: var(--muted); }
 .menu .delete, .folderRow .folderMenu .delete, :is(.menu, .folderMenu) .delete svg { color: var(--dc-warning); }
 .renameForm { display: grid; gap: 8px; padding: 10px; }
 .renameForm input { min-width: 0; width: 100%; padding: 5px 8px; border: 2px solid var(--divider); border-radius: 6px; background: var(--control); color: var(--foreground); }
 .renameForm > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.renameForm p { margin: 0; }
 .skeletonLine { align-self: center; width: 65%; height: 9px; border-radius: 3px; background: var(--divider); }
 .skeletonLine:nth-child(2) { width: 48%; }
 .card:global(.skeleton-card) .details { grid-template-rows: 22.5px 18px auto; }
 .card:global(.skeleton-card) .expiry { min-height: 20.5px; }
-.empty { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 160px; color: var(--muted); }
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 160px; color: var(--muted); }
+.empty > span { display: flex; align-items: center; gap: 8px; }
 
 .dialog {
   margin: auto;
@@ -634,6 +651,7 @@
 @media (max-width: 900px) {
   .shell { grid-template-columns: 254px minmax(0, 1fr); }
   .sidebar { grid-template-columns: 48px minmax(0, 1fr); }
+  .rail > :is(a, button), .railFooter > button { width: 40px; }
   .sidePanel { padding-inline: 8px; }
   .navigation :is(button, .driveLink) { font-size: 13px; }
   .projects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -641,10 +659,11 @@
 
 @media (max-width: 660px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .sidebar { position: static; grid-template-columns: minmax(0, 1fr); height: auto; border-right: 0; border-bottom: 1px solid var(--divider); }
-  .rail { flex-direction: row; gap: 4px; padding: 6px 12px; border-right: 0; border-bottom: 1px solid var(--divider); }
+  .sidebar { position: static; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; border-right: 0; border-bottom: 1px solid var(--divider); }
+  .rail { overflow: visible; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px 12px; border-right: 0; border-bottom: 1px solid var(--divider); }
   .rail .railBrand { margin: 0 6px 0 0; }
   .rail :is(a, button) { width: 36px; height: 36px; }
+  .rail > :is(a:not(.railBrand), button), .railFooter > button { height: 42px; font-size: 9px; }
   .railFooter { display: flex; gap: 4px; margin: 0 0 0 auto; }
   .sidePanel { padding: 9px 11px 5px; overflow: visible; }
   .workspace { margin-bottom: 3px; padding: 2px 3px 6px; border-bottom: 0; }
@@ -677,9 +696,35 @@
   .dialogHeader .search { grid-column: 1 / -1; grid-row: 2; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .details { transition: none; }
+@media (max-width: 360px) {
+  .card[data-can-favorite] .details { padding-bottom: 40px; }
+  .card[data-can-favorite] .expiry { padding-inline-end: 0; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .shell :is(button, .rail a, .driveLink, .supportPopover a), .details {
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .shell :is(button:not(:where(.openCard, .primary)):enabled, .rail a, .driveLink, .supportPopover a):hover {
+    background: var(--hover-fill);
+    color: var(--foreground);
+  }
+  .shell .primary:enabled:hover { background: color-mix(in srgb, var(--yellow) 92%, var(--foreground)); }
+  button.openCard:hover .details { background: color-mix(in srgb, var(--control) 95%, var(--foreground)); }
+}
+
+.shell :is(button:not(:where(.openCard, .primary)):enabled, .rail a, .driveLink, .supportPopover a):active {
+  background: var(--press-fill);
+  color: var(--foreground);
+}
+.shell .primary:enabled:active { background: color-mix(in srgb, var(--yellow) 90%, var(--surface)); }
+button.openCard:active .details { background: var(--press-fill); }
+.shell .navigation button[aria-pressed="false"] { color: var(--navigation-text); }
+.shell .favoriteTrigger[aria-pressed="true"] { color: var(--yellow); }
+.shell :is(.menu, .folderMenu, .folderDeleteConfirm) button.delete { color: var(--dc-warning); }
 .tutorialDialog {
   width: min(820px, calc(100% - 28px));
   max-height: calc(100dvh - 32px);

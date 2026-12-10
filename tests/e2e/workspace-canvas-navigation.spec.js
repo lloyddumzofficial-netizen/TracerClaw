@@ -13,6 +13,45 @@ const portraitSvg = `
   </svg>
 `;
 
+test("the PSD guide shows at most once in 24 hours across Garment projects and tabs", async ({ page, context }) => {
+  const start = Date.UTC(2026, 11, 10, 8);
+  const day = 24 * 60 * 60 * 1000;
+  const key = "desaynclaw:workspace-guide:garment-export-psd:last-shown";
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 0 });
+    localStorage.setItem("cookie_consent", "declined");
+  });
+  await context.route("**/rest/v1/projects*", route => route.fulfill({ json: {
+    id: new URL(route.request().url()).searchParams.get("id")?.slice(3),
+    name: "Garment guide test", trace_type: "mockup",
+    original_image_url: "https://assets.test/crop.svg", generated_image_url: "https://assets.test/generated.svg",
+  } }));
+  await context.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/svg+xml", body: portraitSvg }));
+
+  await page.clock.setFixedTime(start);
+  await page.goto("/workspace/guide-first");
+  const guide = page.getByRole("dialog", { name: "Export as PSD" });
+  await expect(guide).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(String(start));
+
+  const secondTab = await context.newPage();
+  await secondTab.clock.setFixedTime(start + day - 1);
+  const secondGuide = secondTab.getByRole("dialog", { name: "Export as PSD" });
+  await secondTab.goto("/workspace/guide-second");
+  await expect(secondTab.locator(".garment-canvas-pane").first()).toBeVisible();
+  await expect(secondGuide).toBeHidden();
+  await guide.getByRole("button", { name: "Got it" }).click();
+  await secondTab.reload();
+  await expect(secondTab.locator(".garment-canvas-pane").first()).toBeVisible();
+  await expect(secondGuide).toBeHidden();
+  expect(await secondTab.evaluate(key => localStorage.getItem(key), key)).toBe(String(start));
+
+  await secondTab.clock.setFixedTime(start + day);
+  await secondTab.reload();
+  await expect(secondGuide).toBeVisible();
+  expect(await secondTab.evaluate(key => localStorage.getItem(key), key)).toBe(String(start + day));
+});
+
 test("Pattern Workspace keeps the shared production tools with pattern-specific guidance", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1000 });
   await page.addInitScript(() => {
@@ -294,7 +333,7 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
   await expect(opening).toHaveCount(0);
   linkedDesignId = "linked-design";
   await page.reload();
-  await psdGuide.getByRole("button", { name: "Got it" }).click();
+  await expect(psdGuide).toBeHidden();
   await expect(extract).toHaveCount(0);
   await page.getByRole("button", { name: "Already in Design Extract" }).click();
   await expect(page).toHaveURL(/\/design-extract\/linked-design$/);

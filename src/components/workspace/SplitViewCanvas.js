@@ -6,6 +6,7 @@ import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import WorkspaceLoadingIndicator from "@/components/shared/WorkspaceLoadingIndicator";
 import WorkspaceProcessingLoader from "./WorkspaceProcessingLoader";
 import { isGarmentProject } from "@/lib/artworkEdits";
+import { GARMENT_MODERATION_PAUSED } from "@/lib/traceProviderErrors";
 import {
   calculateFittedArtworkLayout,
   calculateSynchronizedPan,
@@ -157,6 +158,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   project,
   traceState,
   nodeErrors,
+  onRecrop,
   failureActions,
   commandBar,
   flatExtractLabel = "Flat Extract",
@@ -706,12 +708,27 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       );
     }
     const failure = nodeErrors?.step3 || nodeErrors?.step2 || nodeErrors?.step1 || nodeErrors?.step4;
+    if (onRecrop && failure === nodeErrors?.step1) {
+      const paused = failure.code === GARMENT_MODERATION_PAUSED;
+      const settlement = paused ? "Retries with this crop are paused. No Claws were charged for this retry."
+        : failure.refunded ? "1 Claw refunded." : failure.refundPending ? "Claw refund pending." : null;
+      return (
+        <div className="garment-crop-recovery" role="alert">
+          <AlertCircle size={26} aria-hidden="true" />
+          <strong>Review your crop</strong>
+          <p>The AI provider declined this image during its content check.</p>
+          {settlement && <p>{settlement}</p>}
+          <button type="button" onClick={onRecrop}>Crop again</button>
+          {failure.reference && <small>Reference {failure.reference}</small>}
+        </div>
+      );
+    }
     if (failure) {
       return (
         <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#db7777', padding: 24, textAlign: 'center', lineHeight: 1.5 }}>
           <AlertCircle size={32} style={{ marginBottom: '15px' }} />
           <strong>We couldn't finish this step</strong>
-          <span style={{ color: '#b8b8b8', fontSize: 12, maxWidth: 420, marginTop: 8 }}>{failure}</span>
+          <span style={{ color: '#b8b8b8', fontSize: 12, maxWidth: 420, marginTop: 8 }}>{failure.message ?? failure}</span>
           <span style={{ color: '#929292', fontSize: 11, marginTop: 12 }}>
             {project?.generated_image_url && project.generated_image_url !== 'REFUNDED'
               ? 'Your saved artwork is still available.'
@@ -842,6 +859,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
               <div ref={leftZoomSpaceRef} className="workspace-canvas-zoom-space" style={{ position: "relative", width: surfaceWidth, height: surfaceHeight, minWidth: "100%", minHeight: "100%" }}>
                 <div ref={leftArtworkRef} className="workspace-canvas-artwork" style={{ position: "absolute", top: "50%", left: "50%", width: artworkWidth, height: artworkHeight, transform: "translate3d(-50%, -50%, 0)", padding: artworkPadding, boxSizing: "border-box", display: "flex", justifyContent: "center", alignItems: "center" }}>
                   <img
+                    className="workspace-original-artwork"
                     src={proxyOriginal}
                     draggable={false}
                     alt="Original"

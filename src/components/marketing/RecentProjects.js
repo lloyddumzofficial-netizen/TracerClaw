@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   CaretDownIcon,
@@ -48,7 +48,7 @@ const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const expiryDetails = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 function revealProjectMenu(menu) {
-  menu?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  menu?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
 }
 
 export function getExpiry(project) {
@@ -129,10 +129,13 @@ export default function RecentProjects({
   onFilter,
   searchQuery,
   onSearch,
+  onFocusSearch,
   now,
   editingId,
   editValue,
   setEditValue,
+  renameSaving,
+  renameError,
   openMenuId,
   setOpenMenuId,
   onNavigate,
@@ -144,17 +147,43 @@ export default function RecentProjects({
 }) {
   const [view, setView] = useState("grid");
   const [expanded, setExpanded] = useState(false);
-  const [alignMenuRight, setAlignMenuRight] = useState(false);
+  const [menuPosition, setMenuPosition] = useState(null);
   const [copyFeedback, setCopyFeedback] = useState(null);
   const [undoProject, setUndoProject] = useState(null);
   const projectsDialog = useRef(null);
+  const library = useRef(null);
+  const editOrigin = useRef(null);
+  const dialogSearch = useRef(null);
+  const undoButton = useRef(null);
+
+  const focusProjectActions = useCallback((id, inDialog) => {
+    const scope = inDialog ? projectsDialog.current : library.current;
+    if (inDialog && !scope?.open) return;
+    const trigger = scope?.querySelector(`[data-project-id="${CSS.escape(id)}"] .${styles.projectMenu} button`);
+    if (trigger) trigger.focus({ preventScroll: true });
+    else if (inDialog) dialogSearch.current?.focus({ preventScroll: true });
+    else onFocusSearch();
+  }, [onFocusSearch]);
+
+  useEffect(() => {
+    if (editingId || !editOrigin.current) return;
+    const { id, inDialog } = editOrigin.current;
+    editOrigin.current = null;
+    focusProjectActions(id, inDialog);
+  }, [editingId, focusProjectActions]);
+
   useEffect(() => {
     if (!openMenuId) return;
     function closeOnOutsideClick(event) {
       if (!event.target.closest?.(`.${styles.projectMenu}`)) setOpenMenuId(null);
     }
     document.addEventListener("pointerdown", closeOnOutsideClick);
-    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+    const closeOnResize = () => setOpenMenuId(null);
+    window.addEventListener("resize", closeOnResize);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      window.removeEventListener("resize", closeOnResize);
+    };
   }, [openMenuId, setOpenMenuId]);
   const loading = isLoadingProjects && recentProjects.length === 0;
   const term = searchQuery.trim().toLowerCase();
@@ -176,8 +205,14 @@ export default function RecentProjects({
       setOpenMenuId(null);
       return;
     }
-    const { left } = event.currentTarget.getBoundingClientRect();
-    setAlignMenuRight(left + PROJECT_MENU_WIDTH + 12 > document.documentElement.clientWidth);
+    const trigger = event.currentTarget;
+    const { left } = trigger.getBoundingClientRect();
+    const dialog = trigger.closest("dialog");
+    const regionStart = dialog ? dialog.getBoundingClientRect().left + dialog.clientLeft : 0;
+    const regionWidth = dialog?.clientWidth ?? document.documentElement.clientWidth;
+    const width = Math.min(PROJECT_MENU_WIDTH, regionWidth - 24);
+    const start = Math.min(Math.max(left, regionStart + 12), regionStart + regionWidth - width - 12);
+    setMenuPosition({ width, left: start - left });
     setCopyFeedback(null);
     setOpenMenuId(projectId);
   }
@@ -197,9 +232,10 @@ export default function RecentProjects({
     return (
       <div className={styles.trashUndo}>
         <span role="status">Moved “{undoProject.name || "Untitled Design"}” to Trash.</span>
-        <button type="button" className={styles.secondary} onClick={() => {
+        <button ref={undoButton} type="button" className={styles.secondary} onClick={() => {
           onSetTrashed(undoProject.id, false);
           setUndoProject(null);
+          requestAnimationFrame(() => focusProjectActions(undoProject.id, expanded));
         }}>Undo</button>
         <button type="button" className={styles.close} aria-label="Dismiss Trash notice" onClick={() => setUndoProject(null)}>
           <XIcon size={16} aria-hidden="true" />
@@ -209,14 +245,19 @@ export default function RecentProjects({
   }
 
   function renderProjects(projects, inDialog = false) {
-    const emptyMessage = filter === "favorites" && !term && !inDialog
+    const emptyMessage = term ? "No projects match your search."
+      : filter === "favorites" && !inDialog
       ? "Star a project to add it to Favorites."
       : filter === "trash" && !term ? "Trash is empty."
         : recentProjects.length ? "No projects match this view." : "Your projects will appear here after you add an image.";
     if (!projects.length) return (
       <div className={styles.empty}>
-        <FoldersIcon size={24} aria-hidden="true" />
-        {emptyMessage}
+        <span><FoldersIcon size={24} aria-hidden="true" /> {emptyMessage}</span>
+        {term && <button className={styles.secondary} type="button" onClick={() => {
+          onSearch("");
+          if (inDialog) dialogSearch.current?.focus({ preventScroll: true });
+          else onFocusSearch();
+        }}>Clear search</button>}
       </div>
     );
 
@@ -231,17 +272,26 @@ export default function RecentProjects({
           const menuOpen = isActiveLayer && openMenuId === project.id;
 
           return (
-            <article className={`recent-card ${styles.card}`} key={project.id} data-menu-open={menuOpen} data-can-favorite={filter !== "trash"}>
+            <article className={`recent-card ${styles.card}`} key={project.id} data-project-id={project.id} data-menu-open={menuOpen} data-can-favorite={filter !== "trash"}>
               {editing ? (
-                <form className={`inline-edit ${styles.renameForm}`} onSubmit={event => {
+                <form className={`inline-edit ${styles.renameForm}`} aria-busy={renameSaving}
+                  onKeyDown={event => {
+                    if (event.key !== "Escape" || renameSaving) return;
+                    event.preventDefault();
+                    onCancelEditing(event);
+                  }} onSubmit={event => {
                   event.preventDefault();
                   onSaveRename(event, project.id);
                 }}>
                   <label htmlFor="dashboard-project-name">Project name</label>
-                  <input id="dashboard-project-name" value={editValue} onChange={event => setEditValue(event.target.value)} autoFocus required />
+                  <input id="dashboard-project-name" value={editValue} onChange={event => setEditValue(event.target.value)}
+                    readOnly={renameSaving} aria-invalid={Boolean(renameError)} aria-describedby={renameError ? "dashboard-project-name-error" : undefined} autoFocus required />
+                  {renameError && <p id="dashboard-project-name-error" className={styles.folderError} role="alert">{renameError}</p>}
                   <div>
-                    <button className={styles.secondary} type="submit"><CheckIcon size={15} aria-hidden="true" /> Save</button>
-                    <button className={styles.secondary} type="button" onClick={onCancelEditing}>Cancel</button>
+                    <button className={styles.secondary} type="submit" disabled={renameSaving || !editValue.trim()}>
+                      <CheckIcon size={15} aria-hidden="true" /> {renameSaving ? "Saving…" : "Save"}
+                    </button>
+                    <button className={styles.secondary} type="button" onClick={onCancelEditing} disabled={renameSaving}>Cancel</button>
                   </div>
                 </form>
               ) : (
@@ -292,8 +342,7 @@ export default function RecentProjects({
                       onClick={event => toggleProjectMenu(event, project.id)}>
                       <DotsThreeVerticalIcon size={17} weight="bold" aria-hidden="true" />
                     </button>
-                    {menuOpen && <div className={styles.menu} data-align-right={alignMenuRight}
-                      style={{ width: `min(${PROJECT_MENU_WIDTH}px, calc(100vw - 32px))` }}
+                    {menuOpen && <div className={styles.menu} style={menuPosition} data-home-native-scroll
                       ref={revealProjectMenu}>
                       <div className={styles.projectMenuHeader}>
                         <strong>{name}</strong>
@@ -302,7 +351,10 @@ export default function RecentProjects({
                         )}
                       </div>
                       {filter !== "trash" && <>
-                        <button type="button" onClick={event => onStartEditing(event, project)}><PencilSimpleIcon size={16} aria-hidden="true" /> Rename</button>
+                        <button type="button" disabled={renameSaving} onClick={event => {
+                          editOrigin.current = { id: project.id, inDialog };
+                          onStartEditing(event, project);
+                        }}><PencilSimpleIcon size={16} aria-hidden="true" /> Rename</button>
                         <button type="button" onClick={() => onToggleFavorite(project.id)}>
                           <StarIcon size={16} weight={favoriteIds.includes(project.id) ? "fill" : "regular"} aria-hidden="true" />
                           {favoriteIds.includes(project.id) ? "Remove from Favorites" : "Add to Favorites"}
@@ -318,7 +370,7 @@ export default function RecentProjects({
                             onChange={event => {
                               onMoveToFolder(project.id, event.target.value);
                               setOpenMenuId(null);
-                              event.currentTarget.closest(`.${styles.projectMenu}`)?.firstElementChild.focus();
+                              requestAnimationFrame(() => focusProjectActions(project.id, inDialog));
                             }}>
                             <option value="">No folder</option>
                             {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
@@ -327,11 +379,15 @@ export default function RecentProjects({
                         </div>
                       )}
                       <div className={styles.projectMenuDivider} />
-                      <button type="button" onClick={() => {
+                      <button type="button" onClick={event => {
                         onSetTrashed(project.id, filter !== "trash");
                         if (filter !== "trash") setUndoProject(project);
                         else if (undoProject?.id === project.id) setUndoProject(null);
                         setOpenMenuId(null);
+                        if (event.detail === 0) requestAnimationFrame(() => {
+                          if (filter !== "trash") undoButton.current?.focus({ preventScroll: true });
+                          else focusProjectActions(project.id, inDialog);
+                        });
                       }}><TrashIcon size={15} aria-hidden="true" /> {filter === "trash" ? "Restore project" : "Move to Trash"}</button>
                       <button className={styles.delete} type="button" onClick={event => {
                         if (inDialog) projectsDialog.current.close();
@@ -350,7 +406,7 @@ export default function RecentProjects({
   }
 
   return (
-    <section id="recent-projects" className="recent-projects" aria-labelledby="recent-projects-title" aria-busy={loading}>
+    <section ref={library} id="recent-projects" className="recent-projects" aria-labelledby="recent-projects-title" aria-busy={loading}>
       <div className={styles.libraryBar}>
         <div className={styles.libraryStart}>
           <div className={styles.libraryFilters} role="group" aria-label="Library filters">
@@ -413,12 +469,12 @@ export default function RecentProjects({
       ) : renderProjects(filtered)}
 
       <dialog id="all-projects-dialog" ref={projectsDialog} className={`${styles.dialog} ${styles.libraryDialog}`} data-home-native-scroll
-        aria-labelledby="all-projects-title" onClose={() => { setExpanded(false); setOpenMenuId(null); }}>
+        aria-labelledby="all-projects-title" onClose={event => { setExpanded(false); setOpenMenuId(null); onCancelEditing(event); }}>
         <header className={styles.dialogHeader}>
           <h2 id="all-projects-title">All Projects</h2>
           <div className={styles.search}>
             <MagnifyingGlassIcon size={16} aria-hidden="true" />
-            <input type="search" aria-label="Search all projects" placeholder="Search projects" value={searchQuery} onChange={event => onSearch(event.target.value)} />
+            <input ref={dialogSearch} type="search" aria-label="Search all projects" placeholder="Search projects" value={searchQuery} onChange={event => onSearch(event.target.value)} />
           </div>
           <button type="button" className={styles.close} onClick={() => projectsDialog.current.close()} aria-label="Close all projects" autoFocus>
             <XIcon size={17} aria-hidden="true" />

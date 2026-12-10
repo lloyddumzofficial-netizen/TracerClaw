@@ -5,25 +5,51 @@ import { XIcon } from "@phosphor-icons/react/ssr";
 import { useOpeningProject } from "@/hooks/useProjectOpening";
 import styles from "./OrbitAnnouncement.module.css";
 
-export default function WorkspaceVideoGuide({ title, lead, description, video, aspectRatio, blocked = false }) {
+const DAY_MS = 24 * 60 * 60 * 1000;
+const shownInTab = new Map();
+
+export default function WorkspaceVideoGuide({ guideId, title, lead, description, video, aspectRatio, blocked = false }) {
   const dialog = useRef(null);
   const titleId = useId();
-  const [dismissed, setDismissed] = useState(false);
+  const [visible, setVisible] = useState(false);
   const openingProject = useOpeningProject();
   const canShow = !blocked && !openingProject;
-  const visible = canShow && !dismissed;
 
   useEffect(() => {
-    if (!visible) return;
+    if (!canShow) return;
     const modal = dialog.current;
-    modal.showModal();
-    return () => modal.close();
-  }, [visible]);
+    const key = `desaynclaw:workspace-guide:${guideId}:last-shown`;
+    let active = true;
+
+    const showIfDue = () => {
+      if (!active || !modal.isConnected || modal.open) return;
+      let stored = null;
+      try { stored = window.localStorage.getItem(key); } catch { /* Use the current tab's timestamp. */ }
+      const now = Date.now();
+      const recentlyShown = [shownInTab.get(key), Number(stored)].some(timestamp =>
+        timestamp > 0 && timestamp <= now && now - timestamp < DAY_MS);
+      if (recentlyShown) return;
+
+      modal.showModal();
+      shownInTab.set(key, now);
+      try { window.localStorage.setItem(key, String(now)); } catch { /* Keep the current tab's timestamp. */ }
+      setVisible(true);
+    };
+
+    // Coordinate simultaneous project opens across tabs when the browser supports Web Locks.
+    if (navigator.locks) navigator.locks.request(key, showIfDue).catch(showIfDue);
+    else queueMicrotask(showIfDue);
+
+    return () => {
+      active = false;
+      if (modal.open) modal.close();
+    };
+  }, [canShow, guideId]);
 
   const close = () => dialog.current.close();
 
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId}
-    onClose={() => { if (!dialog.current?.open && canShow) setDismissed(true); }}>
+    onClose={() => { if (!dialog.current?.open) setVisible(false); }}>
     <div className={styles.media} style={{ aspectRatio }}>
       {visible && <video aria-label={`${title} walkthrough`} src={video}
         autoPlay muted loop playsInline preload="metadata" style={{ objectFit: "contain" }} />}

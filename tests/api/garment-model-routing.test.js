@@ -107,7 +107,8 @@ describe("workspace model dispatch", () => {
     const response = await POST(jsonRequest({ projectId: "project-1", step: 1, requestKey: "moderation-test" }));
     expect(response.status).toBe(422);
     const body = await response.json();
-    expect(body).toMatchObject({ code: "AI_CONTENT_BLOCKED", retryable: false, refunded: true, error: expect.stringContaining("Reference: provider-reference-123") });
+    expect(body).toMatchObject({ code: "AI_CONTENT_BLOCKED", retryable: false, refunded: true,
+      reference: "provider-reference-123", error: expect.stringContaining("Reference: provider-reference-123") });
     expect(body.error).toContain("automated content check");
     expect(body.error).toContain("Your workspace is still available.");
     expect(body.error).toContain("has been refunded");

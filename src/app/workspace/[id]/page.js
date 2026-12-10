@@ -16,6 +16,7 @@ import { ArrowUpRightIcon as ArrowUpRight, CheckCircleIcon as CheckCircle2, Pale
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 import { useTraceExecution } from "@/hooks/useTraceExecution";
+import { AI_CONTENT_BLOCKED, GARMENT_MODERATION_PAUSED } from "@/lib/traceProviderErrors";
 import useArtworkEdits from "@/hooks/useArtworkEdits";
 import { isCompleteDesignProject, isGarmentProject } from "@/lib/artworkEdits";
 
@@ -113,7 +114,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   // ─── Hooks ────────────────────────────────────────────────────────────────
   const {
 
-    traceState, nodeErrors, consoleRef,
+    traceState, nodeErrors, clearTraceErrors, consoleRef,
     logToConsole, handleExecuteTrace,
   } = useTraceExecution({
     project,
@@ -165,9 +166,10 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         }
         const normalizedProject = normalizeProjectForWorkspace(projData);
         setProject(normalizedProject);
-        if (!normalizedProject.generated_image_url && !projData.garment_pair_role) {
-          setShowCropModal(true);
-        }
+        // Crop uploads retain their timestamped filename in the persisted source URL.
+        const savedCrop = isGarmentProject(normalizedProject) &&
+          /(?:^|[/_-])crop_\d+\.jpe?g$/i.test(normalizedProject.original_image_url?.split(/[?#]/, 1)[0] || "");
+        setShowCropModal(!savedCrop && !normalizedProject.generated_image_url && !projData.garment_pair_role);
 
         if (session?.user) {
           const { data: profile } = await supabase
@@ -422,12 +424,16 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
     };
   }, [showPaletteNudge, project?.svg_url]);
 
+  const canRecropAfterDecline = !pairedSide && isGarmentProject(project) &&
+    [AI_CONTENT_BLOCKED, GARMENT_MODERATION_PAUSED].includes(nodeErrors.step1?.code);
+
   // ─── Crop Handlers ────────────────────────────────────────────────────────
   const handleCropApplied = useCallback((publicUrl, errorMsg) => {
     if (errorMsg) {
       analytics.error(new Error(errorMsg), { area: "crop_save", project_id: project?.id });
       logToConsole(`[Error] Failed to save crop: ${errorMsg}`, "error");
     } else {
+      clearTraceErrors();
       setProject(prev => ({
         ...clearDriveExportStatus(prev),
         original_image_url: publicUrl,
@@ -439,7 +445,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
     }
     setIsSavingCrop(false);
     setActiveTool("pointer");
-  }, [logToConsole]);
+  }, [clearTraceErrors, logToConsole, project?.id]);
 
   const handleLogin = useCallback(async () => {
     await supabase.auth.signInWithOAuth({
@@ -514,6 +520,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
               project={project}
               traceState={displayedTraceState}
               nodeErrors={nodeErrors}
+              onRecrop={canRecropAfterDecline && !isBusy ? () => setShowCropModal(true) : undefined}
               commandBar={workspaceCommandBar}
             />
             </div>
@@ -525,9 +532,9 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           className="garment-settings-dock"
           aria-label={pairedSide ? "AI Trace Settings" : undefined}
           data-retracted={settingsRetracted ? "true" : undefined}
-          inert={settingsRetracted}
-          hidden={!settingsOpen}
+          data-closed={!settingsOpen ? "true" : undefined}
         >
+        <div className="garment-settings-content" inert={settingsRetracted || !settingsOpen}>
         <PropertiesPanel
           project={project}
           traceState={displayedTraceState}
@@ -553,7 +560,12 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           compact={Boolean(pairedSide)}
         />
         </div>
-        {!settingsOpen && <ImageToolSettingsToggle title="AI Trace Settings" onOpen={openSettings} />}
+        {!settingsOpen && (
+          <div className="garment-settings-rail">
+            <ImageToolSettingsToggle title="AI Trace Settings" onOpen={openSettings} />
+          </div>
+        )}
+        </div>
       </main>
 
       {showArtworkEditor && artworkEditing.enabled && isCompleteDesignProject(project) && project?.generated_image_url && <ArtworkEditor key={`${project.id}:${project.artwork_revision || 0}:${project.generated_image_url}`} project={project} userId={user?.id} editing={artworkEditing} onClose={closeArtworkEditor} />}
@@ -595,6 +607,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
       {/* ─── Modals ─────────────────────────────────────────────────────────── */}
       {!pairedSide && !project?.garment_pair_role && isGarmentProject(project) && <WorkspaceVideoGuide
         key={project.id}
+        guideId="garment-export-psd"
         title="Export as PSD"
         lead="Take your garment artwork into Photoshop."
         description="Once your SVG is ready, choose Export as PSD to download a Photoshop file with editable shape layers."
@@ -608,6 +621,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         supabase={supabase}
         onClose={() => { setShowCropModal(false); setActiveTool("pointer"); }}
         onCropApplied={handleCropApplied}
+        cropRecovery={canRecropAfterDecline}
         onLoginRequired={handleLogin}
       />
 

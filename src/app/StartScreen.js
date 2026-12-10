@@ -492,6 +492,9 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   const [publicStats, setPublicStats] = useState({ totalUsers: 0, reviewCount: 0, avatars: [] });
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
+  const renameInFlight = useRef(false);
   const [openMenuId, setOpenMenuId] = useState(null);
 
   // ─── Initialization ─────────────────────────────────────────────────────────
@@ -953,37 +956,52 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   // ─── Project Actions ────────────────────────────────────────────────────────
   const saveRename = async (e, id) => {
     e.stopPropagation();
-    const draft = localPairDrafts.find(item => item.id === id);
-    if (draft && !recentProjects.some(project => project.id === id)) {
-      if (!editValue.trim()) return;
-      try { await persistPairDraft({ ...draft, name: editValue }); }
-      catch { toast.error("Could not rename the saved draft."); }
+    if (renameInFlight.current) return;
+    const name = editValue.trim();
+    if (!name) {
+      setRenameError("Enter a project name.");
+      return;
+    }
+    const project = dashboardProjects.find(item => item.id === id);
+    if (!project) return;
+    if (name === project.name) {
       setEditingId(null);
       return;
     }
-    if (!editValue.trim() || editValue === recentProjects.find(p => p.id === id)?.name) {
-      setEditingId(null);
-      return;
-    }
+    renameInFlight.current = true;
+    setRenameSaving(true);
+    setRenameError("");
     try {
+      if (project.pairDraft) {
+        await persistPairDraft({ ...project, name });
+        setEditingId(null);
+        return;
+      }
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      const isDesignExtract = recentProjects.find(project => project.id === id)?.trace_type === "design_extract";
+      const isDesignExtract = project.trace_type === "design_extract";
       const res = await fetch(isDesignExtract ? `/api/design-extract/${id}` : "/api/project", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { "Authorization": `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ projectId: id, newName: editValue, ...(isDesignExtract ? { action: "rename" } : {}) })
+        body: JSON.stringify({ projectId: id, newName: name, ...(isDesignExtract ? { action: "rename" } : {}) })
       });
-      if (!res.ok) { const data = await safeJson(res, "Rename failed"); toast.error(data.error || "Could not rename project"); }
-      if (res.ok) setRecentProjects(prev => prev.map(p => p.id === id ? { ...p, name: editValue } : p));
+      if (!res.ok) {
+        const data = await safeJson(res, "Could not rename the project. Try again.");
+        setRenameError(data.error || "Could not rename the project. Try again.");
+        return;
+      }
+      setRecentProjects(prev => prev.map(p => p.id === id ? { ...p, name } : p));
+      setEditingId(null);
     } catch (err) {
-      console.error("Failed to rename", err);
       analytics.error(err, { area: "project_rename" });
+      setRenameError("Could not rename the project. Try again.");
+    } finally {
+      renameInFlight.current = false;
+      setRenameSaving(false);
     }
-    setEditingId(null);
   };
 
   const deleteProject = async () => {
@@ -1205,7 +1223,9 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
             recentProjects: dashboardProjects,
             editingId,
             editValue,
-            setEditValue,
+            setEditValue: value => { setEditValue(value); setRenameError(""); },
+            renameSaving,
+            renameError,
             openMenuId,
             setOpenMenuId,
             onNavigate: (project, workspace) => {
@@ -1227,11 +1247,16 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
             },
             onStartEditing: (event, project) => {
               event.stopPropagation();
+              if (renameInFlight.current) return;
               setOpenMenuId(null);
               setEditingId(project.id);
               setEditValue(project.name || "Untitled Design");
+              setRenameError("");
             },
-            onCancelEditing: event => { event.stopPropagation(); setEditingId(null); },
+            onCancelEditing: event => {
+              event.stopPropagation();
+              if (!renameInFlight.current) setEditingId(null);
+            },
             onSaveRename: saveRename,
             onConfirmDelete: (event, project) => { event.stopPropagation(); setProjectToDelete(project); },
           }}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -189,7 +189,18 @@ export default function MemberProjectDashboard({
       return setFolderError("A folder with that name already exists.");
     }
     setFolders(current => current.map(folder => folder.id === id ? { ...folder, name } : folder));
-    setEditingFolder(null);
+    finishFolderAction(editingFolder, "rename");
+  }
+
+  function finishFolderAction(action, kind, removed = false) {
+    if (kind === "rename") setEditingFolder(null);
+    else setDeletingFolder(null);
+    const triggerId = action.inline ? `folder-trigger-${action.id}` : `folder-${kind}-${action.id}`;
+    requestAnimationFrame(() => {
+      const target = removed ? (action.inline ? document.getElementById("create-folder-trigger") : folderDialog.current?.querySelector("header button"))
+        : document.getElementById(triggerId);
+      target?.focus({ preventScroll: true });
+    });
   }
 
   function manageFolder(folder, action, inline = false) {
@@ -207,34 +218,34 @@ export default function MemberProjectDashboard({
         onKeyDown={event => {
           if (event.key !== "Escape") return;
           event.preventDefault();
-          setDeletingFolder(null);
+          finishFolderAction(deletingFolder, "delete");
         }}>
         <p>Delete “{folder.name}”?</p>
         <p>Projects stay in All projects.</p>
-        <button type="button" autoFocus onClick={() => setDeletingFolder(null)}>Cancel</button>
+        <button type="button" autoFocus onClick={() => finishFolderAction(deletingFolder, "delete")}>Cancel</button>
         <button className={styles.delete} type="button" onClick={() => {
           setFolders(current => current.filter(item => item.id !== folder.id));
-          setDeletingFolder(null);
+          finishFolderAction(deletingFolder, "delete", true);
           if (filter === folder.id) selectFolder("");
         }}>Delete folder</button>
       </div>
     );
   }
 
-  function positionDashboardMenu(event, side = false) {
+  function positionDashboardMenu(event, width, height, beside = false) {
     const trigger = event.currentTarget;
     const menu = trigger.popoverTargetElement;
     if (!menu || menu.matches(":popover-open")) return;
 
-    const { top, right, bottom } = trigger.getBoundingClientRect();
+    const { left, top, right, bottom } = trigger.getBoundingClientRect();
     const viewportHeight = document.documentElement.clientHeight;
     const viewportWidth = document.documentElement.clientWidth;
-    const openAbove = viewportHeight - bottom < 96 && top > viewportHeight - bottom;
-
-    menu.style.left = side && right + 208 <= viewportWidth ? `${right + 8}px` : "auto";
-    menu.style.right = menu.style.left === "auto" ? `${Math.max(8, viewportWidth - right)}px` : "auto";
-    menu.style.top = openAbove ? "auto" : `${bottom + 4}px`;
-    menu.style.bottom = openAbove ? `${viewportHeight - top + 4}px` : "auto";
+    const menuWidth = Math.min(width, viewportWidth - 24);
+    const fitsBeside = beside && right + menuWidth + 20 <= viewportWidth;
+    const desiredLeft = fitsBeside ? right + 8 : left;
+    const desiredTop = viewportHeight - bottom < height + 12 && top >= height + 12 ? top - height - 6 : bottom + 6;
+    menu.style.left = `${Math.max(12, Math.min(desiredLeft, viewportWidth - menuWidth - 12))}px`;
+    menu.style.top = `${Math.max(8, Math.min(desiredTop, viewportHeight - height - 8))}px`;
   }
 
   function moveToFolder(projectId, folderId) {
@@ -244,6 +255,9 @@ export default function MemberProjectDashboard({
     })));
   }
   const searchInput = useRef(null);
+  const focusProjectSearch = useCallback(() => {
+    searchInput.current?.focus({ preventScroll: true });
+  }, []);
   const dashboardProjects = projectManager.recentProjects.filter(project => {
     const expiry = getExpiry(project);
     return project.garment_pair_role !== "front" && project.garment_pair_role !== "back" &&
@@ -275,23 +289,27 @@ export default function MemberProjectDashboard({
   return (
     <section className={styles.shell} aria-label="Project dashboard">
       <aside className={styles.sidebar} aria-label="Dashboard navigation">
-        <div className={styles.rail} role="group" aria-label="Dashboard shortcuts">
+        <div className={styles.rail} role="group" aria-label="Dashboard shortcuts" data-home-native-scroll>
           <a className={styles.railBrand} href="#start" aria-label="DesaynClaw dashboard" title="DesaynClaw dashboard">
             <Image src="/new-logo/SVG/emblem.svg" alt="" width={26} height={17} unoptimized priority />
           </a>
-          <a className={styles.railCurrent} href="#recent-projects" aria-label="Project library" title="Project library">
+          <a className={styles.railCurrent} href="#recent-projects" aria-label="Projects library" title="Projects">
             <FoldersIcon size={21} weight="duotone" aria-hidden="true" />
+            <span>Projects</span>
           </a>
           <button type="button" aria-label="Focus project search" title="Search" onClick={() => searchInput.current.focus()}>
             <MagnifyingGlassIcon size={21} aria-hidden="true" />
+            <span>Search</span>
           </button>
-          <button type="button" aria-label="Open workspace chooser" title="Choose a workspace" onClick={onNewProject} disabled={isUploading}>
+          <button type="button" aria-label="Tools, open workspace chooser" title="Choose a workspace" onClick={onNewProject} disabled={isUploading}>
             <StackIcon size={21} aria-hidden="true" />
+            <span>Tools</span>
           </button>
-          <button type="button" aria-label="More" title="More" popoverTarget="dashboard-more" onClick={event => positionDashboardMenu(event, true)}>
+          <button type="button" aria-label="More" title="More" popoverTarget="dashboard-more" onClick={event => positionDashboardMenu(event, 200, 160, true)}>
             <DotsThreeIcon size={22} weight="bold" aria-hidden="true" />
+            <span>More</span>
           </button>
-          <div id="dashboard-more" popover="auto" className={`${styles.supportPopover} ${styles.morePopover}`} role="group" aria-labelledby="dashboard-more-title">
+          <div id="dashboard-more" popover="auto" className={`${styles.supportPopover} ${styles.morePopover}`} data-home-native-scroll role="group" aria-labelledby="dashboard-more-title">
             <p id="dashboard-more-title">Follow DesaynClaw</p>
             <a href="https://www.facebook.com/profile.php?id=61564332563389" target="_blank" rel="noreferrer">
               <FacebookLogoIcon size={17} aria-hidden="true" /> Facebook
@@ -304,23 +322,17 @@ export default function MemberProjectDashboard({
             </a>
           </div>
           <div className={styles.railFooter}>
-            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><ArrowsOutIcon size={20} weight="duotone" aria-hidden="true" /></button>
-            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={20} weight="duotone" aria-hidden="true" /></button>
-            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={20} weight="duotone" aria-hidden="true" /></button>}
-            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={20} weight="duotone" aria-hidden="true" /></button>
+            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><ArrowsOutIcon size={20} weight="duotone" aria-hidden="true" /><span>Upscale</span></button>
+            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={20} weight="duotone" aria-hidden="true" /><span>Tutorial</span></button>
+            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={20} weight="duotone" aria-hidden="true" /><span>Refer</span></button>}
+            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={20} weight="duotone" aria-hidden="true" /><span>Log out</span></button>
           </div>
         </div>
 
-        <div className={styles.sidePanel}>
+        <div className={styles.sidePanel} data-home-native-scroll>
           <div className={styles.workspace}>
             <button className={styles.workspaceTrigger} type="button" popoverTarget="dashboard-workspace"
-              aria-label={`Workspace menu for ${workspaceName}`} onClick={event => {
-                const { left, bottom } = event.currentTarget.getBoundingClientRect();
-                const viewportWidth = document.documentElement.clientWidth;
-                const menuWidth = Math.min(250, viewportWidth - 24);
-                workspacePopover.current.style.left = `${Math.max(12, Math.min(left, viewportWidth - menuWidth - 12))}px`;
-                workspacePopover.current.style.top = `${bottom + 6}px`;
-              }}>
+              aria-label={`Workspace menu for ${workspaceName}`} onClick={event => positionDashboardMenu(event, 250, 145)}>
               {user.user_metadata?.avatar_url ? (
                 <Image className={styles.initials} src={user.user_metadata.avatar_url} alt="" width={34} height={34} unoptimized referrerPolicy="no-referrer" />
               ) : <span className={styles.initials} aria-hidden="true">{name === "Your" ? "D" : name[0]?.toUpperCase()}</span>}
@@ -330,7 +342,7 @@ export default function MemberProjectDashboard({
               </span>
               <CaretDownIcon className={styles.workspaceCaret} size={14} aria-hidden="true" />
             </button>
-            <div ref={workspacePopover} id="dashboard-workspace" popover="auto"
+            <div ref={workspacePopover} id="dashboard-workspace" popover="auto" data-home-native-scroll
               className={`${styles.supportPopover} ${styles.workspacePopover}`} role="group" aria-label="Workspace options">
               <div className={styles.workspaceMenuHeading}>
                 <strong>{workspaceName}</strong>
@@ -370,7 +382,7 @@ export default function MemberProjectDashboard({
               <p className={styles.navLabel}>Folders</p>
               <div className={styles.folderActions}>
                 <button type="button" disabled={!folders.length} onClick={() => folderDialog.current.showModal()}>See all</button>
-                <button type="button" aria-label="Create folder" popoverTarget="create-project-folder" onClick={event => positionFolderPopover(event, 272, 150)}>
+                <button id="create-folder-trigger" type="button" aria-label="Create folder" popoverTarget="create-project-folder" onClick={event => positionFolderPopover(event, 272, 150)}>
                   <PlusIcon size={15} aria-hidden="true" />
                 </button>
               </div>
@@ -386,10 +398,14 @@ export default function MemberProjectDashboard({
               if (deletingFolder?.inline && deletingFolder.id === folder.id) return renderFolderDelete(folder);
               if (editingFolder?.inline && editingFolder.id === folder.id) return (
                 <form key={folder.id} className={`${styles.folderForm} ${styles.inlineFolderRename}`} onSubmit={event => renameFolder(event, folder.id)}
-                  onKeyDown={event => { if (event.key === "Escape") setEditingFolder(null); }}>
+                  onKeyDown={event => {
+                    if (event.key !== "Escape") return;
+                    event.preventDefault();
+                    finishFolderAction(editingFolder, "rename");
+                  }}>
                   <input aria-label="New folder name" value={folderDraft} onChange={event => setFolderDraft(event.target.value)} maxLength={48} required autoFocus />
                   <button type="submit" aria-label="Save name">Save</button>
-                  <button type="button" onClick={() => setEditingFolder(null)}>Cancel</button>
+                  <button type="button" onClick={() => finishFolderAction(editingFolder, "rename")}>Cancel</button>
                   {folderError && <p className={styles.folderError} role="alert">{folderError}</p>}
                 </form>
               );
@@ -400,10 +416,10 @@ export default function MemberProjectDashboard({
                     <FolderSimpleIcon size={18} aria-hidden="true" />
                     <span className={styles.folderName} title={`${folder.name} · Expires ${folderDate.format(folder.expiresAt)}`}>{folder.name}</span>
                   </button>
-                  <button className={styles.folderTrigger} type="button" aria-label={`Folder actions for ${folder.name}`} popoverTarget={menuId} onClick={event => positionFolderPopover(event, 142, 84)}>
+                  <button id={`folder-trigger-${folder.id}`} className={styles.folderTrigger} type="button" aria-label={`Folder actions for ${folder.name}`} popoverTarget={menuId} onClick={event => positionFolderPopover(event, 142, 84)}>
                     <DotsThreeVerticalIcon size={17} weight="bold" aria-hidden="true" />
                   </button>
-                  <div id={menuId} className={styles.folderMenu} popover="auto" role="group" aria-label={`Actions for ${folder.name}`}>
+                  <div id={menuId} className={styles.folderMenu} popover="auto" data-home-native-scroll role="group" aria-label={`Actions for ${folder.name}`}>
                     <button type="button" onClick={() => manageFolder(folder, "rename", true)}><PencilSimpleIcon size={16} aria-hidden="true" /> Rename</button>
                     <button className={styles.delete} type="button" onClick={() => manageFolder(folder, "delete", true)}><TrashIcon size={16} aria-hidden="true" /> Delete</button>
                   </div>
@@ -447,7 +463,7 @@ export default function MemberProjectDashboard({
       <button className={styles.supportTrigger} type="button" popoverTarget="dashboard-support" aria-label="Help and support" title="Help and support">
         <QuestionIcon size={21} aria-hidden="true" />
       </button>
-      <div ref={supportPopover} id="dashboard-support" popover="auto" className={`${styles.supportPopover} ${styles.helpPopover}`} role="group" aria-label="Support options">
+      <div ref={supportPopover} id="dashboard-support" popover="auto" className={`${styles.supportPopover} ${styles.helpPopover}`} data-home-native-scroll role="group" aria-label="Support options">
         <button type="button" onClick={() => { supportPopover.current.hidePopover(); onOrbit(); }}>
           <FilmStripIcon size={17} aria-hidden="true" /> DesaynClaw Orbit
         </button>
@@ -516,7 +532,7 @@ export default function MemberProjectDashboard({
           </div>
         </div>
 
-          <form id="create-project-folder" ref={createFolderPopover} popover="auto"
+          <form id="create-project-folder" ref={createFolderPopover} popover="auto" data-home-native-scroll
             className={styles.createFolderForm} aria-labelledby="create-folder-title" onSubmit={createFolder}
             onToggle={event => { if (event.newState === "closed") setFolderName(""); }}>
             <label id="create-folder-title" htmlFor="new-project-folder-name">Create folder</label>
@@ -540,6 +556,7 @@ export default function MemberProjectDashboard({
           onFilter={setFilter}
           searchQuery={query}
           onSearch={setQuery}
+          onFocusSearch={focusProjectSearch}
           now={now}
         />
       </div>
@@ -558,7 +575,7 @@ export default function MemberProjectDashboard({
                   <input aria-label="New folder name" value={folderDraft} onChange={event => setFolderDraft(event.target.value)} maxLength={48} required autoFocus />
                   {folderError && <p className={styles.folderError} role="alert">{folderError}</p>}
                   <button className={styles.secondary} type="submit">Save name</button>
-                  <button className={styles.secondary} type="button" onClick={() => setEditingFolder(null)}>Cancel</button>
+                  <button className={styles.secondary} type="button" onClick={() => finishFolderAction(editingFolder, "rename")}>Cancel</button>
                 </form>
               ) : deletingFolder?.id === folder.id && !deletingFolder.inline ? (
                 renderFolderDelete(folder)
@@ -568,8 +585,8 @@ export default function MemberProjectDashboard({
                     <FolderSimpleIcon size={18} aria-hidden="true" />
                     <span className={styles.folderName}>{folder.name}</span>
                   </button>
-                  <button className={styles.close} type="button" aria-label={`Rename ${folder.name}`} title="Rename folder" onClick={() => manageFolder(folder, "rename")}><PencilSimpleIcon size={16} aria-hidden="true" /></button>
-                  <button className={styles.close} type="button" aria-label={`Delete ${folder.name}`} title="Delete folder" onClick={() => manageFolder(folder, "delete")}><TrashIcon size={16} aria-hidden="true" /></button>
+                  <button id={`folder-rename-${folder.id}`} className={styles.close} type="button" aria-label={`Rename ${folder.name}`} title="Rename folder" onClick={() => manageFolder(folder, "rename")}><PencilSimpleIcon size={16} aria-hidden="true" /></button>
+                  <button id={`folder-delete-${folder.id}`} className={styles.close} type="button" aria-label={`Delete ${folder.name}`} title="Delete folder" onClick={() => manageFolder(folder, "delete")}><TrashIcon size={16} aria-hidden="true" /></button>
                   <time className={styles.folderExpiry} dateTime={new Date(folder.expiresAt).toISOString()}>
                     Expires {folderDate.format(folder.expiresAt)}
                   </time>
