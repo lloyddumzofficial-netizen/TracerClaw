@@ -21,6 +21,7 @@ import {
   InstagramLogoIcon,
   LinkedinLogoIcon,
   MagnifyingGlassIcon,
+  MegaphoneSimpleIcon,
   BezierCurveIcon,
   PencilSimpleIcon,
   PackageIcon,
@@ -37,6 +38,7 @@ import {
   TShirtIcon,
   UploadSimpleIcon,
   UserPlusIcon,
+  XIcon,
 } from "@phosphor-icons/react/ssr";
 import GoogleDriveMark from "../workspace/integrations/GoogleDriveMark";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
@@ -78,6 +80,10 @@ export default function MemberProjectDashboard({
   const storageKey = `desaynclaw:project-folders:${user.id}`;
   const trashKey = `desaynclaw:project-trash:${user.id}`;
   const favoritesKey = `desaynclaw:project-favorites:${user.id}`;
+  const announcementKey = `desaynclaw:announcement:garment-psd-export:${user.id}`;
+  const [announcementDismissed, setAnnouncementDismissed] = useState(() => {
+    try { return localStorage.getItem(announcementKey) === "1"; } catch { return false; }
+  });
   function readList(key) {
     try {
       const saved = JSON.parse(localStorage.getItem(key) || "[]");
@@ -480,6 +486,26 @@ export default function MemberProjectDashboard({
         </a>
       </div>
 
+      <div className={styles.mainColumn}>
+        {!announcementDismissed && (
+          <aside className={styles.announcement} aria-label="PSD export announcement">
+            <span className={styles.announcementLabel}>
+              <MegaphoneSimpleIcon size={14} weight="duotone" aria-hidden="true" /> Update
+            </span>
+            <p>
+              <strong className={styles.announcementTitle}>
+                <Image src="/brand-logos/adobe-photoshop.svg" alt="" width={18} height={18} /> Export as PSD
+              </strong>{" "}
+              <span>Editable Photoshop layers from your Garment Workspace SVG.</span>
+            </p>
+            <button type="button" className={styles.announcementClose} aria-label="Dismiss announcement" onClick={() => {
+              setAnnouncementDismissed(true);
+              try { localStorage.setItem(announcementKey, "1"); } catch {}
+            }}>
+              <XIcon size={15} aria-hidden="true" />
+            </button>
+          </aside>
+        )}
       <div className={styles.content}>
         <header className={styles.header}>
           <div>
@@ -561,6 +587,7 @@ export default function MemberProjectDashboard({
           onFocusSearch={focusProjectSearch}
           now={now}
         />
+      </div>
       </div>
       <dialog ref={folderDialog} className={styles.dialog} aria-labelledby="all-folders-title" data-home-native-scroll
         onClose={() => { setEditingFolder(null); setDeletingFolder(null); }}>
