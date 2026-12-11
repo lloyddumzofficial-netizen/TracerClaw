@@ -20,6 +20,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react/ssr";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
+import { designRequest } from "@/features/design-extract/projectClient";
 import styles from "./ProjectDashboard.module.css";
 
 const PROJECT_TOOLS = {
@@ -104,6 +105,71 @@ function ProjectExpiry({ project, now }) {
   );
 }
 
+function isPublicArtwork(url, publicArtworkBase) {
+  if (!publicArtworkBase) return false;
+  try {
+    const base = new URL(publicArtworkBase);
+    const artwork = new URL(url);
+    const prefix = base.pathname.replace(/\/$/, "");
+    return artwork.protocol === "https:" && artwork.origin === base.origin &&
+      !artwork.username && !artwork.password && artwork.pathname.startsWith(`${prefix}/`);
+  } catch {
+    return false;
+  }
+}
+
+function ThumbnailImage({ initialSrc, recover }) {
+  const [src, setSrc] = useState(initialSrc);
+  const [loaded, setLoaded] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const recovering = useRef(false);
+
+  async function handleError() {
+    setSrc(null);
+    setLoaded(false);
+    if (!recover || recovering.current) {
+      setUnavailable(true);
+      return;
+    }
+    recovering.current = true;
+    try {
+      const nextSrc = await recover();
+      if (nextSrc && nextSrc !== src) {
+        setSrc(nextSrc);
+        return;
+      }
+    } catch {
+      // Keep the project accessible when its preview cannot be recovered.
+    }
+    setUnavailable(true);
+  }
+
+  return (
+    <>
+      {!loaded && (
+        <span className={styles.thumbnailFallback} aria-hidden="true">
+          <FoldersIcon size={25} />
+          {unavailable && <span>Preview unavailable</span>}
+        </span>
+      )}
+      {src && (
+        <Image
+          key={src}
+          src={src}
+          alt=""
+          fill
+          unoptimized
+          sizes="(max-width: 700px) 45vw, 280px"
+          referrerPolicy="no-referrer"
+          data-preview-loaded={loaded}
+          onLoad={() => setLoaded(true)}
+          onError={handleError}
+        />
+      )}
+    </>
+  );
+}
+
 function DraftCropThumbnail({ crop }) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
@@ -111,12 +177,44 @@ function DraftCropThumbnail({ crop }) {
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [crop]);
-  return url && <Image src={url} alt="" fill unoptimized sizes="280px" />;
+  return <ThumbnailImage key={url} initialSrc={url} />;
+}
+
+function ProjectThumbnail({ project, publicArtworkBase }) {
+  if (project.pairDraft) return <DraftCropThumbnail crop={project.crops.front} />;
+  const original = project.original_image_url;
+  if (typeof original !== "string" || !original.trim()) {
+    return <FoldersIcon size={25} aria-hidden="true" />;
+  }
+
+  if (project.trace_type === "design_extract") {
+    return (
+      <ThumbnailImage
+        key={original}
+        initialSrc={original}
+        recover={async () => {
+          const { thumbnailUrl } = await designRequest(`/${encodeURIComponent(project.id)}?scope=thumbnail`);
+          return thumbnailUrl;
+        }}
+      />
+    );
+  }
+
+  const proxySrc = `/api/proxy?url=${encodeURIComponent(original)}`;
+  const isPublic = isPublicArtwork(original, publicArtworkBase);
+  return (
+    <ThumbnailImage
+      key={original}
+      initialSrc={isPublic ? original : proxySrc}
+      recover={isPublic ? () => proxySrc : undefined}
+    />
+  );
 }
 
 export default function RecentProjects({
   isLoadingProjects,
   recentProjects,
+  publicArtworkBase,
   filter,
   filterLabel,
   activeFolder,
@@ -350,15 +448,7 @@ export default function RecentProjects({
                 <>
                   <button className={styles.openCard} type="button" onClick={() => openProject(project, inDialog)} onMouseEnter={() => onPrefetch?.(project)} onFocus={() => onPrefetch?.(project)}>
                     <span className={`recent-thumb ${styles.thumbnail}`} data-fit={project.trace_type === "logo" ? "contain" : undefined}>
-                      {project.pairDraft ? <DraftCropThumbnail crop={project.crops.front} /> : project.original_image_url ? (
-                        <Image
-                          alt=""
-                          fill
-                          unoptimized
-                          sizes="(max-width: 700px) 45vw, 280px"
-                          src={project.trace_type === "design_extract" ? project.original_image_url : `/api/proxy?url=${encodeURIComponent(project.original_image_url)}`}
-                        />
-                      ) : <FoldersIcon size={25} aria-hidden="true" />}
+                      <ProjectThumbnail project={project} publicArtworkBase={publicArtworkBase} />
                       {isCropDraft(project) && <span className={styles.draftBadge}>Draft</span>}
                     </span>
                     <span className={`recent-info ${styles.details}`}>

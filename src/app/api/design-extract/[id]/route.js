@@ -1,5 +1,6 @@
 import { designJson } from "@/server/designExtract/request";
 import { designResponse } from "@/server/designExtract/response";
+import { designAssetUrl } from "@/server/designExtract/storage";
 import { canReconcileDesignSubmission, requireDesignUser, designError } from "@/server/designExtract/access";
 import { ownedProject, snapshot, saveManifest, startOperation, reviewOperation, reconcileSubmission, recoverOperation, fail } from "@/server/designExtract/service";
 import { colorCutout, renameDesignProject, deleteDesignProject, editLayerAsset, reviseQualityReview, restoreRefinementOptions } from "@/server/designExtract/service";
@@ -9,7 +10,12 @@ export async function GET(request, context) {
   try {
     const user = await requireDesignUser(request);
     const { id } = await context.params;
-    return await designResponse({ ...await snapshot(await ownedProject(id, user.id)), canReconcile: canReconcileDesignSubmission(user) });
+    const project = await ownedProject(id, user.id);
+    if (new URL(request.url).searchParams.get("scope") === "thumbnail") {
+      const thumbnailUrl = await designAssetUrl(project.source_url);
+      return Response.json({ thumbnailUrl }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+    return await designResponse({ ...await snapshot(project), canReconcile: canReconcileDesignSubmission(user) });
   } catch (error) { return designError(error); }
 }
 export async function PATCH(request, context) {

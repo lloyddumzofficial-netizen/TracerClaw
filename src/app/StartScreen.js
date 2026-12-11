@@ -356,7 +356,7 @@ function HowItWorksSection() {
   );
 }
 
-export default function StartScreen({ initialDesignExtractAvailable }) {
+export default function StartScreen({ initialDesignExtractAvailable, publicArtworkBase }) {
   const router = useAppRouter();
   const supabase = useMemo(() => createClient(), []);
   const isMobileDevice = useIsMobileDevice();
@@ -1301,6 +1301,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
             },
           }}
           projectManager={{
+            publicArtworkBase,
             isLoadingProjects,
             recentProjects: dashboardProjects,
             editingId,

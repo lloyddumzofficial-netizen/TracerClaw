@@ -54,6 +54,76 @@ test('PSD update fits beside the dashboard title or below it on narrow screens',
   await expect(update).toHaveCount(0);
 });
 
+test('project thumbnails stay clean during refresh and recover failed image requests', async ({ page }) => {
+  const publicSource = `${process.env.CLOUDFLARE_PUBLIC_URL.replace(/\/$/, '')}/qa/dashboard-preview.png`;
+  const expiredSource = 'https://thumbnail.test/expired.png';
+  const renewedSource = 'https://thumbnail.test/renewed.png';
+  const projects = [
+    { id: 'public-preview', name: 'Public preview', original_image_url: publicSource },
+    { id: 'missing-preview', name: 'Missing preview', original_image_url: 'https://thumbnail.test/missing.png' },
+  ].map(project => ({ ...project, trace_type: 'mockup', created_at: new Date().toISOString() }));
+  const design = {
+    id: 'signed-preview', name: 'Private preview', original_image_url: expiredSource,
+    trace_type: 'design_extract', created_at: new Date().toISOString(),
+  };
+  const image = { status: 200, contentType: 'image/png', path: 'public/new-logo/wordmark-logo.png' };
+  let releasePublicImage;
+  const publicImage = new Promise(resolve => { releasePublicImage = resolve; });
+  let publicProxyCalls = 0;
+  let renewals = 0;
+  let directImageAvailable = false;
+
+  await page.route('**/rest/v1/projects?**', route => route.fulfill({ json: projects }));
+  await page.route('**/api/design-extract?**', route => {
+    const url = new URL(route.request().url());
+    return route.fulfill({ json: url.searchParams.has('scope') ? { enabled: true } : { projects: [design] } });
+  });
+  await page.route('**/api/design-extract/signed-preview?scope=thumbnail', route => {
+    expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    renewals++;
+    return route.fulfill({ json: { thumbnailUrl: renewedSource } });
+  });
+  await page.route(publicSource, async route => {
+    await publicImage;
+    return directImageAvailable ? route.fulfill(image) : route.fulfill({ status: 429 });
+  });
+  await page.route('**/api/proxy?url=**', route => {
+    const url = new URL(route.request().url()).searchParams.get('url');
+    if (url !== publicSource) return route.fulfill({ status: 404 });
+    publicProxyCalls++;
+    return route.fulfill(image);
+  });
+  await page.route(expiredSource, route => route.fulfill({ status: 403 }));
+  await page.route(renewedSource, route => route.fulfill(image));
+
+  try {
+    await page.reload();
+    const preview = name => page.locator('.recent-card').filter({ hasText: name }).locator('.recent-thumb');
+    const publicPreview = preview('Public preview').locator('img');
+    await expect(publicPreview).toHaveAttribute('src', publicSource);
+    await expect(publicPreview).toHaveCSS('opacity', '0');
+    expect(publicProxyCalls).toBe(0);
+
+    releasePublicImage();
+    await expect(publicPreview).toHaveCSS('opacity', '1');
+    expect(publicProxyCalls).toBe(1);
+    await expect(preview('Private preview').locator('img')).toHaveAttribute('src', renewedSource);
+    await expect(preview('Private preview').locator('img')).toHaveCSS('opacity', '1');
+    expect(renewals).toBe(1);
+    await expect(preview('Missing preview').getByText('Preview unavailable')).toBeVisible();
+    await expect(preview('Missing preview').locator('img')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Missing preview/ })).toBeEnabled();
+
+    directImageAvailable = true;
+    await page.reload();
+    await expect(publicPreview).toHaveCSS('opacity', '1');
+    await expect(publicPreview).toHaveAttribute('src', publicSource);
+    expect(publicProxyCalls).toBe(1);
+  } finally {
+    releasePublicImage();
+  }
+});
+
 test('dashboard upload retries after a cooldown and reuses the uploaded file and request ID', async ({ page }) => {
   let signRequests = 0;
   let storageWrites = 0;

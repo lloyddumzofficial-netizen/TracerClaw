@@ -606,6 +606,15 @@
   color: var(--muted);
 }
 .thumbnail img { object-fit: cover; }
+.thumbnail img[data-preview-loaded="false"] { opacity: 0; }
+.thumbnailFallback {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-size: 11px;
+  text-align: center;
+}
+.projects[data-view="list"] .thumbnailFallback > span { display: none; }
 .draftBadge {
   position: absolute;
   inset: 7px auto auto 7px;

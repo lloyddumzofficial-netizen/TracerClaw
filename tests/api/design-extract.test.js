@@ -44,6 +44,26 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+it("renews a thumbnail only for an unexpired project owned by the signed-in user", async () => {
+  const request = new Request("https://example.test/api/design-extract/project-1?scope=thumbnail", {
+    headers: { Authorization: "Bearer mock-token" },
+  });
+  const context = { params: { id: project.id } };
+  const owned = query({
+    ...project,
+    source_url: "r2-private://design-extract/users/admin-1/design-extract/project-1/source.png",
+  });
+  mocks.from.mockReturnValueOnce(owned).mockReturnValueOnce(query(null))
+    .mockReturnValueOnce(query({ ...project, expires_at: "2000-01-01" }));
+  const result = await getDocument(request, context);
+  expect(result.status).toBe(200);
+  expect(result.headers.get("cache-control")).toBe("private, no-store");
+  expect(await result.json()).toEqual({ thumbnailUrl: "https://private-signed.test/source.png" });
+  expect(owned.eq).toHaveBeenCalledWith("user_id", project.user_id);
+  expect((await getDocument(request, context)).status).toBe(404);
+  expect((await getDocument(request, context)).status).toBe(404);
+});
+
 it("blocks another whole-artwork extraction before charging, even after its layers are deleted", async () => {
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("DESIGN_EXTRACT_BILLING_MODE", "paid");
