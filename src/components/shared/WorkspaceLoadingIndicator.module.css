@@ -25,7 +25,7 @@
   mask-image: radial-gradient(closest-side, #F4F4F1, transparent);
 }
 
-.mark > svg {
+.mark > svg, .animatedLogo > svg {
   animation: crest-scale 880ms ease-in-out infinite;
 }
 
@@ -107,7 +107,7 @@
     animation-duration: 780ms !important;
     animation-iteration-count: infinite !important;
   }
-  .mark > svg {
+  .mark > svg, .animatedLogo > svg {
     animation: none;
   }
 }

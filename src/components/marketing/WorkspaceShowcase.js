@@ -6,7 +6,7 @@ export default function WorkspaceShowcase({ onOpen }) {
     <section aria-labelledby="workspace-showcase-title">
       <div className={styles.showcase}>
         <div className={styles.copy}>
-          <Image className={styles.logo} src="/new-logo/desaynclaw-wordmark.png" width={1508} height={328} sizes="224px" alt="" />
+          <Image className={styles.logo} src="/new-logo/wordmark-logo.png" width={1654} height={381} sizes="224px" alt="" />
           <h2 id="workspace-showcase-title">AI design to editable flat design</h2>
           <p>Extract flat artwork from jersey mockups and export editable SVG or high-resolution PNG files.</p>
         </div>

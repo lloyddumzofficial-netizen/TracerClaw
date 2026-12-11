@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   CaretDownIcon,
@@ -139,16 +139,22 @@ export default function RecentProjects({
   openMenuId,
   setOpenMenuId,
   onNavigate,
+  returnPosition,
+  onRestorePosition,
+  scrollContainer,
   onPrefetch,
   onStartEditing,
   onCancelEditing,
   onSaveRename,
   onConfirmDelete,
 }) {
-  const [view, setView] = useState("grid");
-  const [expanded, setExpanded] = useState(false);
+  const [view, setView] = useState(returnPosition?.view ?? "grid");
+  const [expanded, setExpanded] = useState(Boolean(returnPosition?.inDialog));
+  const restoredPosition = useRef(false);
   const [menuPosition, setMenuPosition] = useState(null);
   const [copyFeedback, setCopyFeedback] = useState(null);
+  const [moveFailure, setMoveFailure] = useState(null);
+  const [moveMessage, setMoveMessage] = useState("");
   const [undoProject, setUndoProject] = useState(null);
   const projectsDialog = useRef(null);
   const library = useRef(null);
@@ -156,14 +162,17 @@ export default function RecentProjects({
   const dialogSearch = useRef(null);
   const undoButton = useRef(null);
 
-  const focusProjectActions = useCallback((id, inDialog) => {
+  const focusProjectControl = useCallback((id, inDialog, selector) => {
     const scope = inDialog ? projectsDialog.current : library.current;
     if (inDialog && !scope?.open) return;
-    const trigger = scope?.querySelector(`[data-project-id="${CSS.escape(id)}"] .${styles.projectMenu} button`);
+    const trigger = scope?.querySelector(`[data-project-id="${CSS.escape(id)}"] ${selector}`);
     if (trigger) trigger.focus({ preventScroll: true });
     else if (inDialog) dialogSearch.current?.focus({ preventScroll: true });
     else onFocusSearch();
   }, [onFocusSearch]);
+  const focusProjectActions = useCallback((id, inDialog) => {
+    focusProjectControl(id, inDialog, `.${styles.projectMenu} button`);
+  }, [focusProjectControl]);
 
   useEffect(() => {
     if (editingId || !editOrigin.current) return;
@@ -195,9 +204,35 @@ export default function RecentProjects({
   if (filter === "expiring") filtered.sort((first, second) => getExpiry(first) - getExpiry(second));
   const title = filterLabel || LIBRARY_FILTERS.find(item => item.id && item.id === filter)?.label || "Recent projects";
 
-  function openProject(project) {
+  useLayoutEffect(() => {
+    if (!returnPosition || restoredPosition.current) return;
+    const dialog = projectsDialog.current;
+    const cardSelector = `[data-project-id="${CSS.escape(returnPosition.projectId)}"] .${styles.openCard}`;
+    const scope = returnPosition.inDialog ? dialog : library.current;
+    const card = scope?.querySelector(cardSelector);
+    if (!card && isLoadingProjects) return;
+
+    // Restore after the router applies its own scroll position for the page.
+    const frame = requestAnimationFrame(() => {
+      restoredPosition.current = true;
+      if (returnPosition.inDialog) {
+        if (card && !dialog.open) dialog.showModal();
+        if (!card) setExpanded(false);
+      }
+      scrollContainer.current?.scrollTo({ top: returnPosition.scrollTop, behavior: "instant" });
+      window.scrollTo({ top: returnPosition.pageScroll, behavior: "instant" });
+      if (dialog.open) dialog.scrollTo({ top: returnPosition.dialogScroll, behavior: "instant" });
+      if (card) card.focus({ preventScroll: true });
+      else onFocusSearch();
+      onRestorePosition(returnPosition);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [returnPosition, isLoadingProjects, expanded, recentProjects, onFocusSearch, onRestorePosition, scrollContainer]);
+
+  function openProject(project, inDialog) {
+    const dialogScroll = inDialog ? projectsDialog.current.scrollTop : 0;
+    onNavigate(project, getToolLabel(project) || "Project", { view, inDialog, dialogScroll });
     if (projectsDialog.current?.open) projectsDialog.current.close();
-    onNavigate(project, getToolLabel(project) || "Project");
   }
 
   function toggleProjectMenu(event, projectId) {
@@ -227,15 +262,32 @@ export default function RecentProjects({
     }
   }
 
+  function moveProject(project, folderId, inDialog) {
+    setMoveMessage("");
+    const { error, folderName } = onMoveToFolder(project.id, folderId);
+    if (error) {
+      setMoveFailure({ projectId: project.id, folderId, error });
+      return;
+    }
+    setMoveFailure(null);
+    setMoveMessage(folderName ? `Moved to ${folderName}.` : "Removed from folder.");
+    setOpenMenuId(null);
+    requestAnimationFrame(() => focusProjectActions(project.id, inDialog));
+  }
+
   function renderTrashUndo() {
     if (!undoProject) return null;
     return (
       <div className={styles.trashUndo}>
-        <span role="status">Moved “{undoProject.name || "Untitled Design"}” to Trash.</span>
+        <span role="status">Moved “{undoProject.project.name || "Untitled Design"}” to Trash.</span>
         <button ref={undoButton} type="button" className={styles.secondary} onClick={() => {
-          onSetTrashed(undoProject.id, false);
+          const { project, filter, query, view } = undoProject;
+          onSetTrashed(project.id, false);
+          onFilter(filter);
+          onSearch(query);
+          setView(view);
           setUndoProject(null);
-          requestAnimationFrame(() => focusProjectActions(undoProject.id, expanded));
+          requestAnimationFrame(() => focusProjectControl(project.id, expanded, `.${styles.openCard}`));
         }}>Undo</button>
         <button type="button" className={styles.close} aria-label="Dismiss Trash notice" onClick={() => setUndoProject(null)}>
           <XIcon size={16} aria-hidden="true" />
@@ -289,14 +341,14 @@ export default function RecentProjects({
                   {renameError && <p id="dashboard-project-name-error" className={styles.folderError} role="alert">{renameError}</p>}
                   <div>
                     <button className={styles.secondary} type="submit" disabled={renameSaving || !editValue.trim()}>
-                      <CheckIcon size={15} aria-hidden="true" /> {renameSaving ? "Saving…" : "Save"}
+                      <CheckIcon size={15} aria-hidden="true" /> {renameSaving ? "Saving…" : renameError ? "Retry" : "Save"}
                     </button>
                     <button className={styles.secondary} type="button" onClick={onCancelEditing} disabled={renameSaving}>Cancel</button>
                   </div>
                 </form>
               ) : (
                 <>
-                  <button className={styles.openCard} type="button" onClick={() => openProject(project)} onMouseEnter={() => onPrefetch?.(project)} onFocus={() => onPrefetch?.(project)}>
+                  <button className={styles.openCard} type="button" onClick={() => openProject(project, inDialog)} onMouseEnter={() => onPrefetch?.(project)} onFocus={() => onPrefetch?.(project)}>
                     <span className={`recent-thumb ${styles.thumbnail}`} data-fit={project.trace_type === "logo" ? "contain" : undefined}>
                       {project.pairDraft ? <DraftCropThumbnail crop={project.crops.front} /> : project.original_image_url ? (
                         <Image
@@ -366,23 +418,31 @@ export default function RecentProjects({
                         <div className={styles.folderField}>
                           <FoldersIcon size={16} aria-hidden="true" />
                           <select className={styles.folderSelect} aria-label="Move to folder"
-                            value={folders.find(folder => folder.projectIds.includes(project.id))?.id || ""}
-                            onChange={event => {
-                              onMoveToFolder(project.id, event.target.value);
-                              setOpenMenuId(null);
-                              requestAnimationFrame(() => focusProjectActions(project.id, inDialog));
-                            }}>
+                            value={moveFailure?.projectId === project.id && (!moveFailure.folderId || folders.some(folder => folder.id === moveFailure.folderId))
+                              ? moveFailure.folderId
+                              : folders.find(folder => folder.projectIds.includes(project.id))?.id || ""}
+                            onChange={event => moveProject(project, event.target.value, inDialog)}>
                             <option value="">No folder</option>
                             {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
                           </select>
                           <CaretDownIcon size={13} aria-hidden="true" />
                         </div>
                       )}
+                      {filter !== "trash" && moveFailure?.projectId === project.id && (
+                        <>
+                          <p className={styles.copyFeedback} role="alert">{moveFailure.error}</p>
+                          {(!moveFailure.folderId || folders.some(folder => folder.id === moveFailure.folderId)) && (
+                            <button type="button" onClick={() => moveProject(project, moveFailure.folderId, inDialog)}>
+                              Retry move
+                            </button>
+                          )}
+                        </>
+                      )}
                       <div className={styles.projectMenuDivider} />
                       <button type="button" onClick={event => {
                         onSetTrashed(project.id, filter !== "trash");
-                        if (filter !== "trash") setUndoProject(project);
-                        else if (undoProject?.id === project.id) setUndoProject(null);
+                        if (filter !== "trash") setUndoProject({ project, filter, query: searchQuery, view });
+                        else if (undoProject?.project.id === project.id) setUndoProject(null);
                         setOpenMenuId(null);
                         if (event.detail === 0) requestAnimationFrame(() => {
                           if (filter !== "trash") undoButton.current?.focus({ preventScroll: true });
@@ -407,6 +467,7 @@ export default function RecentProjects({
 
   return (
     <section ref={library} id="recent-projects" className="recent-projects" aria-labelledby="recent-projects-title" aria-busy={loading}>
+      {!expanded && <span className={styles.screenReader} role="status">{moveMessage}</span>}
       <div className={styles.libraryBar}>
         <div className={styles.libraryStart}>
           <div className={styles.libraryFilters} role="group" aria-label="Library filters">
@@ -470,6 +531,7 @@ export default function RecentProjects({
 
       <dialog id="all-projects-dialog" ref={projectsDialog} className={`${styles.dialog} ${styles.libraryDialog}`} data-home-native-scroll
         aria-labelledby="all-projects-title" onClose={event => { setExpanded(false); setOpenMenuId(null); onCancelEditing(event); }}>
+        {expanded && <span className={styles.screenReader} role="status">{moveMessage}</span>}
         <header className={styles.dialogHeader}>
           <h2 id="all-projects-title">All Projects</h2>
           <div className={styles.search}>

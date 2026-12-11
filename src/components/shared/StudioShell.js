@@ -27,10 +27,10 @@ const StudioShell = memo(function StudioShell({
       <header className="studio-topbar">
         <button className="studio-logo-btn" onClick={onHome} aria-label="Go to Home">
           <Image
-            src="/new-logo/desaynclaw-wordmark.png"
+            src="/new-logo/wordmark-logo.png"
             alt="DesaynClaw"
             width={145}
-            height={32}
+            height={33}
             priority
             className="studio-logo-img"
           />

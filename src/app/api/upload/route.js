@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { adminSupabase } from "@/lib/supabase";
 import { isAllowedStorageUrl, normalizeUserImageUrl } from "@/lib/ssrf";
 import { enforceRateLimit } from "@/lib/rateLimit";
@@ -48,7 +49,11 @@ export async function POST(request) {
     });
     if (!rateLimit.success) return rateLimit.response;
 
-    const { imageUrl, traceType, projectName } = await request.json();
+    const { imageUrl, traceType, projectName, requestId } = await request.json();
+    if (requestId !== undefined && (typeof requestId !== "string" ||
+      !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(requestId))) {
+      return NextResponse.json({ error: "Invalid upload request ID." }, { status: 400 });
+    }
 
     if (!imageUrl) {
       return NextResponse.json({ error: "No image URL provided" }, { status: 400 });
@@ -66,11 +71,17 @@ export async function POST(request) {
       .trim()
       .slice(0, 100) || 'Untitled Project';
 
-    // Save to Supabase database — use verified user.id, NOT body userId
+    // Use the project primary key to deduplicate concurrent attempts without a separate write.
+    let projectId;
+    if (requestId) {
+      const hash = createHash("sha256").update(`dashboard-upload:${user.id}:${requestId.toLowerCase()}`).digest("hex");
+      projectId = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+    }
     const { data, error } = await adminSupabase
       .from('projects')
       .insert([
         { 
+          ...(projectId ? { id: projectId } : {}),
           name: safeName, 
           original_image_url: normalizedImageUrl,
           trace_type: resolveProjectTraceType(traceType),
@@ -80,6 +91,14 @@ export async function POST(request) {
       ])
       .select('id')
       .single();
+
+    if (projectId && error?.code === "23505") {
+      const { data: existing, error: lookupError } = await adminSupabase
+        .from("projects").select("id").eq("id", projectId).eq("user_id", user.id).maybeSingle();
+      if (!lookupError && existing) {
+        return NextResponse.json({ success: true, projectId: existing.id });
+      }
+    }
 
     if (error) {
       logger.error("[Upload] Project insert failed", error);

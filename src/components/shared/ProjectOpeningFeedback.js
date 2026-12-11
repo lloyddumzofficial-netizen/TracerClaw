@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import WorkspaceLoadingIndicator from "./WorkspaceLoadingIndicator";
+import LogoLoader from "@/components/ui/LogoLoader";
+import loadingStyles from "./WorkspaceLoadingIndicator.module.css";
 import { PROJECT_OPENING_EVENT, PROJECT_OPENED_EVENT, setOpeningProject, useOpeningProject } from "@/hooks/useProjectOpening";
 import styles from "./ProjectOpeningFeedback.module.css";
 
@@ -90,10 +91,10 @@ export default function ProjectOpeningFeedback({ routeKey }) {
   return (
     <div className={styles.overlay} data-revealing={revealing}>
       <div className={styles.content} role="status" aria-label="Opening saved project">
-        <WorkspaceLoadingIndicator label="Opening workspace">
-          <p className={styles.workspace}>{opening.workspace}</p>
-          <p className={styles.title} title={opening.name}>{opening.name}</p>
-        </WorkspaceLoadingIndicator>
+        <div className={loadingStyles.animatedLogo} aria-hidden="true">
+          <LogoLoader size={64} color="#F4F4F1" decorative animated={false} filled sweep />
+        </div>
+        <p>Opening workspace</p>
       </div>
     </div>
   );

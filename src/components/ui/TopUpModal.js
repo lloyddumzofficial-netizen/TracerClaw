@@ -3,6 +3,7 @@
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { XIcon as X, PackageIcon as Package, CheckIcon as Check, ArrowRightIcon as ArrowRight, ClockCounterClockwiseIcon as History, ClockIcon as Clock } from "@phosphor-icons/react/ssr";
+import { CaretDownIcon } from "@phosphor-icons/react/ssr";
 import Image from "next/image";
 import { toast } from "./Toast";
 import { createClient } from "@/utils/supabase/client";
@@ -405,7 +406,14 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
               type="button"
               role="tab"
               aria-selected={activeTab === 'history'}
-              onClick={() => { setActiveTab('history'); setStep(1); setQrphPayment(null); }}
+              onClick={event => {
+                if (activeTab === 'plans' && step === 1) {
+                  setPlansDialogHeight(event.currentTarget.closest(".top-up-modal").getBoundingClientRect().height);
+                }
+                setActiveTab('history');
+                setStep(1);
+                setQrphPayment(null);
+              }}
               className="top-up-tab-button"
               style={{ padding: '16px 20px', background: 'none', border: 'none', borderBottom: activeTab === 'history' ? '2px solid #FFD700' : '2px solid transparent', color: activeTab === 'history' ? '#FFD700' : '#888', fontWeight: '600', fontSize: '14px', cursor: 'var(--dc-cursor-pointer, pointer)', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '8px' }}
             >
@@ -415,7 +423,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
           <button className="top-up-modal-close" aria-label="Close top-up plans" onClick={handleClose} style={{ background: 'none', border: 'none', color: '#888', cursor: 'var(--dc-cursor-pointer, pointer)', padding: '4px' }}><X size={16} /></button>
         </div>
 
-        <div className={`top-up-modal-body${activeTab === 'plans' && step === 1 ? ' top-up-modal-body-plans' : ''}${activeTab === 'plans' && step !== 1 ? ' top-up-modal-body-payment' : ''}`} style={{ background: '#262626', padding: '24px', overflowY: 'auto', minHeight: 0 }}>
+        <div className={`top-up-modal-body top-up-modal-body-${activeTab === 'history' ? 'activity' : step === 1 ? 'plans' : 'payment'}`} style={{ background: '#262626', padding: '24px', overflowY: 'auto', minHeight: 0 }}>
           {activeTab === 'history' ? (
             <div>
               <div className="top-up-activity-heading">
@@ -458,23 +466,30 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                 )}
                 <div className="top-up-pricing-title-row">
                   <h2>Plans &amp; Pricing</h2>
-                  <p>One-time packs. Standard costs 1 Claw per design and Precision SVG costs 2. Front and back count as two designs.</p>
+                  <p>One-time Claw packs.</p>
+                  <p className="top-up-pricing-rates">
+                    Per design, <strong>Standard uses 1 Claw</strong> and <strong>Precision SVG uses 2 Claws</strong>.
+                    {" "}Front and back count as two designs.
+                  </p>
                 </div>
                 <div className="top-up-currency-row">
                   <label htmlFor="top-up-currency">Display currency</label>
-                  <select
-                    id="top-up-currency"
-                    aria-describedby="top-up-currency-note"
-                    value={localizedPricing.currency}
-                    onChange={handleCurrencyChange}
-                    disabled={isPricingLoading}
-                  >
-                    {SUPPORTED_BILLING_CURRENCIES.map((currency) => (
-                      <option value={currency} key={currency}>
-                        {currency} — {CURRENCY_LABELS[currency]}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="top-up-currency-control">
+                    <select
+                      id="top-up-currency"
+                      aria-describedby="top-up-currency-note"
+                      value={localizedPricing.currency}
+                      onChange={handleCurrencyChange}
+                      disabled={isPricingLoading}
+                    >
+                      {SUPPORTED_BILLING_CURRENCIES.map((currency) => (
+                        <option value={currency} key={currency}>
+                          {currency} — {CURRENCY_LABELS[currency]}
+                        </option>
+                      ))}
+                    </select>
+                    <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
+                  </div>
                   <span id="top-up-currency-note">
                     {isPricingLoading
                       ? "Updating…"
@@ -502,6 +517,8 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                       {p.best && <span>Most efficient</span>}
                     </div>
 
+                    <p className="top-up-plan-desc">{p.desc}</p>
+
                     <div className="top-up-plan-price">
                       <strong>{formatLocalizedPrice(p.amount, primaryPricing)}</strong>
                       <span>one-time</span>
@@ -513,14 +530,6 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                       <span className="top-up-plan-claw-label"><Image src="/new-logo/claw-credit-v2.svg" alt="" width={14} height={14} aria-hidden="true" />Claws</span>
                       <small>{formatLocalizedPrice(p.amount / p.traces, primaryPricing)} each</small>
                     </div>
-
-                    <p className="top-up-plan-desc">{p.desc}</p>
-
-                    <ul className="top-up-plan-features">
-                      {p.features.map((feat) => (
-                        <li className="top-up-plan-feature" key={feat}><Check size={14} aria-hidden="true" /> {feat === "QR Ph or card" && !showQrPh ? "Secure card checkout" : feat}</li>
-                      ))}
-                    </ul>
 
                     <button
                       disabled={unavailable}
@@ -538,6 +547,11 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                     >
                       {unavailable ? 'Philippines only' : user ? 'Select Plan' : 'Log in to Purchase'} {!unavailable && <ArrowRight size={14} />}
                     </button>
+                    <ul className="top-up-plan-features">
+                      {p.features.map((feat) => (
+                        <li className="top-up-plan-feature" key={feat}><Check size={14} aria-hidden="true" /> {feat === "QR Ph or card" && !showQrPh ? "Secure card checkout" : feat}</li>
+                      ))}
+                    </ul>
                   </article>
                   );
                 })}

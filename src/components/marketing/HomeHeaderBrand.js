@@ -57,7 +57,7 @@ export default function HomeHeaderBrand({ heroLogoRef, scrollRootRef, onReturnTo
       aria-hidden={!visible}
       tabIndex={visible ? 0 : -1}
     >
-      <img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw" />
+      <img src="/new-logo/wordmark-logo.png" alt="DesaynClaw" />
     </button>
   );
 }

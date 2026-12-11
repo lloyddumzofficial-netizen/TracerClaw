@@ -66,6 +66,19 @@ function isDashboardImage({ type }) {
 // Keep only a presentation hint across client-side workspace navigation.
 let lastHomeViewWasMember = false;
 let homeDashboardSnapshot = null;
+let dashboardReturnPosition = null;
+
+function checkUploadRateLimit(response) {
+  if (response.status !== 429) return;
+  const header = response.headers.get("Retry-After");
+  const now = Date.now();
+  const retryAt = header && /^\d+$/.test(header)
+    ? now + Number(header) * 1000
+    : Date.parse(header ?? "");
+  const error = new Error("Upload temporarily paused.");
+  error.retryAt = Number.isFinite(retryAt) ? Math.max(now, retryAt) : now + 3000;
+  throw error;
+}
 
 async function uploadFileToPresignedUrl(uploadUrl, file) {
   let lastError;
@@ -78,10 +91,12 @@ async function uploadFileToPresignedUrl(uploadUrl, file) {
         body: file,
       });
 
+      checkUploadRateLimit(response);
       if (response.ok) return response;
-      if (![408, 429].includes(response.status) && response.status < 500) return response;
+      if (response.status !== 408 && response.status < 500) return response;
       lastError = new Error(`Storage upload failed with ${response.status}`);
     } catch (error) {
+      if (error.retryAt !== undefined) throw error;
       lastError = error;
     }
 
@@ -101,6 +116,7 @@ async function uploadFileThroughServer({ token, file, purpose }) {
     headers: { "Authorization": `Bearer ${token}` },
     body: formData,
   });
+  checkUploadRateLimit(response);
   const data = await safeJson(response, "Fallback upload failed");
 
   if (!response.ok || !data.publicUrl) {
@@ -122,6 +138,7 @@ async function uploadImageToStorage({ token, file, purpose }) {
     })
   });
 
+  checkUploadRateLimit(urlRes);
   const urlData = await safeJson(urlRes, "Failed to get upload URL");
   if (!urlRes.ok || !urlData.uploadUrl) throw new Error(urlData.error || "Failed to get upload URL");
 
@@ -130,6 +147,7 @@ async function uploadImageToStorage({ token, file, purpose }) {
     if (!putRes.ok) throw new Error("Failed to upload image to storage");
     return urlData.publicUrl;
   } catch (error) {
+    if (error.retryAt !== undefined) throw error;
     console.warn("Direct R2 upload failed, retrying through server:", error);
     return uploadFileThroughServer({ token, file, purpose });
   }
@@ -426,6 +444,22 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   // ─── UI State ───────────────────────────────────────────────────────────────
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStage, setUploadStage] = useState("Preparing your workspace");
+  const uploadInFlight = useRef(false);
+  const [uploadFailure, setUploadFailure] = useState(null);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+  const activeUploadFailure = uploadFailure?.attempt.owner === ownerId ? uploadFailure : null;
+
+  useEffect(() => {
+    if (!activeUploadFailure?.retryAt) return;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((activeUploadFailure.retryAt - Date.now()) / 1000));
+      setRetrySeconds(seconds);
+      if (seconds === 0) window.clearInterval(timer);
+    };
+    const timer = window.setInterval(tick, 250);
+    tick();
+    return () => window.clearInterval(timer);
+  }, [activeUploadFailure]);
   const [isDraggingUpload, setIsDraggingUpload] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [initialProjectCategory, setInitialProjectCategory] = useState(null);
@@ -558,6 +592,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
         fetchCredits(session.user.id);
       } else {
         homeDashboardSnapshot = null;
+        dashboardReturnPosition = null;
         setIsLoadingProjects(false);
       }
     };
@@ -567,6 +602,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
       if (event === 'SIGNED_OUT' || owner && session?.user?.id !== owner) {
         projectLoadRef.current = { generation: projectLoadRef.current.generation + 1, owner: null };
         homeDashboardSnapshot = null;
+        dashboardReturnPosition = null;
         clearDesignProjects(); setRecentProjects([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false); setCredits(null); setUser(null);
       }
     });
@@ -945,6 +981,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
   const handleLogout = async () => {
     projectLoadRef.current = { generation: projectLoadRef.current.generation + 1, owner: null };
     homeDashboardSnapshot = null;
+    dashboardReturnPosition = null;
     setRecentProjects([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false);
     clearDesignProjects();
     await supabase.auth.signOut();
@@ -1039,7 +1076,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
 
   // ─── Upload Logic ───────────────────────────────────────────────────────────
   const handleDesignExtractUpload = async file => {
-    if (!designExtractEnabled || !file || requireDesktopTool()) return;
+    if (!designExtractEnabled || !file || isUploading || uploadInFlight.current || requireDesktopTool()) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > resolveImageUploadLimit({ purpose: "design_extract" })) { toast.error("Use PNG, JPG or WebP up to 20 MB."); return; }
     setIsUploading(true);
     try {
@@ -1075,58 +1112,87 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
       return;
     }
 
-    setIsUploading(true);
-    try {
-      // 1. Compress Image
-      let fileToUpload = file;
-      try {
-        fileToUpload = await compressImageClientSide(file, 2048, 0.85); // 2048px max, 85% quality
-      } catch (compressErr) {
-        console.warn("Compression failed, uploading original:", compressErr);
-      }
+    if (isUploading || uploadInFlight.current) return;
+    const attempt = {
+      owner: ownerId,
+      file,
+      requestId: crypto.randomUUID(),
+      projectName: isBgRemover ? file.name.replace(/\.[^/.]+$/, "") : (modalProjectName || file.name),
+      traceType: finalTraceType,
+      purpose: uploadPurpose,
+      maxUploadBytes,
+    };
+    setShowModal(false);
+    setPendingFile(null);
+    await runProjectUpload(attempt);
+  };
 
-      if (fileToUpload.size > maxUploadBytes) {
-        toast.error(`Compressed file is still too large. Maximum allowed size is ${formatUploadLimit(maxUploadBytes)}.`);
+  const runProjectUpload = async attempt => {
+    if (uploadInFlight.current || isUploading) return;
+    uploadInFlight.current = true;
+    setUploadFailure(null);
+    setIsUploading(true);
+    setUploadStage(attempt.imageUrl ? "Opening workspace" : "Preparing image");
+    let navigating = false;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || session.user.id !== attempt.owner) {
+        handleLogin();
         return;
       }
+      const token = session.access_token;
 
-      const sessionRes = await supabase.auth.getSession();
-      const token = sessionRes.data.session?.access_token;
-      if (!token) { setIsUploading(false); handleLogin(); return; }
+      if (!attempt.imageUrl) {
+        if (!attempt.preparedFile) {
+          try {
+            attempt.preparedFile = await compressImageClientSide(attempt.file, 2048, 0.85);
+          } catch {
+            attempt.preparedFile = attempt.file;
+          }
+        }
+        if (attempt.preparedFile.size > attempt.maxUploadBytes) {
+          toast.error(`Image is too large. Choose a file under ${formatUploadLimit(attempt.maxUploadBytes)}.`);
+          return;
+        }
 
-      const imageUrl = await uploadImageToStorage({
-        token,
-        file: fileToUpload,
-        purpose: uploadPurpose,
-      });
+        setUploadStage("Uploading artwork");
+        attempt.imageUrl = await uploadImageToStorage({
+          token,
+          file: attempt.preparedFile,
+          purpose: attempt.purpose,
+        });
+      }
 
+      setUploadStage("Opening workspace");
       const response = await fetch("/api/upload", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}` // Required: server verifies user server-side
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          imageUrl,
-          projectName: isBgRemover ? fileToUpload.name.replace(/\.[^/.]+$/, "") : (modalProjectName || file.name),
-          traceType: finalTraceType
-          // userId intentionally omitted — server reads from verified token
-        })
+          imageUrl: attempt.imageUrl,
+          projectName: attempt.projectName,
+          traceType: attempt.traceType,
+          requestId: attempt.requestId,
+        }),
+        signal: AbortSignal.timeout(25000),
       });
-
+      checkUploadRateLimit(response);
       const data = await safeJson(response, "Project creation failed");
-      if (!response.ok) throw new Error(data.details || data.error || "Project creation failed");
+      if (!response.ok || !data.projectId) throw new Error(data.error || "Project creation failed");
 
-      if (finalTraceType === "bg_remover") {
-        router.push(`/bg-remover/${data.projectId}`);
-      } else {
-        router.push(`/workspace/${data.projectId}`);
-      }
+      const workspace = attempt.traceType === "bg_remover" ? "bg-remover" : "workspace";
+      router.push(`/${workspace}/${data.projectId}`);
+      navigating = true;
     } catch (error) {
-      console.error("Upload error:", error);
-      analytics.error(error, { area: "project_upload", trace_type: isBgRemover ? "bg_remover" : (mobileTraceType || modalTraceType) });
-      toast.error("Failed to create project: " + error.message);
-      setIsUploading(false);
+      analytics.error(error, { area: "project_upload", trace_type: attempt.traceType });
+      const retryAt = error.retryAt ?? 0;
+      setRetrySeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
+      setUploadFailure({ attempt, retryAt });
+    } finally {
+      if (!navigating) {
+        uploadInFlight.current = false;
+        setIsUploading(false);
+        setUploadStage("Preparing your workspace");
+      }
     }
   };
 
@@ -1183,11 +1249,27 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
         <MemberProjectDashboard
           key={`dashboard:${user.id}`}
           user={user}
+          returnPosition={dashboardReturnPosition?.owner === user.id ? dashboardReturnPosition : null}
+          onRestorePosition={position => {
+            if (dashboardReturnPosition === position) dashboardReturnPosition = null;
+          }}
           credits={credits}
           unreadReferralRewards={unreadReferralRewards}
           designExtractEnabled={designExtractEnabled}
           isReferralProgramEnabled={isReferralProgramEnabled}
           isUploading={isUploading}
+          uploadRecovery={activeUploadFailure && {
+            message: activeUploadFailure.retryAt
+              ? "Upload temporarily paused. Your image is ready to retry."
+              : activeUploadFailure.attempt.imageUrl
+                ? "Couldn’t open the workspace. Your image is already uploaded."
+                : "Couldn’t upload the image. Your file is ready to retry.",
+            retrySeconds,
+            onRetry: () => {
+              if (Date.now() >= activeUploadFailure.retryAt) runProjectUpload(activeUploadFailure.attempt);
+            },
+            onDismiss: () => setUploadFailure(null),
+          }}
           onNewProject={() => {
             if (requireDesktopTool()) return;
             setInitialProjectCategory(null);
@@ -1228,7 +1310,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
             renameError,
             openMenuId,
             setOpenMenuId,
-            onNavigate: (project, workspace) => {
+            onNavigate: (project, workspace, position) => {
               if (project.pairDraft) {
                 if (requireDesktopTool()) return;
                 setModalProjectName(project.name);
@@ -1238,7 +1320,9 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
                 return;
               }
               if (project.trace_type === "design_extract") seedDesignPreview(user.id, project);
-              router.openProject(getProjectWorkspacePath(project), { name: project.name || "Untitled Design", workspace });
+              if (router.openProject(getProjectWorkspacePath(project), { name: project.name || "Untitled Design", workspace })) {
+                dashboardReturnPosition = { ...position, owner: user.id, projectId: project.id };
+              }
             },
             onPrefetch: project => {
               if (project.trace_type !== "design_extract") return;
@@ -1537,7 +1621,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
         {/* ────────────────────────────────────────────────────────────────────── */}
 
         <section className="prefooter-cta" aria-labelledby="prefooter-cta-heading">
-          <Image className="prefooter-cta-logo" src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw" width={220} height={48} />
+          <Image className="prefooter-cta-logo" src="/new-logo/wordmark-logo.png" alt="DesaynClaw" width={220} height={51} />
           <span className="prefooter-cta-kicker">Production tools for real artwork</span>
           <h2 id="prefooter-cta-heading">Turn rough artwork into production-ready files.</h2>
           <p>Trace, clean up, remove backgrounds, and upscale client artwork in one focused workspace.</p>
@@ -1549,7 +1633,7 @@ export default function StartScreen({ initialDesignExtractAvailable }) {
         <footer className="site-footer">
           <div className="site-footer-main">
             <div className="site-footer-brand">
-              <img src="/new-logo/desaynclaw-wordmark.png" alt="DesaynClaw Logo" />
+              <img src="/new-logo/wordmark-logo.png" alt="DesaynClaw Logo" />
               <p>AI-powered production tools for clean SVG tracing, background removal, upscaling, and print-ready artwork delivery.</p>
               <address className="site-footer-address">
                 <strong>Headquarters</strong>

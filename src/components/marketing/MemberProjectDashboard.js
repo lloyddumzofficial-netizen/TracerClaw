@@ -41,6 +41,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react/ssr";
 import GoogleDriveMark from "../workspace/integrations/GoogleDriveMark";
+import DashboardVideoGuides from "./DashboardVideoGuides";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
 import RecentProjects, { getExpiry, isProjectExpiringSoon } from "./RecentProjects";
 import styles from "./ProjectDashboard.module.css";
@@ -58,11 +59,14 @@ const folderDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric
 
 export default function MemberProjectDashboard({
   user,
+  returnPosition,
+  onRestorePosition,
   credits,
   unreadReferralRewards,
   designExtractEnabled,
   isReferralProgramEnabled,
   isUploading,
+  uploadRecovery,
   onNewProject,
   onUpload,
   onDesignExtract,
@@ -75,8 +79,10 @@ export default function MemberProjectDashboard({
   uploadDropZone,
   projectManager,
 }) {
-  const [selectedFilter, setFilter] = useState("");
-  const [query, setQuery] = useState("");
+  const [selectedFilter, setFilter] = useState(returnPosition?.filter ?? "");
+  const [query, setQuery] = useState(returnPosition?.query ?? "");
+  const mainColumn = useRef(null);
+  const [initialPosition] = useState(returnPosition);
   const storageKey = `desaynclaw:project-folders:${user.id}`;
   const trashKey = `desaynclaw:project-trash:${user.id}`;
   const favoritesKey = `desaynclaw:project-favorites:${user.id}`;
@@ -97,6 +103,7 @@ export default function MemberProjectDashboard({
       expiresAt: Number.isFinite(folder.expiresAt) ? folder.expiresAt : now + FOLDER_LIFETIME,
     })).filter(folder => folder.expiresAt > now);
   });
+  const persistedFolders = useRef(null);
   const [trashedIds, setTrashedIds] = useState(() => readList(trashKey));
   const [favoriteIds, setFavoriteIds] = useState(() => readList(favoritesKey));
   const [driveStatus, setDriveStatus] = useState(null);
@@ -139,7 +146,12 @@ export default function MemberProjectDashboard({
   }, [user.id, driveStatusAttempt]);
 
   useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(folders)); } catch {}
+    if (persistedFolders.current !== folders) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(folders));
+        persistedFolders.current = folders;
+      } catch {}
+    }
     if (!folders.length) return;
 
     function expireFolders() {
@@ -257,10 +269,22 @@ export default function MemberProjectDashboard({
   }
 
   function moveToFolder(projectId, folderId) {
-    setFolders(current => current.map(folder => ({
+    const now = Date.now();
+    if (folderId && !folders.some(folder => folder.id === folderId && folder.expiresAt > now)) {
+      return { error: "This folder expired. Choose another folder." };
+    }
+    const next = folders.map(folder => ({
       ...folder,
       projectIds: [...folder.projectIds.filter(id => id !== projectId), ...(folder.id === folderId ? [projectId] : [])],
-    })));
+    }));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      persistedFolders.current = next;
+    } catch {
+      return { error: "Could not save the folder change in this browser." };
+    }
+    setFolders(next);
+    return { folderName: next.find(folder => folder.id === folderId)?.name };
   }
   const searchInput = useRef(null);
   const focusProjectSearch = useCallback(() => {
@@ -302,19 +326,19 @@ export default function MemberProjectDashboard({
             <Image src="/new-logo/SVG/emblem.svg" alt="" width={26} height={17} unoptimized priority />
           </a>
           <a className={styles.railCurrent} href="#recent-projects" aria-label="Projects library" title="Projects">
-            <FoldersIcon size={21} weight="duotone" aria-hidden="true" />
+            <FoldersIcon size={21} weight="light" aria-hidden="true" />
             <span>Projects</span>
           </a>
           <button type="button" aria-label="Focus project search" title="Search" onClick={() => searchInput.current.focus()}>
-            <MagnifyingGlassIcon size={21} weight="duotone" aria-hidden="true" />
+            <MagnifyingGlassIcon size={21} weight="light" aria-hidden="true" />
             <span>Search</span>
           </button>
           <button type="button" aria-label="Tools, open workspace chooser" title="Choose a workspace" onClick={onNewProject} disabled={isUploading}>
-            <ToolboxIcon size={21} weight="duotone" aria-hidden="true" />
+            <ToolboxIcon size={21} weight="light" aria-hidden="true" />
             <span>Tools</span>
           </button>
           <button type="button" aria-label="More" title="More" popoverTarget="dashboard-more" onClick={event => positionDashboardMenu(event, 200, 160, true)}>
-            <DotsThreeIcon size={21} weight="duotone" aria-hidden="true" />
+            <DotsThreeIcon size={21} weight="light" aria-hidden="true" />
             <span>More</span>
           </button>
           <div id="dashboard-more" popover="auto" className={`${styles.supportPopover} ${styles.morePopover}`} data-home-native-scroll role="group" aria-labelledby="dashboard-more-title">
@@ -330,14 +354,14 @@ export default function MemberProjectDashboard({
             </a>
           </div>
           <div className={styles.railFooter}>
-            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><CornersOutIcon size={21} weight="duotone" aria-hidden="true" /><span>Upscale</span></button>
-            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={21} weight="duotone" aria-hidden="true" /><span>Tutorial</span></button>
-            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={21} weight="duotone" aria-hidden="true" /><span>Refer</span></button>}
-            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={21} weight="duotone" aria-hidden="true" /><span>Log out</span></button>
+            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><CornersOutIcon size={21} weight="light" aria-hidden="true" /><span>Upscale</span></button>
+            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={21} weight="light" aria-hidden="true" /><span>Tutorial</span></button>
+            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={21} weight="light" aria-hidden="true" /><span>Refer</span></button>}
+            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={21} weight="light" aria-hidden="true" /><span>Log out</span></button>
           </div>
         </div>
 
-        <div className={styles.sidePanel} data-home-native-scroll>
+        <div className={styles.sidePanel}>
           <div className={styles.workspace}>
             <button className={styles.workspaceTrigger} type="button" popoverTarget="dashboard-workspace"
               aria-label={`Workspace menu for ${workspaceName}`} onClick={event => positionDashboardMenu(event, 250, 145)}>
@@ -348,7 +372,7 @@ export default function MemberProjectDashboard({
                 <strong title={workspaceName}>{workspaceName}</strong>
                 <span>DesaynClaw</span>
               </span>
-              <CaretDownIcon className={styles.workspaceCaret} size={14} aria-hidden="true" />
+              <CaretDownIcon className={styles.workspaceCaret} size={14} weight="light" aria-hidden="true" />
             </button>
             <div ref={workspacePopover} id="dashboard-workspace" popover="auto" data-home-native-scroll
               className={`${styles.supportPopover} ${styles.workspacePopover}`} role="group" aria-label="Workspace options">
@@ -357,10 +381,10 @@ export default function MemberProjectDashboard({
                 {user.email && <span>{user.email}</span>}
               </div>
               <button type="button" onClick={() => { workspacePopover.current.hidePopover(); onTopUp(); }}>
-                <PackageIcon size={18} weight="duotone" aria-hidden="true" /> Plans &amp; pricing
+                <PackageIcon size={18} weight="light" aria-hidden="true" /> Plans &amp; pricing
               </button>
               {isReferralProgramEnabled && <button type="button" onClick={() => { workspacePopover.current.hidePopover(); onReferral(); }}>
-                <UserPlusIcon size={18} weight="duotone" aria-hidden="true" /> Refer &amp; Earn
+                <UserPlusIcon size={18} weight="light" aria-hidden="true" /> Refer &amp; Earn
               </button>}
             </div>
           </div>
@@ -369,10 +393,10 @@ export default function MemberProjectDashboard({
             <nav className={styles.navigation} aria-label="Project navigation">
               <p className={styles.navLabel}>Projects</p>
               <button type="button" aria-pressed={!filter} onClick={() => setFilter("")}>
-                <FoldersIcon size={18} weight="duotone" aria-hidden="true" /> All projects
+                <FoldersIcon size={18} weight="light" aria-hidden="true" /> All projects
               </button>
               <button type="button" aria-pressed={filter === "expiring"} onClick={() => setFilter("expiring")}>
-                <TimerIcon size={18} weight="duotone" aria-hidden="true" /> Expiring soon
+                <TimerIcon size={18} weight="light" aria-hidden="true" /> Expiring soon
                 <span className={styles.navCount} aria-hidden="true">{expiringCount}</span>
               </button>
             </nav>
@@ -380,24 +404,25 @@ export default function MemberProjectDashboard({
               <p className={styles.navLabel}>Workspaces</p>
               {WORKSPACE_FILTERS.map(({ id, label, icon: Icon }) => (
                 <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                  <Icon size={18} weight="duotone" aria-hidden="true" /> {label}
+                  <Icon size={18} weight="light" aria-hidden="true" /> {label}
                 </button>
               ))}
             </nav>
           </div>
+          <div className={styles.storageGroup}>
           <nav className={`${styles.navigation} ${styles.folders}`} aria-label="Project folders">
             <div className={styles.folderHeader}>
               <p className={styles.navLabel}>Folders</p>
               <div className={styles.folderActions}>
                 <button type="button" disabled={!folders.length} onClick={() => folderDialog.current.showModal()}>See all</button>
                 <button id="create-folder-trigger" type="button" aria-label="Create folder" popoverTarget="create-project-folder" onClick={event => positionFolderPopover(event, 272, 150)}>
-                  <PlusIcon size={15} aria-hidden="true" />
+                  <PlusIcon size={15} weight="light" aria-hidden="true" />
                 </button>
               </div>
             </div>
             {folders.length === 0 && (
               <div className={styles.folderEmpty}>
-                <FolderSimpleIcon size={20} weight="duotone" aria-hidden="true" />
+                <FolderSimpleIcon size={20} weight="light" aria-hidden="true" />
                 <span>Folders expire after 3 days.</span>
                 <button type="button" popoverTarget="create-project-folder" onClick={event => positionFolderPopover(event, 272, 150)}>Create folder</button>
               </div>
@@ -421,15 +446,15 @@ export default function MemberProjectDashboard({
               return (
                 <div className={styles.folderRow} key={folder.id}>
                   <button type="button" aria-pressed={filter === folder.id} onClick={() => selectFolder(folder.id)}>
-                    <FolderSimpleIcon size={18} weight="duotone" aria-hidden="true" />
+                    <FolderSimpleIcon size={18} weight="light" aria-hidden="true" />
                     <span className={styles.folderName} title={`${folder.name} · Expires ${folderDate.format(folder.expiresAt)}`}>{folder.name}</span>
                   </button>
                   <button id={`folder-trigger-${folder.id}`} className={styles.folderTrigger} type="button" aria-label={`Folder actions for ${folder.name}`} popoverTarget={menuId} onClick={event => positionFolderPopover(event, 142, 84)}>
                     <DotsThreeVerticalIcon size={17} weight="bold" aria-hidden="true" />
                   </button>
                   <div id={menuId} className={styles.folderMenu} popover="auto" data-home-native-scroll role="group" aria-label={`Actions for ${folder.name}`}>
-                    <button type="button" onClick={() => manageFolder(folder, "rename", true)}><PencilSimpleIcon size={16} weight="duotone" aria-hidden="true" /> Rename</button>
-                    <button className={styles.delete} type="button" onClick={() => manageFolder(folder, "delete", true)}><TrashIcon size={16} weight="duotone" aria-hidden="true" /> Delete</button>
+                    <button type="button" onClick={() => manageFolder(folder, "rename", true)}><PencilSimpleIcon size={16} weight="light" aria-hidden="true" /> Rename</button>
+                    <button className={styles.delete} type="button" onClick={() => manageFolder(folder, "delete", true)}><TrashIcon size={16} weight="light" aria-hidden="true" /> Delete</button>
                   </div>
                 </div>
               );
@@ -437,7 +462,7 @@ export default function MemberProjectDashboard({
           </nav>
           <nav className={`${styles.navigation} ${styles.trashNav}`} aria-label="Trash navigation">
             <button type="button" aria-pressed={filter === "trash"} onClick={() => { setFilter("trash"); setQuery(""); }}>
-              <TrashIcon size={18} weight="duotone" aria-hidden="true" /> Trash
+              <TrashIcon size={18} weight="light" aria-hidden="true" /> Trash
               {trashCount > 0 && <span className={styles.navCount} aria-hidden="true">{trashCount}</span>}
             </button>
           </nav>
@@ -448,13 +473,17 @@ export default function MemberProjectDashboard({
                 <GoogleDriveMark />
                 <span className={styles.driveCopy}>
                   <span>Open Google Drive</span>
-                  {driveStatus.email && <span className={styles.driveAccount} title={driveStatus.email}>{driveStatus.email}</span>}
+                  <span className={styles.driveAccount} title={driveStatus.email}>{driveStatus.email || "Find your saved exports"}</span>
                 </span>
                 <ArrowUpRightIcon className={styles.driveExternal} size={14} aria-hidden="true" />
               </a>
             ) : driveStatus && !driveStatus.error && driveStatus.configured !== false ? (
-              <a className={styles.driveLink} href={getGoogleDriveConnectUrl()}>
-                <GoogleDriveMark /> Connect Google Drive
+              <a className={styles.driveLink} href={getGoogleDriveConnectUrl()} aria-label="Connect Google Drive" aria-describedby="drive-connect-description">
+                <GoogleDriveMark />
+                <span className={styles.driveCopy}>
+                  <span>Connect Google Drive</span>
+                  <span id="drive-connect-description" className={styles.driveAccount}>Save exports to Drive</span>
+                </span>
                 <ArrowUpRightIcon className={styles.driveExternal} size={14} aria-hidden="true" />
               </a>
             ) : (
@@ -465,6 +494,8 @@ export default function MemberProjectDashboard({
               </button>
             )}
           </nav>
+          </div>
+          <DashboardVideoGuides />
         </div>
       </aside>
 
@@ -486,35 +517,30 @@ export default function MemberProjectDashboard({
         </a>
       </div>
 
-      <div className={styles.mainColumn}>
-        {!announcementDismissed && (
-          <aside className={styles.announcement} aria-label="PSD export announcement">
-            <span className={styles.announcementLabel}>
-              <MegaphoneSimpleIcon size={14} weight="duotone" aria-hidden="true" /> Update
-            </span>
-            <p>
-              <strong className={styles.announcementTitle}>
-                <Image src="/brand-logos/adobe-photoshop.svg" alt="" width={18} height={18} /> Export as PSD
-              </strong>{" "}
-              <span>Editable Photoshop layers from your Garment Workspace SVG.</span>
-            </p>
-            <button type="button" className={styles.announcementClose} aria-label="Dismiss announcement" onClick={() => {
-              setAnnouncementDismissed(true);
-              try { localStorage.setItem(announcementKey, "1"); } catch {}
-            }}>
-              <XIcon size={15} aria-hidden="true" />
-            </button>
-          </aside>
-        )}
+      <div ref={mainColumn} className={styles.mainColumn} data-home-native-scroll>
       <div className={styles.content}>
         <header className={styles.header}>
-          <div>
-            <h1>Projects</h1>
-            <p className="recent-privacy-note">
-              <ShieldCheckIcon size={15} aria-hidden="true" />
-              <span>Private projects · Auto-delete after 3 days <Link href="/privacy">Privacy policy</Link></span>
-            </p>
-          </div>
+          <h1>Projects</h1>
+          <p className="recent-privacy-note">
+            <ShieldCheckIcon size={15} aria-hidden="true" />
+            <span>Private projects · Auto-delete after 3 days <Link href="/privacy">Privacy policy</Link></span>
+          </p>
+          {!announcementDismissed && (
+            <aside className={styles.announcement} aria-label="PSD export announcement">
+              <span className={styles.announcementLabel}>
+                <MegaphoneSimpleIcon size={14} weight="duotone" aria-hidden="true" /> Update
+              </span>
+              <strong className={styles.announcementTitle}>
+                <Image src="/brand-logos/adobe-photoshop.svg" alt="" width={18} height={18} /> Export garment SVGs as PSD
+              </strong>
+              <button type="button" className={styles.announcementClose} aria-label="Dismiss announcement" onClick={() => {
+                setAnnouncementDismissed(true);
+                try { localStorage.setItem(announcementKey, "1"); } catch {}
+              }}>
+                <XIcon size={15} aria-hidden="true" />
+              </button>
+            </aside>
+          )}
           <button
             className={`${styles.balance} home-credit-pill`}
             type="button"
@@ -560,6 +586,20 @@ export default function MemberProjectDashboard({
           </div>
         </div>
 
+        {uploadRecovery && !isUploading && (
+          <div className={styles.uploadRecovery}>
+            <p role="status">{uploadRecovery.message}</p>
+            <button className={styles.secondary} type="button" onClick={uploadRecovery.onRetry}
+              disabled={uploadRecovery.retrySeconds > 0}>
+              {uploadRecovery.retrySeconds > 0 ? `Try again in ${uploadRecovery.retrySeconds}s` : "Retry upload"}
+            </button>
+            <button className={styles.announcementClose} type="button" onClick={uploadRecovery.onDismiss}
+              aria-label="Dismiss upload message">
+              <XIcon size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
           <form id="create-project-folder" ref={createFolderPopover} popover="auto" data-home-native-scroll
             className={styles.createFolderForm} aria-labelledby="create-folder-title" onSubmit={createFolder}
             onToggle={event => { if (event.newState === "closed") setFolderName(""); }}>
@@ -571,6 +611,16 @@ export default function MemberProjectDashboard({
           </form>
         <RecentProjects
           {...projectManager}
+          returnPosition={initialPosition}
+          onRestorePosition={onRestorePosition}
+          scrollContainer={mainColumn}
+          onNavigate={(project, workspace, position) => projectManager.onNavigate(project, workspace, {
+            ...position,
+            filter,
+            query,
+            scrollTop: mainColumn.current?.scrollTop ?? 0,
+            pageScroll: window.scrollY,
+          })}
           recentProjects={projects}
           filter={filter}
           filterLabel={filter === "trash" ? "Trash" : activeFolder?.name || workspaceFilter?.label}

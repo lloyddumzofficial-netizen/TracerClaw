@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 413.14 94.99">
+  <defs>
+    <style>
+      .cls-1 {
+        font-size: 78.81px;
+      }
+
+      .cls-1, .cls-2 {
+        fill: #fff;
+      }
+
+      .cls-3 {
+        letter-spacing: 0em;
+      }
+
+      .cls-3, .cls-4, .cls-5, .cls-6, .cls-7, .cls-8 {
+        font-family: Bingo-Regular, Bingo;
+      }
+
+      .cls-9 {
+        font-family: Montserrat-Medium, Montserrat;
+        font-weight: 500;
+      }
+
+      .cls-2 {
+        font-size: 36.87px;
+      }
+
+      .cls-10 {
+        fill: gold;
+        fill-rule: evenodd;
+      }
+
+      .cls-4 {
+        letter-spacing: .02em;
+      }
+
+      .cls-5 {
+        letter-spacing: .03em;
+      }
+
+      .cls-6 {
+        letter-spacing: 0em;
+      }
+
+      .cls-8 {
+        letter-spacing: -.05em;
+      }
+    </style>
+  </defs>
+  <g id="Layer_2-2" data-name="Layer 2">
+    <g id="Layer_1-2" data-name="Layer 1-2">
+      <path class="cls-10" d="M58.25,20.17c-2.83-2.07-5.78-3.59-9.62-4.59C27.82,9.99,7.02,21.99,1.42,42.86c-5.72,21.44,6.28,42.24,27.72,48.02,17.03,4.59,33.44-1.19,44.12-13.19l16.4,4.4c22.69,6.1,44-5.09,49.72-26.58,5.72-21.44-6.41-41.61-29.16-47.71l-18.3-4.91c-11.5-3.08-17.29.38-20.12,11.06-2.89,10.75-6.73,25.83-11.57,44-3.21,12-14.4,18.48-26.4,15.21-11.37-3.01-17.85-14.27-14.77-25.59s14.08-17.16,25.46-14.15c3.77,1.01,7.23,3.27,9.06,6.48,3.83-1.7,7.23-4.15,8.55-9.18-2.38,1.39-5.09,1.32-6.98.81,6.03-2.45,9.93-6.79,11.01-13.26-3.21,1.82-5.41,2.58-7.98,1.95h0l.06-.06h0ZM92.37,22.55l12.32,3.34c12.63,3.39,19.42,13.32,16.4,24.7-3.01,11.37-13.89,16.53-26.53,13.19l-12.89-3.46c-2.45-.69-3.39-2.2-2.71-4.71,2.71-10.18,5.41-20.3,7.98-29.85.88-3.34,2.83-3.83,5.41-3.14v-.06h0Z"/>
+    </g>
+    <text class="cls-1" transform="translate(147.33 74.26)"><tspan class="cls-9" x="0" y="0">D</tspan><tspan class="cls-6" x="65.09" y="0">e</tspan><tspan class="cls-3" x="104.66" y="0">sa</tspan><tspan class="cls-5" x="181.81" y="0">y</tspan><tspan class="cls-7" x="226.49" y="0">n</tspan></text>
+    <text class="cls-2" transform="translate(330.64 31.34)"><tspan class="cls-9" x="0" y="0">C</tspan><tspan class="cls-4" x="26.66" y="0">l</tspan><tspan class="cls-8" x="33.04" y="0">a</tspan><tspan class="cls-7" x="50.37" y="0">w</tspan></text>
+  </g>
+</svg>

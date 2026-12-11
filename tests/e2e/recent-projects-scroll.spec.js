@@ -29,6 +29,93 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => document.fonts.ready);
 });
 
+test('PSD update fits beside the dashboard title or below it on narrow screens', async ({ page }) => {
+  const update = page.getByLabel('PSD export announcement');
+  const header = update.locator('..');
+  for (const width of [1920, 1366, 1024, 768, 375]) {
+    await page.setViewportSize({ width, height: 768 });
+    if (width <= 660) await header.scrollIntoViewIfNeeded();
+    await expect(update).toBeVisible();
+    const banner = await update.boundingBox();
+    expect(banner.x).toBeGreaterThanOrEqual(0);
+    expect(banner.x + banner.width).toBeLessThanOrEqual(width);
+    if (width > 1024) {
+      const title = await header.getByRole('heading').boundingBox();
+      const balance = await header.getByRole('button', { name: /Claws available/ }).boundingBox();
+      expect(title.x + title.width).toBeLessThanOrEqual(banner.x);
+      expect(banner.x + banner.width).toBeLessThanOrEqual(balance.x);
+      expect(banner.y).toBeLessThan(title.y + title.height);
+    } else {
+      const privacy = await header.getByRole('link', { name: 'Privacy policy' }).boundingBox();
+      expect(banner.y).toBeGreaterThanOrEqual(privacy.y + privacy.height);
+    }
+  }
+  await update.getByRole('button', { name: 'Dismiss announcement' }).click();
+  await expect(update).toHaveCount(0);
+});
+
+test('dashboard upload retries after a cooldown and reuses the uploaded file and request ID', async ({ page }) => {
+  let signRequests = 0;
+  let storageWrites = 0;
+  const creations = [];
+  await page.route('**/api/upload-url', route => {
+    signRequests++;
+    return signRequests === 1
+      ? route.fulfill({ status: 429, headers: { 'Retry-After': '2' }, json: {} })
+      : route.fulfill({ json: { uploadUrl: 'https://upload.test/put', publicUrl: 'https://upload.test/art.png' } });
+  });
+  await page.route('https://upload.test/put', route => {
+    storageWrites++;
+    return route.fulfill({ status: 200 });
+  });
+  await page.route('**/api/upload', route => {
+    creations.push(route.request().postDataJSON());
+    return creations.length === 1
+      ? route.abort('connectionreset')
+      : route.fulfill({ json: { projectId: 'project-0' } });
+  });
+
+  await page.locator('input[type=file][accept="image/*"]').setInputFiles('public/favicon-feature.png');
+  const picker = page.getByRole('dialog').filter({ hasText: 'Logo Vectorizer' });
+  await picker.getByText('Logo Vectorizer', { exact: true }).click();
+  await picker.getByRole('button', { name: /Select Image & Create/ }).click();
+  await expect(page.getByRole('button', { name: /Try again in/ })).toBeDisabled();
+  expect(signRequests).toBe(1);
+  await page.getByRole('button', { name: 'Retry upload' }).click();
+  await expect(page.getByText('Your image is already uploaded.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry upload' }).click();
+  await expect(page).toHaveURL(/\/workspace\/project-0$/);
+  expect(signRequests).toBe(2);
+  expect(storageWrites).toBe(1);
+  expect(creations).toHaveLength(2);
+  expect(creations[0].requestId).toBeTruthy();
+  expect(creations[1]).toEqual(creations[0]);
+});
+
+test('sidebar fits on a laptop and advances video guides without player controls', async ({ page }) => {
+  const sidebar = page.getByRole('complementary', { name: 'Dashboard navigation' });
+  const guides = sidebar.getByRole('region', { name: 'Video guides' });
+  const video = guides.locator('video');
+  for (const [width, height] of [[1920, 950], [1366, 680], [768, 440]]) {
+    await page.setViewportSize({ width, height });
+    await expect(guides).toBeInViewport({ ratio: 1 });
+    await expect(sidebar.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 });
+    const guideBox = await guides.boundingBox();
+    expect(height - (guideBox.y + guideBox.height)).toBeLessThanOrEqual(12);
+  }
+  await expect(video).toHaveJSProperty('controls', false);
+  await expect.poll(() => video.evaluate(player => player.currentTime)).toBeGreaterThan(0);
+  await expect(video).toHaveAttribute('src', /modal-video/);
+  await video.evaluate(player => { player.currentTime = player.duration - 0.2; });
+  await expect(video).toHaveAttribute('src', /garment-psd/);
+  await expect.poll(() => video.evaluate(player => player.currentTime)).toBeGreaterThan(0);
+  for (const source of [/garment-psd/, /orbit/]) {
+    await expect(video).toHaveAttribute('src', source);
+    await video.dispatchEvent('ended');
+  }
+  await expect(video).toHaveAttribute('src', /modal-video/);
+});
+
 test('All Projects scrolls without moving the dashboard behind it', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'View all projects', exact: true });
   await trigger.click();
@@ -43,6 +130,38 @@ test('All Projects scrolls without moving the dashboard behind it', async ({ pag
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test('browser Back restores the project list scroll and focuses the opened card', async ({ page }) => {
+  await page.getByRole('button', { name: 'List view' }).click();
+  const card = page.getByRole('button', { name: /Artwork 15/ });
+  const scroll = page.locator('[data-home-native-scroll]').filter({ has: page.getByRole('heading', { name: 'Projects', exact: true }) });
+  await card.scrollIntoViewIfNeeded();
+  const scrollTop = () => scroll.evaluate(element => element.scrollTop);
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(0);
+  await card.press('Enter');
+  await expect(page).toHaveURL(/\/workspace\/project-15$/);
+  await page.goBack();
+  await expect(card).toBeFocused();
+  await expect.poll(scrollTop).toBe(before);
+});
+
+test('browser Back reopens All Projects at the card opened from the dialog', async ({ page }) => {
+  await page.getByRole('button', { name: 'List view' }).click();
+  await page.getByRole('button', { name: 'View all projects' }).click();
+  const dialog = page.getByRole('dialog', { name: 'All Projects' });
+  const card = dialog.getByRole('button', { name: /Artwork 15/ });
+  await card.scrollIntoViewIfNeeded();
+  const scrollTop = () => dialog.evaluate(element => element.scrollTop);
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(0);
+  await card.press('Enter');
+  await expect(page).toHaveURL(/\/workspace\/project-15$/);
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await expect(card).toBeFocused();
+  await expect.poll(scrollTop).toBe(before);
 });
 
 test('search finds projects across the grid and carries into All Projects', async ({ page }) => {
@@ -79,9 +198,12 @@ test('dashboard labels saved crop projects that have not started processing as d
 test('dashboard project cards wrap and can be scrolled to on desktop and mobile', async ({ page }) => {
   const cards = page.locator('.recent-card');
   await expect(cards.first()).toHaveCSS('border-top-width', '1px');
-  for (const width of [1440, 390]) {
+  for (const width of [1920, 1366, 390]) {
     await page.setViewportSize({ width, height: 760 });
     const first = await cards.first().boundingBox();
+    if (width > 660) expect(first.width).toBeCloseTo(220);
+    const preview = await cards.first().locator('.recent-thumb').boundingBox();
+    expect(preview.width / preview.height).toBeCloseTo(1.6);
     const last = await cards.last().boundingBox();
     expect(last.y).toBeGreaterThan(first.y + first.height);
     const overlaps = await cards.evaluateAll(elements => {
@@ -192,7 +314,7 @@ test('project rename preserves edits on failure and allows retry', async ({ page
   await expect(card.getByRole('alert')).toContainText('Could not rename');
   await expect(input).toHaveValue('Renamed artwork');
   expect(attempts).toBe(1);
-  await card.getByRole('button', { name: 'Save' }).click();
+  await card.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(card.getByText('Renamed artwork', { exact: true })).toBeVisible();
   await expect(trigger).toBeFocused();
   expect(attempts).toBe(2);
@@ -248,7 +370,22 @@ test('workspace filters and list mode use the real project library', async ({ pa
   await page.getByRole('button', { name: 'All projects', exact: true }).click();
   const card = page.locator('.recent-card').filter({ hasText: 'Artwork 0' });
   await card.getByRole('button', { name: 'Project actions' }).click();
-  await card.getByRole('combobox', { name: 'Move to folder' }).selectOption({ label: 'Jersey work' });
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('desaynclaw:project-folders:')) {
+        Storage.prototype.setItem = setItem;
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      }
+      return setItem.call(this, key, value);
+    };
+  });
+  const destination = card.getByRole('combobox', { name: 'Move to folder' });
+  const selectedFolder = await destination.selectOption({ label: 'Jersey work' });
+  await expect(card.getByRole('alert')).toContainText('Could not save the folder change');
+  await expect(destination).toHaveValue(selectedFolder[0]);
+  await card.getByRole('button', { name: 'Retry move' }).click();
+  await expect(card.getByRole('button', { name: 'Project actions' })).toBeFocused();
   await page.reload();
   await folders.getByRole('button', { name: 'Jersey work', exact: true }).click();
   const folder = page.getByRole('region', { name: 'Jersey work' });
@@ -336,12 +473,54 @@ test('dashboard help opens above the question mark and closes with Escape', asyn
 });
 
 test('dashboard workspace menu opens the existing plans dialog', async ({ page }) => {
+  await page.route('**/rest/v1/credit_logs*', route => route.fulfill({ json: [] }));
   await page.getByRole('button', { name: /Workspace menu for/ }).click();
   const menu = page.getByRole('group', { name: 'Workspace options' });
   await expect(menu).toContainText('scroll@example.test');
   await menu.getByRole('button', { name: 'Plans & pricing' }).click();
   await expect(menu).toBeHidden();
   await expect(page.getByText('Get More Traces', { exact: true })).toBeVisible();
+  const modal = page.locator('.top-up-modal');
+  for (const [width, height] of [[1920, 960], [1366, 650], [1024, 560], [800, 600], [390, 740]]) {
+    await page.setViewportSize({ width, height });
+    await modal.getByRole('tab', { name: 'Plans', exact: true }).click();
+    const plans = modal.getByRole('heading', { name: 'Plans & Pricing' });
+    const plansBox = await plans.boundingBox();
+    const modalBox = await modal.boundingBox();
+    expect(modalBox.x).toBeGreaterThanOrEqual(8);
+    expect(modalBox.y).toBeGreaterThanOrEqual(8);
+    expect(modalBox.x + modalBox.width).toBeLessThanOrEqual(width - 8);
+    expect(modalBox.y + modalBox.height).toBeLessThanOrEqual(height - 8);
+    if (width === 1920) expect(modalBox.width).toBeCloseTo(1080);
+    const body = modal.locator('.top-up-modal-body');
+    expect(await body.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const cardBoxes = await modal.locator('.top-up-plan-card').evaluateAll(cards =>
+      cards.map(card => card.getBoundingClientRect().toJSON()));
+    for (const [index, card] of cardBoxes.entries()) {
+      for (const other of cardBoxes.slice(index + 1)) {
+        expect(card.right <= other.left || card.bottom <= other.top).toBe(true);
+      }
+    }
+    if (width === 1920) {
+      const cards = await modal.locator('.top-up-pricing-table').boundingBox();
+      const bottomGap = modalBox.y + modalBox.height - cards.y - cards.height;
+      expect(bottomGap).toBeGreaterThanOrEqual(0);
+      expect(bottomGap).toBeLessThanOrEqual(20);
+    }
+    const lastPlan = modal.getByRole('button', { name: 'Select Plan', exact: true }).last();
+    await lastPlan.scrollIntoViewIfNeeded();
+    await expect(lastPlan).toBeInViewport({ ratio: 1 });
+    const fontSize = await plans.evaluate(heading => getComputedStyle(heading).fontSize);
+    await modal.getByRole('tab', { name: 'Activity', exact: true }).click();
+    const activity = modal.getByRole('heading', { name: 'Claw Activity' });
+    const activityBox = await activity.boundingBox();
+    expect(Math.abs(activityBox.x - plansBox.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(activityBox.y - plansBox.y)).toBeLessThanOrEqual(1);
+    await expect(activity).toHaveCSS('font-size', fontSize);
+    const activityModalBox = await modal.boundingBox();
+    expect(activityModalBox.width).toBeCloseTo(modalBox.width);
+    expect(Math.abs(activityModalBox.height - modalBox.height)).toBeLessThanOrEqual(1);
+  }
 });
 
 test('dashboard More shows the existing social links', async ({ page }) => {
@@ -395,12 +574,20 @@ test('project actions copy the workspace URL and toggle Favorites', async ({ pag
 
 test('dashboard can undo moving a project to Trash', async ({ page }) => {
   const card = page.locator('.recent-card').filter({ hasText: 'Artwork 0' });
+  const search = page.getByRole('searchbox', { name: 'Search recent projects' });
+  await search.fill('Artwork 0');
+  await page.getByRole('button', { name: 'List view' }).click();
   await card.getByRole('button', { name: 'Project actions' }).click();
   await card.getByRole('button', { name: 'Move to Trash' }).click();
   await expect(card).toHaveCount(0);
   await expect(page.getByText('Moved “Artwork 0” to Trash.')).toBeVisible();
+  await page.getByRole('button', { name: 'Favorites', exact: true }).click();
+  await page.getByRole('button', { name: 'Grid view' }).click();
+  await search.fill('Another search');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: /Artwork 0/ })).toBeFocused();
+  await expect(search).toHaveValue('Artwork 0');
+  await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('Expiring soon sorts by deadline and shows relative dates', async ({ page }) => {

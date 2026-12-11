@@ -9,7 +9,7 @@ export default function InformationPage({ children }) {
       <header className={styles.topbar}>
         <div className={styles.header}>
           <Link href="/" className={styles.brand} aria-label="DesaynClaw home">
-            <Image src="/new-logo/desaynclaw-wordmark.png" alt="" width={144} height={31} />
+            <Image src="/new-logo/wordmark-logo.png" alt="" width={144} height={33} />
           </Link>
           <Link href="/" className={styles.back}>
             <ArrowLeftIcon size={14} aria-hidden="true" /> Back to home

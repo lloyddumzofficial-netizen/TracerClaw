@@ -171,9 +171,17 @@ test("returning home keeps projects and the balance visible during refresh", asy
   try {
     await page.goto("/");
     await expect(page.getByRole("button", { name: /42 Claws available/ })).toBeVisible();
-    await page.getByRole("button", { name: /Returning artwork/ }).click();
+    const returningCard = page.getByRole("button", { name: /Returning artwork/ });
+    await page.locator(".recent-card").filter({ has: returningCard }).getByRole("button", { name: "Favorite project" }).click();
+    const favorites = page.getByRole("button", { name: "Favorites", exact: true });
+    await favorites.click();
+    const search = page.getByRole("searchbox", { name: "Search recent projects" });
+    await search.fill("Returning");
+    const listView = page.getByRole("button", { name: "List view" });
+    await listView.click();
+    await returningCard.press("Enter");
     const loader = page.getByRole("status", { name: "Opening saved project" });
-    await expect(loader.getByText("Returning artwork", { exact: true })).toBeVisible();
+    await expect(loader).toHaveText("Opening workspace");
     await expect(page).toHaveURL(/\/design-extract\/improvements$/);
     await expect(loader).toBeVisible();
     releaseOpening();
@@ -183,7 +191,10 @@ test("returning home keeps projects and the balance visible during refresh", asy
     await page.getByRole("button", { name: "Close Design Extract guide" }).click();
     returning = true;
     await page.getByRole("button", { name: "Go to Home" }).click();
-    await expect(page.getByRole("button", { name: /Returning artwork/ })).toBeVisible();
+    await expect(returningCard).toBeFocused();
+    await expect(favorites).toHaveAttribute("aria-pressed", "true");
+    await expect(search).toHaveValue("Returning");
+    await expect(listView).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: /42 Claws available/ })).toBeVisible();
     await expect(page.locator(".recent-projects .skeleton-card")).toHaveCount(0);
   } finally {
@@ -544,21 +555,11 @@ test("project manager shows a single card for a paired garment", async ({ page }
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
     const loader = page.getByRole("status", { name: "Opening saved project" });
-    await expect(loader.getByText("Garment Extract · Front + Back", { exact: true })).toBeVisible();
+    await expect(loader).toHaveText("Opening workspace");
     await expect(page).toHaveURL(/\/garment-pair\/paired-pair$/);
     await expect(loader).toBeVisible();
     await expect(loader.locator("..")).toHaveCSS("animation-name", "none");
-    const dot = loader.locator("[data-opening-dots] > span").first();
-    await expect(dot).toHaveCSS("transform", "none");
-    const initialOpacity = await dot.evaluate(element => getComputedStyle(element).opacity);
-    await expect.poll(() => dot.evaluate(element => getComputedStyle(element).opacity)).not.toBe(initialOpacity);
-    const crest = loader.locator("[data-opening-mark] svg");
-    await expect(crest.locator("path").first()).toHaveCSS("fill", /url\(/);
-    await expect(crest).toHaveCSS("transform", "none");
-    const wave = crest.locator("linearGradient");
-    const position = () => wave.evaluate(gradient => gradient.gradientTransform.animVal.getItem(0).matrix.e);
-    const initialPosition = await position();
-    await expect.poll(position).not.toBe(initialPosition);
+    await expect(loader.locator("svg")).toHaveCSS("animation-name", "none");
     releaseStatus();
     await expect(loader).toBeHidden();
     await expect(page.locator(".studio-statusbar").getByRole("alert")).toHaveText("Could not load extraction status.");
@@ -596,25 +597,17 @@ test("opening a saved single-side garment keeps the loader until the workspace i
     await page.goto("/");
     await page.getByRole("button", { name: /Saved jersey/ }).click();
     const loader = page.getByRole("status", { name: "Opening saved project" });
-    await expect(loader.getByText("Garment Extract", { exact: true })).toBeVisible();
+    await expect(loader).toHaveText("Opening workspace");
     await expect(page).toHaveURL(/\/workspace\/saved-jersey$/);
     await expect(loader).toBeVisible();
-    const crest = loader.locator("[data-opening-mark] svg");
-    const scale = () => crest.evaluate(svg => getComputedStyle(svg).transform);
-    const initialScale = await scale();
-    await expect.poll(scale).not.toBe(initialScale);
-    const wave = crest.locator("linearGradient");
-    const position = () => wave.evaluate(gradient => gradient.gradientTransform.animVal.getItem(0).matrix.e);
-    const initialPosition = await position();
-    await expect.poll(position).not.toBe(initialPosition);
-    const dots = loader.locator("[data-opening-dots] > span");
-    await expect(dots).toHaveCount(3);
-    await expect(dots.last()).toBeVisible();
-    await expect(dots.last()).toHaveCSS("animation-delay", "-0.08s");
-    await expect.poll(
-      () => dots.evaluateAll(nodes => Math.min(...nodes.map(dot => new DOMMatrix(getComputedStyle(dot).transform).m42))),
-      { intervals: [45] }
-    ).toBeLessThan(-1);
+    const logo = loader.locator("svg");
+    await expect(logo.locator("stop").first()).toHaveCSS("stop-color", "rgb(244, 244, 241)");
+    await expect(logo.locator("path")).toHaveCSS("fill", /url\(/);
+    const sweepPosition = () => logo.locator("linearGradient").evaluate(
+      gradient => gradient.gradientTransform.animVal.getItem(0).matrix.e
+    );
+    const firstPosition = await sweepPosition();
+    await expect.poll(sweepPosition).not.toBe(firstPosition);
     releaseProject();
     await expect(loader).toBeHidden();
     await expect(page.locator(".garment-canvas-pair")).toBeVisible();

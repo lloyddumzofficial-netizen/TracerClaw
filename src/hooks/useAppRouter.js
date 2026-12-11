@@ -37,12 +37,13 @@ export function useAppRouter() {
   }, [router]);
 
   const openProject = useCallback((href, project) => {
-    if (!isTrackableNavigation(href, window.location.href)) return;
+    if (!isTrackableNavigation(href, window.location.href)) return false;
     const allowed = window.dispatchEvent(new CustomEvent(PROJECT_OPENING_EVENT, {
       cancelable: true,
       detail: { ...project, href },
     }));
     if (allowed) router.push(href);
+    return allowed;
   }, [router]);
 
   return useMemo(() => ({ ...router, push, replace, openProject }), [router, push, replace, openProject]);
