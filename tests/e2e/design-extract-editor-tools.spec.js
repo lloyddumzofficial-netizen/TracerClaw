@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 
-test("layer search, visibility filters, focus and safe keyboard editing", async ({ page }) => {
+test("layer editing and save recovery before leaving Design Extract", async ({ page }) => {
   const user = { id: "editor-user", email: "admin@test.com", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
   const session = { access_token: `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600, role: "authenticated" })}.test`, refresh_token: "test", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user };
@@ -15,11 +15,14 @@ test("layer search, visibility filters, focus and safe keyboard editing", async 
   await page.route("https://editor-assets.test/**", route => route.fulfill({ contentType: "image/svg+xml", body: artwork }));
   let project = { id: "editor-tools", revision: 0, source_url: source, manifest: { version: 1, width: 800, height: 1200, layers: ["Team mark", "Print pattern"].map((name, index) => ({ id: `layer-${index}`, name, url: source, width: 100, height: 140, visible: !index, locked: false, layout: { x: 300 + index * 300, y: 0, scale: 1 }, composition: { x: index * 100, y: 0, scale: 1 } })) } };
   let saves = 0, generations = 0;
+  let rejectSave = false;
   let finishAllowance = { state: "locked", remaining: { upscale: 2, svg: 2 } };
   await page.route("**/api/design-extract/editor-tools/finish?*", route => route.fulfill({ json: { allowance: finishAllowance } }));
   await page.route("**/api/design-extract/editor-tools", route => {
     if (route.request().method() === "PATCH") {
-      saves++; project = { ...project, revision: project.revision + 1, manifest: { ...project.manifest, layers: route.request().postDataJSON().layers } };
+      saves++;
+      if (rejectSave) return route.fulfill({ status: 500, json: { error: "Save interrupted" } });
+      project = { ...project, revision: project.revision + 1, manifest: { ...project.manifest, layers: route.request().postDataJSON().layers } };
       return route.fulfill({ json: { project } });
     }
     if (route.request().method() === "POST") { generations++; return route.fulfill({ status: 400, json: { error: "No AI operations expected" } }); }
@@ -27,6 +30,7 @@ test("layer search, visibility filters, focus and safe keyboard editing", async 
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/design-extract/editor-tools");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   const list = page.locator('[class*="layerList"]');
   const search = page.getByRole("textbox", { name: "Search layers", exact: true });
   await expect(list.getByRole("button")).toHaveCount(2);
@@ -130,4 +134,21 @@ test("layer search, visibility filters, focus and safe keyboard editing", async 
   await expect(page.getByText("Unlocked for this extraction", { exact: true })).toBeVisible();
   await expect(page.getByText("1 left", { exact: true })).toBeVisible();
   await expect(page.getByText("2 left", { exact: true })).toBeVisible();
+
+  rejectSave = true;
+  const updatedLayer = page.getByLabel("Layer name", { exact: true });
+  await updatedLayer.fill("Final team cutout");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const notice = page.getByRole("alert").filter({ hasText: "Couldn’t save your changes." });
+  await expect(notice).toBeVisible();
+  await expect(page).toHaveURL(/\/design-extract\/editor-tools$/);
+  await expect(updatedLayer).toHaveValue("Final team cutout");
+  expect(project.manifest.layers.at(-1).name).toBe("Team badge · Cutout");
+
+  rejectSave = false;
+  await notice.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/");
+  expect(project.manifest.layers.at(-1).name).toBe("Final team cutout");
+  await page.goBack();
+  await expect(list.getByRole("button", { name: /Final team cutout/ })).toBeVisible();
 });

@@ -63,24 +63,27 @@ export async function ownedProject(id, userId) {
   if (!project || !Number.isFinite(Date.parse(project.expires_at)) || Date.parse(project.expires_at) <= Date.now()) fail("Project not found or expired", 404);
   return project;
 }
-function garmentDesignId(userId, sourceProjectId) {
-  // Keep a stable primary key so concurrent handoffs converge on one project.
-  const hash = createHash("sha256").update(JSON.stringify(["garment-design-extract", userId, sourceProjectId])).digest("hex");
+function designProjectId(scope, userId, requestId) {
+  const hash = createHash("sha256").update(JSON.stringify([scope, userId, requestId])).digest("hex");
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
-export async function linkedGarmentDesign(userId, sourceProjectId) {
-  const id = garmentDesignId(userId, sourceProjectId);
+async function findReadyDesign(userId, id) {
   const project = checked(await db.from("design_extract_projects").select("*").eq("id", id).eq("user_id", userId).gt("expires_at", new Date().toISOString()).maybeSingle());
   return project && privateDesignKey(project.source_url) === `${prefix(project)}source.png` ? project : null;
 }
-export async function createProject(userId, sourceUrl, sourceProjectId, refinement = false) {
-  if (sourceProjectId) {
-    const existing = await linkedGarmentDesign(userId, sourceProjectId);
+export async function linkedGarmentDesign(userId, sourceProjectId) {
+  return findReadyDesign(userId, designProjectId("garment-design-extract", userId, sourceProjectId));
+}
+export async function createProject(userId, sourceUrl, sourceProjectId, refinement = false, requestId) {
+  const stableId = sourceProjectId ? designProjectId("garment-design-extract", userId, sourceProjectId)
+    : requestId ? designProjectId("design-extract-upload", userId, requestId.toLowerCase()) : null;
+  if (stableId) {
+    const existing = await findReadyDesign(userId, stableId);
     if (existing) return existing;
   }
-  return withDesignImageWork(() => createProjectImage(userId, sourceUrl, sourceProjectId, refinement));
+  return withDesignImageWork(() => createProjectImage(userId, sourceUrl, sourceProjectId, refinement, stableId));
 }
-async function createProjectImage(userId, sourceUrl, sourceProjectId, refinement) {
+async function createProjectImage(userId, sourceUrl, sourceProjectId, refinement, stableId) {
   if (sourceProjectId) {
     const existing = await linkedGarmentDesign(userId, sourceProjectId);
     if (existing) return existing;
@@ -96,7 +99,7 @@ async function createProjectImage(userId, sourceUrl, sourceProjectId, refinement
   const meta = await sharp(bytes, { limitInputPixels: DESIGN_IMAGE_MAX_PIXELS }).metadata();
   if (!["png", "jpeg", "webp"].includes(meta.format)) fail("Use PNG, JPG or WebP");
   validateDesignImage(meta);
-  const id = sourceProjectId ? garmentDesignId(userId, sourceProjectId) : randomUUID();
+  const id = stableId || randomUUID();
   const project = { id, user_id: userId };
   const normalized = await sharp(bytes, { limitInputPixels: DESIGN_IMAGE_MAX_PIXELS }).rotate().png().toBuffer({ resolveWithObject: true });
   if (normalized.data.length > DESIGN_ASSET_MAX_BYTES) fail("The normalized artwork exceeds safe processing limits.", 413);
@@ -104,22 +107,35 @@ async function createProjectImage(userId, sourceUrl, sourceProjectId, refinement
   const manifest = emptyManifest(normalized.info.width, normalized.info.height);
   if (refinement) manifest.workspaceMode = "refine";
   const inserted = await db.from("design_extract_projects").insert({ ...project, source_url: sourceUrl, manifest });
-  if (sourceProjectId && inserted.error?.code === "23505") {
-    const existing = await linkedGarmentDesign(userId, sourceProjectId);
+  if (stableId && inserted.error?.code === "23505") {
+    const existing = await findReadyDesign(userId, id);
     if (existing) return existing;
     const pending = checked(await db.from("design_extract_projects").select("source_url").eq("id", id).eq("user_id", userId).gt("expires_at", new Date().toISOString()).maybeSingle());
-    if (pending?.source_url !== sourceUrl) fail("The linked design is unavailable. Please try again shortly.", 409);
+    if (pending?.source_url !== sourceUrl) fail("The design is unavailable. Please try again shortly.", 409);
   } else {
     checked(inserted);
   }
   const key = `${prefix(project)}source.png`;
   let url = privateDesignReference(key);
   try {
-    url = await uploadToR2(normalized.data, key, "image/png", { ifAbsent: Boolean(sourceProjectId) });
+    url = await uploadToR2(normalized.data, key, "image/png", { ifAbsent: Boolean(stableId) });
   } catch (error) {
-    if (!sourceProjectId || error.$metadata?.httpStatusCode !== 412) throw error;
+    if (!stableId || error.$metadata?.httpStatusCode !== 412) throw error;
   }
-  return checked(await db.from("design_extract_projects").update({ source_url: url }).eq("id", id).eq("user_id", userId).gt("expires_at", new Date().toISOString()).select().single());
+  try {
+    const preview = await sharp(normalized.data).resize(480, 480, { fit: "inside", withoutEnlargement: true }).webp({ quality: 76 }).toBuffer();
+    manifest.dashboardThumbnail = await uploadToR2(preview, `${prefix(project)}dashboard.webp`, "image/webp");
+  } catch {
+    // The source remains available if an optional preview cannot be created.
+  }
+  const savedProject = checked(await db.from("design_extract_projects").update({ source_url: url, manifest })
+    .eq("id", id).eq("user_id", userId).eq("source_url", sourceUrl).gt("expires_at", new Date().toISOString()).select().maybeSingle());
+  if (savedProject) return savedProject;
+  if (stableId) {
+    const existing = await findReadyDesign(userId, id);
+    if (existing) return existing;
+  }
+  fail("The design is unavailable. Please try again shortly.", 409);
 }
 export async function saveManifest(project, layers, revision) {
   if (revision !== project.revision) fail("Project changed. Reload before saving.", 409);

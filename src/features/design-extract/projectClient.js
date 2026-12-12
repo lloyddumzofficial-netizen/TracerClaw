@@ -2,9 +2,9 @@
 import { createClient } from "@/utils/supabase/client";
 
 const TTL = 60_000;
-const snapshots = new Map(), previews = new Map(), pending = new Map();
+const snapshots = new Map(), previews = new Map(), pending = new Map(), unsavedEdits = new Map();
 let activeUser = null, watching = false, generation = 0;
-export function clearDesignProjects() { snapshots.clear(); previews.clear(); pending.clear(); activeUser = null; generation++; }
+export function clearDesignProjects() { snapshots.clear(); previews.clear(); pending.clear(); unsavedEdits.clear(); activeUser = null; generation++; }
 function userScope(userId) { if (activeUser !== userId) { clearDesignProjects(); activeUser = userId; } }
 function watch() {
   if (watching) return;
@@ -33,6 +33,23 @@ export function cacheDesignProject(data) {
   snapshots.set(data.project.id, { until: Date.now() + TTL, data }); bound(snapshots);
 }
 export function forgetDesignProject(id) { snapshots.delete(id); previews.delete(id); }
+
+export function rememberDesignEdits(project, layers) {
+  if (!activeUser || !project?.id || (project.user_id && project.user_id !== activeUser)) return;
+  if (!layers) {
+    unsavedEdits.delete(project.id);
+    return;
+  }
+  unsavedEdits.set(project.id, { revision: project.revision, layers });
+  bound(unsavedEdits);
+}
+
+export function recoverDesignEdits(project) {
+  if (!activeUser || (project.user_id && project.user_id !== activeUser)) return null;
+  const draft = unsavedEdits.get(project.id);
+  return draft?.revision === project.revision ? draft.layers : null;
+}
+
 export async function designRequest(path, { responseType, ...options } = {}) {
   watch();
   const { data: { session } } = await createClient().auth.getSession();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { createClient } from "@/utils/supabase/client";
@@ -22,7 +22,8 @@ import useOpeningFrame from "./useOpeningFrame";
 import { bakeLayerColor, layerColorFilter } from "@/lib/designLayerColor";
 import { arrangeOverview } from "@/lib/designExtractLayout";
 import { designPsdLimit } from "@/lib/designExtractExportPolicy";
-import { editorSeed, fetchDesignProject, designRequest, cacheDesignProject, forgetDesignProject } from "./projectClient";
+import { editorSeed, fetchDesignProject, designRequest, cacheDesignProject, forgetDesignProject, rememberDesignEdits, recoverDesignEdits } from "./projectClient";
+import { validateEdits } from "@/lib/designExtract";
 import { CircleNotchIcon as Loader2 } from "@phosphor-icons/react/ssr";
 
 
@@ -34,6 +35,12 @@ import { layerUpscaleAvailability } from "@/lib/designExtractUpscalePolicy";
 
 const activeStatuses = ["submitting", "queued", "processing", "saving", "ready"];
 const operationLabels = { submitting: "Checking submission", queued: "Waiting in queue", processing: "Extracting layers", saving: "Saving generated layers", ready: "Ready to review" };
+function layerSaveMessage(error) {
+  return error.status === 409
+    ? "This project changed elsewhere. Your edits are still open."
+    : "Couldn’t save your changes. Your edits are still here. Try again.";
+}
+
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
@@ -94,6 +101,9 @@ export default function DesignExtract({ projectId }) {
   const history = useRef({ past: [], future: [] });
   const remote = useRef(seed.current && !seed.current.preview ? seed.current.project : null);
   const saved = useRef(seed.current && !seed.current.preview ? JSON.stringify(seed.current.project.manifest.layers) : "");
+  const savingEdits = useRef(null);
+  const leaving = useRef(false);
+  const [saveError, setSaveError] = useState(null);
   const drag = useRef(null);
   const worker = useRef(null);
   const exportAbort = useRef(null);
@@ -206,11 +216,16 @@ export default function DesignExtract({ projectId }) {
     if (typeof data.extractionComplete === "boolean") setAcceptedExtraction(data.extractionComplete);
     if (typeof data.canReconcile === "boolean") setCanReconcile(data.canReconcile);
   }, []);
-  const load = useCallback(data => {
+  const load = useCallback((data, restoreEdits = false) => {
     updateProjectSettings(data);
     remote.current = data.project;
     saved.current = JSON.stringify(data.project.manifest.layers);
-    setProject(data.project); setLayers(data.project.manifest.layers); setJob(data.job || null);
+    let nextLayers = data.project.manifest.layers;
+    const draft = restoreEdits ? recoverDesignEdits(data.project) : null;
+    if (draft) {
+      try { nextLayers = validateEdits({ layers: draft }, data.project.manifest).layers; } catch { /* Keep the saved document. */ }
+    }
+    setProject(data.project); setLayers(nextLayers); setJob(data.job || null);
   }, [updateProjectSettings]);
   useEffect(() => {
     let live = true;
@@ -219,7 +234,7 @@ export default function DesignExtract({ projectId }) {
       try {
         const data = await fetchDesignProject(projectId, !seed.current || seed.current.preview || !seed.current.billing || reloadKey > 0);
         if (!live) return;
-        load(data); setAccess("allowed"); setError(""); setOpeningPlaceholder(false);
+        load(data, true); setAccess("allowed"); setError(""); setOpeningPlaceholder(false);
 
       } catch (err) { if (live) { setAccess([401, 403, 404, 410].includes(err.status) ? "denied" : "unavailable"); setError(err.message); if ([401, 403, 404, 410].includes(err.status)) { setProject({ id: projectId, source_url: null, manifest: { width: 240, height: 320, layers: [] } }); setLayers([]); setJob(null); } } }
       finally { clearTimeout(placeholder); }
@@ -294,19 +309,52 @@ export default function DesignExtract({ projectId }) {
   }, [api, projectId, job, access, load, updateProjectSettings, awaitingDispatch, autoSavingLayers, awaitingRefinementSettlement]);
 
   const persist = useCallback(async next => {
-    if (!remote.current || saved.current === JSON.stringify(next)) return;
+    while (savingEdits.current) await savingEdits.current;
+    const serialized = JSON.stringify(next);
+    if (!remote.current || saved.current === serialized) return;
+    const revision = remote.current.revision;
     setSaving(true);
+    const request = api(`/${projectId}`, { method: "PATCH", body: JSON.stringify({ revision, layers: next }) })
+      .then(data => {
+        remote.current = data.project;
+        saved.current = serialized;
+        setProject(data.project);
+        cacheDesignProject(data);
+      });
+    savingEdits.current = request;
     try {
-      const data = await api(`/${projectId}`, { method: "PATCH", body: JSON.stringify({ revision: remote.current.revision, layers: next }) });
-      remote.current = data.project; saved.current = JSON.stringify(next); setProject(data.project);
-      cacheDesignProject(data);
-    } finally { setSaving(false); }
+      await request;
+    } finally {
+      savingEdits.current = null;
+      setSaving(false);
+    }
   }, [api, projectId]);
+  useLayoutEffect(() => {
+    if (access !== "allowed" || !remote.current || drag.current) return;
+    rememberDesignEdits(remote.current, saved.current === JSON.stringify(layers) ? null : layers);
+  }, [access, layers, project, historyVersion]);
+  const saveLayers = async destination => {
+    if (leaving.current) return;
+    if (access !== "allowed") {
+      if (destination) router.push(destination);
+      return;
+    }
+    leaving.current = Boolean(destination);
+    setSaveError(null);
+    try {
+      await persist(layers);
+      if (destination) router.push(destination);
+    } catch (err) {
+      setSaveError({ destination, message: layerSaveMessage(err) });
+    } finally {
+      leaving.current = false;
+    }
+  };
   useEffect(() => {
-    if (!project || disabled || error || drag.current || saved.current === JSON.stringify(layers)) return;
-    const timer = setTimeout(() => persist(layers).catch(err => setError(err.message)), 1500);
+    if (!project || disabled || error || saveError || drag.current || saved.current === JSON.stringify(layers)) return;
+    const timer = setTimeout(() => persist(layers).catch(err => setSaveError({ message: layerSaveMessage(err) })), 1500);
     return () => clearTimeout(timer);
-  }, [project, layers, disabled, persist, error, historyVersion]);
+  }, [project, layers, disabled, persist, error, saveError, historyVersion]);
   useEffect(() => {
     const warn = event => { if (access === "allowed" && remote.current && saved.current !== JSON.stringify(layers)) { event.preventDefault(); event.returnValue = ""; } };
     window.addEventListener("beforeunload", warn);
@@ -567,7 +615,7 @@ export default function DesignExtract({ projectId }) {
   }, []);
   useEditorShortcuts({
     canEdit: !disabled && !maskEditing, canDelete: Boolean(selection && !selection.locked), hasSelection: Boolean(focusedLayer),
-    save: () => run(() => persist(layers)), travel, fit, focus: () => focusLayer(focusedLayer), remove: deleteSelection,
+    save: () => saveLayers(), travel, fit, focus: () => focusLayer(focusedLayer), remove: deleteSelection,
     escape: () => { setMaskEditing(false); setCompare(false); setSelected(null); setReviewSelected(null); if (shortcuts.current) shortcuts.current.open = false; if (drag.current) { setLayers(drag.current.before); drag.current = null; } },
   });
   const moveOrder = delta => {
@@ -578,11 +626,11 @@ export default function DesignExtract({ projectId }) {
   const showStartGuide = access === "allowed" && view === "layout" && !layers.length && !operationPending && (refinedWorkspace ? canRefine : !extractionComplete);
   const introHeight = Math.max(400, 240 * project.manifest.height / project.manifest.width);
   const introWidth = introHeight * project.manifest.width / project.manifest.height;
-  return <StudioShell className={"garment-workspace-ui " + styles.shell + (reducedMotion ? " " + styles.reducedMotion : "")} title={refinedWorkspace ? "Design Refined" : "Design Extract"} onHome={() => router.push("/")} showCredits credits={pricing?.balance} onCreditsClick={() => router.push("/#pricing")} commandBarPosition="bottom" statusLeft={<><span className={styles.documentStatus}>{(busy || saving || exporting) && <Loader2 size={12} className={styles.spinner} />}{access === "checking" ? "Loading document" : exporting ? `Exporting ${exporting.toUpperCase()}…` : saving ? "Saving…" : busy ? "Working…" : job && activeStatuses.includes(job.status) ? connectionLabel || (autoSavingLayers ? (refinedWorkspace ? "Saving options…" : "Saving layers…") : enhancing ? `Enhancing layers · ${enhancementFinished}/${enhancementItems.length}` : (refinedWorkspace && job.status === "processing" ? "Refining design" : refinedWorkspace && job.status === "saving" ? "Saving previews" : operationLabels[job.status])) : (project ? (saved.current === JSON.stringify(layers) ? "All changes saved" : "Unsaved changes") : "Ready to upload")}</span>{project && <span className={styles.navigationHint}>Scroll to zoom · Space + drag to pan · F to focus · Shift+F to fit</span>}</>} statusRight={null} commandBar={project && <div className={styles.toolbar} role="toolbar" aria-label="Design editing tools">
+  return <StudioShell className={"garment-workspace-ui " + styles.shell + (reducedMotion ? " " + styles.reducedMotion : "")} title={refinedWorkspace ? "Design Refined" : "Design Extract"} onHome={() => saveLayers("/")} showCredits credits={pricing?.balance} onCreditsClick={() => saveLayers("/#pricing")} commandBarPosition="bottom" statusLeft={<><span className={styles.documentStatus}>{(busy || saving || exporting) && <Loader2 size={12} className={styles.spinner} />}{access === "checking" ? "Loading document" : exporting ? `Exporting ${exporting.toUpperCase()}…` : saving ? "Saving…" : busy ? "Working…" : job && activeStatuses.includes(job.status) ? connectionLabel || (autoSavingLayers ? (refinedWorkspace ? "Saving options…" : "Saving layers…") : enhancing ? `Enhancing layers · ${enhancementFinished}/${enhancementItems.length}` : (refinedWorkspace && job.status === "processing" ? "Refining design" : refinedWorkspace && job.status === "saving" ? "Saving previews" : operationLabels[job.status])) : (project ? (saved.current === JSON.stringify(layers) ? "All changes saved" : "Unsaved changes") : "Ready to upload")}</span>{project && <span className={styles.navigationHint}>Scroll to zoom · Space + drag to pan · F to focus · Shift+F to fit</span>}</>} statusRight={null} commandBar={project && <div className={styles.toolbar} role="toolbar" aria-label="Design editing tools">
     {refinedWorkspace ? canRefine && <button className={styles.refineButton} disabled={disabled || awaitingRefinementSettlement} onClick={() => start("refine")}><Sparkles size={16} />{processing ? "Refining design…" : "Refine design · 2 Claws"}</button> : <ExtractionActions disabled={disabled} processing={processing} paused={Boolean(connectionLabel)} progressLabel={connectionLabel || ( job?.fillingBackground ? "Filling background…" : autoSavingLayers ? "Saving layers…" : enhancing ? "Enhancing layers…" : "Extracting…")} reviewing={reviewing} extractionComplete={extractionComplete} pricing={pricing} guided={guidedCutouts} onExtract={() => start("extract")} />}
     <div className={styles.viewSwitch} role="group" aria-label="Canvas view"><button title="Overview" aria-label="Overview" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "layout"} onClick={() => setView("layout")}><LayoutGrid size={16} /></button><button title="Composition" aria-label="Composition" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "composition"} onClick={() => setView("composition")}><Combine size={16} /></button></div>
     <div className={styles.controlGroup} role="group" aria-label="Edit history"><button title="Undo" aria-label="Undo" disabled={disabled || !history.current.past.length} onClick={() => travel("undo")}><Undo2 size={15} /></button><button title="Redo" aria-label="Redo" disabled={disabled || !history.current.future.length} onClick={() => travel("redo")}><Redo2 size={15} /></button></div>
-    <button className={`${styles.saveAction} ${styles.iconAction}`} aria-label={saving ? "Saving…" : "Save changes"} title="Save changes · Ctrl / ⌘ S" disabled={disabled} aria-busy={saving} onClick={() => run(async () => { await persist(layers); })}>{saving ? <Loader2 size={14} className={styles.spinner} /> : <Save size={14} />}</button>
+    <button className={`${styles.saveAction} ${styles.iconAction}`} aria-label={saving ? "Saving…" : "Save changes"} title="Save changes · Ctrl / ⌘ S" disabled={disabled} aria-busy={saving} onClick={() => saveLayers()}>{saving ? <Loader2 size={14} className={styles.spinner} /> : <Save size={14} />}</button>
     <button disabled={access !== "allowed" || maskEditing || !canvasLayers.length} aria-pressed={compare} onClick={toggleCompare}>Compare</button><button disabled={access !== "allowed"} onClick={detailView}>100% detail</button><span className={styles.toolbarMeta}>{project.manifest.width} × {project.manifest.height} px · {canvasLayers.length} {reviewing ? "layers to review" : "layers"}</span>
     <button type="button" aria-expanded={layersPanelOpen} aria-controls="design-layers" disabled={processing || layersPanelRequired} onClick={() => setLayersPanelPreference(!layersPanelOpen)}><Layers3 size={15} aria-hidden="true" />Layers</button>
     {extractsOnWhite && <button aria-label={exporting === "zip" ? "Exporting ZIP…" : "Quick download ZIP"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "zip"} onClick={() => exportFile("zip")}>
@@ -604,7 +652,8 @@ export default function DesignExtract({ projectId }) {
       popover.style.top = Math.max(16, top) + "px";
     }}><summary aria-label="Keyboard shortcuts" title="Keyboard shortcuts"><Keyboard size={16} /></summary><div className={styles.shortcutPopover} data-shortcut-popover><h3>Workspace preferences</h3><label className={styles.motionPreference}><input type="checkbox" checked={reducedMotion} onChange={event => { setReducedMotion(event.target.checked); localStorage.setItem("design-extract-reduced-motion", String(event.target.checked)); }} />Reduced Motion</label><h3>Keyboard shortcuts</h3><dl>{[["Save", "Ctrl / ⌘ S"], ["Undo", "Ctrl / ⌘ Z"], ["Redo", "Ctrl / ⌘ Shift Z"], ["Focus selected layer", "F"], ["Fit all artwork", "Shift F"], ["Delete unlocked layer", "Delete"], ["Clear selection / exit tool", "Esc"], ["Pan over an element", "Space + drag"]].map(([label, key]) => <div key={label}><dt>{label}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl></div></details>
   </div>}>
-    {error && <WorkspaceNotice key={error} message={error} onDismiss={() => setError("")} onRetry={access !== "allowed" ? () => { setAccess("checking"); setError(""); setReloadKey(value => value + 1); } : undefined} />}
+    {saveError && access === "allowed" && <WorkspaceNotice message={saveError.message} onDismiss={() => setSaveError(null)} onRetry={() => saveLayers(saveError.destination)} />}
+    {error && (!saveError || access !== "allowed") && <WorkspaceNotice key={error} message={error} onDismiss={() => setError("")} onRetry={access !== "allowed" ? () => { setAccess("checking"); setError(""); setReloadKey(value => value + 1); } : undefined} />}
     {finishOffer && <dialog ref={finishDialog} className={styles.finishDialog} aria-labelledby="design-finish-heading" onClose={() => setFinishOffer(null)}>
       <h2 id="design-finish-heading">Unlock Upscale + SVG</h2>
       <p>Pay 1 Claw once for this extraction. Each of up to nine eligible layers gets one upscale and one SVG conversion.</p>

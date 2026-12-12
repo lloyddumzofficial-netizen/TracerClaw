@@ -33,14 +33,18 @@ export async function GET(request) {
     const { data, error } = await db.from("design_extract_projects").select("id,created_at,expires_at,source_url,manifest").eq("user_id", user.id).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + 49);
     if (error) throw error;
     const refinement = await designRefineAvailable();
-    return await designResponse({ enabled: true, ...(refinement && { refinement }), projects: data.map(project => ({ id: project.id, created_at: project.created_at, expires_at: project.expires_at, original_image_url: project.source_url, width: project.manifest.width, height: project.manifest.height, trace_type: "design_extract", ...(isRefinementProject(project) && { workspaceMode: "refine" }), name: project.manifest?.name || "Untitled Design" })) });
+    return await designResponse({ enabled: true, ...(refinement && { refinement }), projects: data.map(project => ({ id: project.id, created_at: project.created_at, expires_at: project.expires_at, original_image_url: project.source_url, thumbnail_url: project.manifest.dashboardThumbnail, width: project.manifest.width, height: project.manifest.height, trace_type: "design_extract", ...(isRefinementProject(project) && { workspaceMode: "refine" }), name: project.manifest?.name || "Untitled Design" })) });
   } catch (error) { return designError(error); }
 }
 export async function POST(request) {
   try {
     const user = await requireDesignUser(request, true);
     const body = await designJson(request);
-    const project = await createProject(user.id, body.imageUrl, body.sourceProjectId, await designRefineAvailable());
+    if (body.requestId !== undefined && (typeof body.requestId !== "string" ||
+      !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(body.requestId))) {
+      return Response.json({ error: "Invalid upload request ID." }, { status: 400 });
+    }
+    const project = await createProject(user.id, body.imageUrl, body.sourceProjectId, await designRefineAvailable(), body.requestId);
     return await designResponse({ project }, { status: 201 });
   } catch (error) { return designError(error); }
 }

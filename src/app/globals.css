@@ -1,5 +1,13 @@
 :root { --dc-warning: #D98484; }
 
+.workspace-open-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 :root {
   --dc-cursor-default: url("/icons/outlined-cursor.png?v=18") 2 2, default;
   --dc-cursor-pointer: url("/icons/outlined-cursor.png?v=18") 2 2, pointer;

@@ -35,6 +35,7 @@ import ShortcutsModal from "@/components/workspace/ShortcutsModal";
 import WorkspaceCommandBar from "@/components/workspace/WorkspaceCommandBar";
 import DesktopWorkspaceRedirect from "@/components/shared/DesktopWorkspaceRedirect";
 import StudioShell from "@/components/shared/StudioShell";
+import WorkspaceOpenError from "@/components/shared/WorkspaceOpenError";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { saveProjectToGoogleDrive } from "@/lib/integrations/clientApi";
@@ -74,6 +75,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   const isPairedView = Boolean(pairedSide);
   const projectId = entryProjectId;
   const [workspaceError, setWorkspaceError] = useState("");
+  const [openAttempt, setOpenAttempt] = useState(0);
   const automaticTraceState = pairedSide?.finishStage || null;
   const pairedUpscaledUrl = pairedSide?.project?.upscaled_image_url;
   const pairedSvgUrl = pairedSide?.project?.svg_url;
@@ -131,6 +133,8 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
     if (!entryProjectId) return;
     setWorkspaceError("");
     let active = true;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
     const fetchData = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
@@ -141,11 +145,13 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         }
 
         const { data: projData, error: projError } = await supabase
-          .from("projects").select("*").eq("id", entryProjectId).single();
+          .from("projects").select("*").eq("id", entryProjectId).abortSignal(signal).single();
 
         if (!active) return;
         if (projError || !projData) {
-          router.push("/");
+          setWorkspaceError(!projError || projError.code === "PGRST116"
+            ? "This project is unavailable or has expired."
+            : "Couldn’t open this project. Try again.");
           return;
         }
         if (projData.garment_pair_role === "pair") {
@@ -156,6 +162,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           if (!session) throw new Error("Sign in to open this Front + Back project.");
           const response = await fetch(`/api/garment-pair?sideId=${encodeURIComponent(entryProjectId)}`, {
             headers: { Authorization: `Bearer ${session.access_token}` },
+            signal,
           });
           if (!active) return;
           if (!response.ok) throw new Error("Could not open this Front + Back project.");
@@ -179,14 +186,15 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           }
         }
       } catch (err) {
-        if (active) setWorkspaceError(err.message || "Could not open this workspace.");
+        if (!active) return;
+        setWorkspaceError("Couldn’t open this project. Try again.");
         console.error("[Workspace] Data fetch error:", err);
         analytics.error(err, { area: "workspace_fetch", project_id: entryProjectId });
       }
     };
     fetchData();
-    return () => { active = false; };
-  }, [isMobileDevice, entryProjectId, router, isPairedView]);
+    return () => { active = false; controller.abort(); };
+  }, [isMobileDevice, entryProjectId, router, isPairedView, openAttempt]);
 
   useEffect(() => {
     if (!pairedUpscaledUrl && !pairedSvgUrl) return;
@@ -488,7 +496,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         onHome={() => router.push("/")}
         onCreditsClick={() => setShowTopUpModal(true)}
         onShortcuts={() => setShowShortcuts(true)}
-        statusLeft={workspaceError ? <span role="alert">{workspaceError}</span> : project?.svg_url ? (
+        statusLeft={project?.svg_url ? (
           <>
             <CheckCircle2 size={12} color="#4ade80" />
             <span style={{ color: "#4ade80" }}>Vectorization complete</span>
@@ -510,7 +518,9 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
       <main className="main-workspace" translate="no" style={{ padding: 0 }}>
         {/* Split View Workspace */}
         <div className="canvas-area" style={{ padding: 0 }}>
-          {!project ? (
+          {workspaceError ? (
+            <WorkspaceOpenError message={workspaceError} onRetry={() => setOpenAttempt(value => value + 1)} onHome={() => router.push("/")} />
+          ) : !project ? (
             <div className="empty-state">
               <h3>Loading Document...</h3>
             </div>

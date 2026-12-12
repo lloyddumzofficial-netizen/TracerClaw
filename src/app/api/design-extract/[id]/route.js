@@ -12,7 +12,7 @@ export async function GET(request, context) {
     const { id } = await context.params;
     const project = await ownedProject(id, user.id);
     if (new URL(request.url).searchParams.get("scope") === "thumbnail") {
-      const thumbnailUrl = await designAssetUrl(project.source_url);
+      const thumbnailUrl = await designAssetUrl(project.manifest.dashboardThumbnail || project.source_url);
       return Response.json({ thumbnailUrl }, { headers: { "Cache-Control": "private, no-store" } });
     }
     return await designResponse({ ...await snapshot(project), canReconcile: canReconcileDesignSubmission(user) });

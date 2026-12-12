@@ -18,7 +18,9 @@ export async function requireDesignUser(request, mutate = false) {
     if (!canReconcileDesignSubmission(user)) throw Object.assign(new Error("Administrator access required for free testing"), { status: 403, designExtractError: true });
   }
   const limit = await enforceRateLimit({ namespace: `design-extract:${mutate ? "write" : "read"}`, identifier: user.id, max: mutate ? 60 : 120, window: "60 s", windowMs: 60000 });
-  if (!limit.success) throw Object.assign(new Error("Too many requests. Try again shortly."), { status: 429, designExtractError: true });
+  if (!limit.success) throw Object.assign(new Error("Too many requests. Try again shortly."), {
+    status: 429, designExtractError: true, retryAfter: limit.response?.headers.get("Retry-After"),
+  });
   return user;
 }
 export function designError(error) {
@@ -27,7 +29,7 @@ export function designError(error) {
   if (error.designExtractError) return Response.json({
     error: error.message,
     ...(error.code === "DESIGN_FINISH_UNLOCK_REQUIRED" && { code: error.code }),
-  }, { status: error.status || 400 });
+  }, { status: error.status || 400, headers: error.retryAfter ? { "Retry-After": error.retryAfter } : undefined });
   console.error("[Design Extract] Request failed", { code: error.code || null, status: error.status || null });
   return Response.json({ error: "Design Extract request failed. Please retry." }, { status: Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : 500 });
 }

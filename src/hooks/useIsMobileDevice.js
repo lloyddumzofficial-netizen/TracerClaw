@@ -6,14 +6,10 @@ function detectMobileDevice() {
   if (typeof window === "undefined") return null;
 
   const width = window.innerWidth;
-  const hasTouch = typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
-  const coarsePointer = typeof window.matchMedia === "function"
-    ? window.matchMedia("(pointer: coarse)").matches
-    : false;
-  const narrowViewport = width <= 768;
-  const tabletViewport = width <= 1180 && (hasTouch || coarsePointer);
-
-  return narrowViewport || tabletViewport;
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const touchOnly = navigator.maxTouchPoints > 0 && !window.matchMedia("(pointer: fine)").matches;
+  const mobileBrowser = navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return width <= 1180 && (mobileBrowser || coarsePointer || touchOnly);
 }
 
 export function useIsMobileDevice() {
@@ -25,10 +21,13 @@ export function useIsMobileDevice() {
     };
 
     checkDevice();
+    const pointer = window.matchMedia("(pointer: coarse)");
+    pointer.addEventListener?.("change", checkDevice);
     window.addEventListener("resize", checkDevice);
     window.addEventListener("orientationchange", checkDevice);
 
     return () => {
+      pointer.removeEventListener?.("change", checkDevice);
       window.removeEventListener("resize", checkDevice);
       window.removeEventListener("orientationchange", checkDevice);
     };

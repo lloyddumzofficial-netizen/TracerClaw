@@ -12,7 +12,10 @@ export default function HomepageTutorialSection() {
   const [isPlaying, setIsPlaying] = useState(false);
 
   const handlePlay = () => {
-    videoRef.current?.play().catch(() => {});
+    const video = videoRef.current;
+    if (!video) return;
+    if (!video.hasAttribute("src")) video.src = DEMO_VIDEO_URL;
+    video.play().catch(() => {});
   };
 
   return (
@@ -41,14 +44,13 @@ export default function HomepageTutorialSection() {
             ref={videoRef}
             controls
             playsInline
-            preload="metadata"
+            preload="none"
             controlsList="nodownload"
             aria-label="DesaynClaw artwork workflow demo"
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onEnded={() => setIsPlaying(false)}
           >
-            <source src={DEMO_VIDEO_URL} type="video/mp4" />
             Your browser does not support HTML video.
           </video>
           {!isPlaying && (

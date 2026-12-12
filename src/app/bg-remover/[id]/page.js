@@ -10,6 +10,7 @@ import { createClient } from "@/utils/supabase/client";
 import { analytics } from "@/lib/analytics";
 import LogoLoader from "@/components/ui/LogoLoader";
 import DesktopWorkspaceRedirect from "@/components/shared/DesktopWorkspaceRedirect";
+import WorkspaceOpenError from "@/components/shared/WorkspaceOpenError";
 import StudioShell from "@/components/shared/StudioShell";
 import ImageToolSplitWorkspace from "@/components/image-tools/ImageToolSplitWorkspace";
 import ImageToolPropertiesPanel from "@/components/image-tools/ImageToolPropertiesPanel";
@@ -39,6 +40,7 @@ export default function BgRemoverPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [openAttempt, setOpenAttempt] = useState(0);
   useProjectOpeningReady(project?.id === projectId || Boolean(errorMsg));
   const [previewSurface, setPreviewSurface] = useState("checker");
   const [showTopUp, setShowTopUp] = useState(false);
@@ -52,6 +54,8 @@ export default function BgRemoverPage() {
   useEffect(() => {
     if (isMobileDevice !== false || !projectId) return;
     let isMounted = true;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
     setProject(null);
     setErrorMsg("");
     setPreviewSurface("checker");
@@ -62,9 +66,11 @@ export default function BgRemoverPage() {
           setUser(session.user);
           analytics.authSession(session.user, { source: "bg_remover" });
         }
-        const { data: projData, error: projError } = await supabase.from("projects").select("*").eq("id", projectId).single();
+        const { data: projData, error: projError } = await supabase.from("projects").select("*").eq("id", projectId).abortSignal(signal).single();
         if (projError || !projData || projData.trace_type !== "bg_remover") {
-          if (isMounted) router.push("/");
+          if (isMounted) setErrorMsg(!projError || projError.code === "PGRST116"
+            ? "This project is unavailable or has expired."
+            : "Couldn’t open this project. Try again.");
           return;
         }
         if (isMounted) setProject(projData);
@@ -73,13 +79,14 @@ export default function BgRemoverPage() {
           if (profile && isMounted) setUserCredits(profile.credits);
         }
       } catch (error) {
+        if (!isMounted) return;
         analytics.error(error, { area: "bg_remover_fetch", project_id: projectId });
-        if (isMounted) setErrorMsg("Could not load this image. Please return home and try again.");
+        setErrorMsg("Couldn’t open this project. Try again.");
       }
     }
     void fetchData();
-    return () => { isMounted = false; };
-  }, [isMobileDevice, projectId, router]);
+    return () => { isMounted = false; controller.abort(); };
+  }, [isMobileDevice, projectId, openAttempt]);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -164,7 +171,9 @@ export default function BgRemoverPage() {
   };
 
   if (isMobileDevice !== false) return <DesktopWorkspaceRedirect isMobileDevice={isMobileDevice} />;
-  if (!project) return <div className={styles.loadingScreen}>{errorMsg || <LogoLoader size={72} color="#f4f4f1" />}</div>;
+  if (!project) return <div className={styles.loadingScreen}>{errorMsg
+    ? <WorkspaceOpenError message={errorMsg} onRetry={() => setOpenAttempt(value => value + 1)} onHome={() => router.push("/")} />
+    : <LogoLoader size={72} color="#f4f4f1" />}</div>;
 
   const resultUrl = project.generated_image_url || null;
   const noCredits = userCredits !== null && userCredits <= 0;

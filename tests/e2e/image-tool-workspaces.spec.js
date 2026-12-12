@@ -125,12 +125,14 @@ test("completed background removal fits shorter screens and preserves the correc
   await page.screenshot({ path: "scratch/bg-remover-short-screen.png" });
 });
 
-test("background remover entry retains the desktop guard", async ({ page }) => {
+test("background remover entry retains the desktop guard", async ({ page, context }) => {
   await setup(page);
+  const device = await context.newCDPSession(page);
+  await device.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/bg-remover");
+  await expect(page).toHaveURL(url => url.pathname === "/");
   await expect(page.getByRole("button", { name: "Browse image" })).toHaveCount(0);
-  await expect(page.getByText(/desktop|computer|laptop/i).first()).toBeVisible();
 });
 
 test("the shared template preserves the Image Upscaler entry and split workspace", async ({ page }) => {
@@ -318,10 +320,13 @@ test("workspace chooser supports keyboard selection, trapped focus and Escape", 
     localStorage.setItem("onboarding_seen", "1");
   });
   await page.route("**/rest/v1/projects*", route => route.fulfill({ json: [] }));
+  await page.route("**/api/design-extract?scope=access", route => route.fulfill({ json: { enabled: true } }));
+  await page.route("**/api/design-extract?offset=0", route => route.fulfill({ json: { projects: [] } }));
   await page.goto("/");
-  const trigger = page.getByRole("button", { name: "New Project", exact: true }).first();
-  await trigger.focus();
-  await page.keyboard.press('Enter');
+  const dashboard = page.getByRole("region", { name: "Project dashboard" });
+  await expect(dashboard.getByRole("navigation", { name: "Project workspaces" }).getByRole("button", { name: "Design Extract", exact: true })).toBeVisible();
+  const trigger = dashboard.getByRole("button", { name: "New Project", exact: true });
+  await trigger.press("Enter");
   const chooser = page.getByRole("dialog", { name: "Choose a workspace" });
   await expect(chooser.getByRole("button", { name: "Garment Extract", exact: true })).toBeFocused();
   await chooser.screenshot({ path: "scratch/workspace-icons-refined.png" });

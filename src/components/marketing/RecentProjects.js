@@ -188,10 +188,11 @@ function ProjectThumbnail({ project, publicArtworkBase }) {
   }
 
   if (project.trace_type === "design_extract") {
+    const preview = project.thumbnail_url || original;
     return (
       <ThumbnailImage
-        key={original}
-        initialSrc={original}
+        key={preview}
+        initialSrc={preview}
         recover={async () => {
           const { thumbnailUrl } = await designRequest(`/${encodeURIComponent(project.id)}?scope=thumbnail`);
           return thumbnailUrl;
@@ -213,6 +214,8 @@ function ProjectThumbnail({ project, publicArtworkBase }) {
 
 export default function RecentProjects({
   isLoadingProjects,
+  projectListErrors = [],
+  onRetryProjects,
   recentProjects,
   publicArtworkBase,
   filter,
@@ -220,6 +223,7 @@ export default function RecentProjects({
   activeFolder,
   folders,
   onMoveToFolder,
+  hasTrashedProjects,
   onSetTrashed,
   onRestoreAll,
   favoriteIds,
@@ -292,7 +296,12 @@ export default function RecentProjects({
       window.removeEventListener("resize", closeOnResize);
     };
   }, [openMenuId, setOpenMenuId]);
-  const loading = isLoadingProjects && recentProjects.length === 0;
+  const incomplete = projectListErrors.length > 0;
+  const knownEmpty = activeFolder ? !activeFolder.projectIds.length
+    : filter === "favorites" ? !favoriteIds.length
+      : filter === "trash" && !hasTrashedProjects;
+  const viewIncomplete = incomplete && !knownEmpty;
+  const loading = isLoadingProjects && recentProjects.length === 0 && !knownEmpty;
   const term = searchQuery.trim().toLowerCase();
   const allMatches = recentProjects.filter(project =>
     `${project.name || "Untitled Design"} ${getToolLabel(project) || ""}`.toLowerCase().includes(term));
@@ -395,7 +404,9 @@ export default function RecentProjects({
   }
 
   function renderProjects(projects, inDialog = false) {
-    const emptyMessage = term ? "No projects match your search."
+    const uncertain = inDialog ? incomplete : viewIncomplete;
+    if (!projects.length && uncertain && !term) return null;
+    const emptyMessage = term ? (uncertain ? "No matches in loaded projects." : "No projects match your search.")
       : filter === "favorites" && !inDialog
       ? "Star a project to add it to Favorites."
       : filter === "trash" && !term ? "Trash is empty."
@@ -571,7 +582,7 @@ export default function RecentProjects({
         </div>
         <div className={styles.libraryEnd}>
           <span className={styles.projectCount} aria-live="polite">
-            {loading ? "Loading projects…" : `${filtered.length} ${filtered.length === 1 ? "project" : "projects"}`}
+            {loading ? "Loading projects…" : viewIncomplete && !filtered.length ? "Projects unavailable" : `${filtered.length} ${filtered.length === 1 ? "project" : "projects"}`}
           </span>
           <button type="button" className={styles.viewAll} aria-haspopup="dialog" aria-controls="all-projects-dialog"
             disabled={!recentProjects.length || filter === "trash"}
@@ -592,6 +603,12 @@ export default function RecentProjects({
           </div>
         </div>
       </div>
+      {!expanded && incomplete && (
+        <div className={styles.uploadRecovery}>
+          <p role="status">{recentProjects.length ? "Some projects couldn’t be refreshed." : "Couldn’t load your projects."}</p>
+          <button className={styles.secondary} type="button" onClick={onRetryProjects} disabled={isLoadingProjects}>Retry projects</button>
+        </div>
+      )}
       {!expanded && renderTrashUndo()}
       {filter === "trash" && (
         <div className={styles.trashHeader}>
@@ -632,6 +649,12 @@ export default function RecentProjects({
             <XIcon size={17} aria-hidden="true" />
           </button>
         </header>
+        {expanded && incomplete && (
+          <div className={styles.uploadRecovery}>
+            <p role="status">Some projects couldn’t be refreshed.</p>
+            <button className={styles.secondary} type="button" onClick={onRetryProjects} disabled={isLoadingProjects}>Retry projects</button>
+          </div>
+        )}
         {expanded && renderTrashUndo()}
         {expanded && renderProjects(allMatches, true)}
       </dialog>

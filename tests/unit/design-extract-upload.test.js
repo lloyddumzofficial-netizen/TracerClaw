@@ -16,7 +16,7 @@ it("recovers local CORS failures through the authenticated server route", async 
 });
 it("does not send large production uploads to a serverless fallback", async () => {
   const fetcher = vi.fn().mockResolvedValueOnce(prepared()).mockRejectedValueOnce(new TypeError("Failed to fetch")); vi.stubGlobal("fetch", fetcher);
-  await expect(uploadDesignFile({ file, token: "session", allowServerFallback: false })).rejects.toThrow("R2 CORS"); expect(fetcher).toHaveBeenCalledTimes(2);
+  await expect(uploadDesignFile({ file, token: "session", allowServerFallback: false })).rejects.toThrow("Couldn’t upload the image. Please try again."); expect(fetcher).toHaveBeenCalledTimes(2);
 });
 it("reports fallback validation errors without creating a project", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(prepared()).mockResolvedValueOnce(new Response(null, { status: 403 })).mockResolvedValueOnce(Response.json({ error: "File is too large" }, { status: 413 })));

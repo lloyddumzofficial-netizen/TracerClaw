@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { loadEnvConfig } from '@next/env';
+import { readFile } from 'node:fs/promises';
 
 loadEnvConfig(process.cwd());
 
@@ -23,6 +24,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/referrals/status', route => route.fulfill({ json: { enabled: false } }));
   await page.route('**/api/referral-rewards', route => route.fulfill({ json: { notifications: [], balance: 10 } }));
   await page.route('**/api/integrations/status', route => route.fulfill({ json: { configured: { googleDrive: true }, googleDrive: { connected: false } } }));
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: false } }));
   await page.goto('/');
   await expect(page.locator('[data-home-smooth]')).toBeAttached();
   await expect(page.locator('.recent-card')).toHaveCount(18);
@@ -160,6 +162,166 @@ test('dashboard upload retries after a cooldown and reuses the uploaded file and
   expect(creations).toHaveLength(2);
   expect(creations[0].requestId).toBeTruthy();
   expect(creations[1]).toEqual(creations[0]);
+});
+
+test('dashboard renders available projects and retries only the source that failed', async ({ page }) => {
+  const garment = { id: 'available-artwork', name: 'Available artwork', trace_type: 'mockup', created_at: new Date().toISOString() };
+  const design = { ...garment, id: 'recovered-design', name: 'Recovered design', trace_type: 'design_extract' };
+  let releaseDesign;
+  const delay = new Promise(resolve => { releaseDesign = resolve; });
+  let garmentRequests = 0;
+  let designRequests = 0;
+  await page.route('**/rest/v1/projects?**', route => {
+    garmentRequests++;
+    return route.fulfill({ json: [garment] });
+  });
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: true } }));
+  await page.route('**/api/design-extract?offset=0', async route => {
+    if (++designRequests === 1) {
+      await delay;
+      return route.fulfill({ status: 500, json: { error: 'Service unavailable' } });
+    }
+    return route.fulfill({ json: { projects: [design] } });
+  });
+
+  try {
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Available artwork/ })).toBeVisible();
+    await expect.poll(() => designRequests).toBe(1);
+    await expect(page.getByRole('button', { name: 'Retry projects' })).toHaveCount(0);
+  } finally {
+    releaseDesign();
+  }
+  await expect(page.getByText('Some projects couldn’t be refreshed.')).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search recent projects' });
+  await search.fill('Unmatched name');
+  await expect(page.getByText('No matches in loaded projects.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toBeFocused();
+  await page.getByRole('button', { name: 'Retry projects' }).click();
+  await expect(page.getByRole('button', { name: /Recovered design/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Available artwork/ })).toBeVisible();
+  expect(garmentRequests).toBe(1);
+  expect(designRequests).toBe(2);
+});
+
+test('dashboard distinguishes a failed project list from an empty one', async ({ page }) => {
+  let recover = false;
+  await page.route('**/rest/v1/projects?**', route => route.fulfill(recover ? { json: [] } : { status: 500, json: { message: 'Failed' } }));
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ status: 500, json: { error: 'Failed' } }));
+  await page.reload();
+  await expect(page.getByText('Couldn’t load your projects.')).toBeVisible();
+  const empty = page.getByText('Your projects will appear here after you add an image.');
+  await expect(empty).toHaveCount(0);
+  recover = true;
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: false } }));
+  await page.getByRole('button', { name: 'Retry projects' }).click();
+  await expect(empty).toBeVisible();
+});
+
+test('Design Extract keeps a large selected file through cooldown and project creation retry', async ({ page }) => {
+  let signRequests = 0;
+  let uploads = 0;
+  const creations = [];
+  const source = 'r2-private://design-extract/staging/projects-scroll-user/artwork.png';
+  const project = { id: 'saved-design', revision: 0, source_url: 'https://upload.test/design.png', manifest: { layers: [], width: 40, height: 60 } };
+  const image = await readFile('public/favicon-feature.png');
+  const largeArtwork = Buffer.concat([image, Buffer.alloc(11 * 1024 * 1024)]);
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: true } }));
+  await page.route('**/api/design-extract?offset=0', route => route.fulfill({ json: { projects: [] } }));
+  await page.route('**/api/upload-url', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ purpose: 'design_extract', fileSize: largeArtwork.length });
+    return ++signRequests === 1
+      ? route.fulfill({ status: 429, headers: { 'Retry-After': '2' }, json: {} })
+      : route.fulfill({ json: { uploadUrl: 'https://upload.test/design-put', publicUrl: source } });
+  });
+  await page.route('https://upload.test/design-put', route => {
+    uploads++;
+    return route.fulfill({ status: 200 });
+  });
+  await page.route('**/api/design-extract', route => {
+    creations.push(route.request().postDataJSON());
+    return creations.length === 1 ? route.abort('connectionreset') : route.fulfill({ json: { project } });
+  });
+  await page.route('**/api/design-extract/saved-design', route => route.fulfill({ json: { project, job: null } }));
+  await page.route('https://upload.test/design.png', route => route.fulfill({ contentType: 'image/png', path: 'public/favicon-feature.png' }));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Design Extract', exact: true }).first()).toBeVisible();
+  await page.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'large-artwork.png', mimeType: 'image/png', buffer: largeArtwork });
+  await page.getByRole('dialog', { name: 'Choose a workspace' }).getByRole('button', { name: 'Design Extract', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Try again in/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry upload' }).click();
+  await expect(page.getByText('Your image is already uploaded.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry upload' }).click();
+  await expect(page).toHaveURL(/\/design-extract\/saved-design$/);
+  expect(signRequests).toBe(2);
+  expect(uploads).toBe(1);
+  expect(creations).toHaveLength(2);
+  expect(creations[0]).toEqual({ imageUrl: source, requestId: expect.any(String) });
+  expect(creations[1]).toEqual(creations[0]);
+});
+
+test('project stays visible through a failed permanent delete and is removed on confirmation', async ({ page }) => {
+  let releaseDelete;
+  const delay = new Promise(resolve => { releaseDelete = resolve; });
+  let attempts = 0;
+  await page.route('**/api/project?id=project-0', async route => {
+    if (++attempts === 1) {
+      await delay;
+      return route.fulfill({ status: 500, json: { error: 'Couldn’t confirm deletion. Try again.' } });
+    }
+    return route.fulfill({ json: { success: true } });
+  });
+  const card = page.locator('.recent-card').filter({ hasText: 'Artwork 0' });
+  await card.getByRole('button', { name: 'Project actions' }).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  try {
+    await page.getByRole('button', { name: 'Delete Forever' }).click();
+    await expect(page.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    await expect(card).toBeAttached();
+  } finally {
+    releaseDelete();
+  }
+  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t confirm deletion.' })).toBeVisible();
+  await expect(card).toBeAttached();
+  await page.getByRole('button', { name: 'Retry delete' }).click();
+  await expect(card).toHaveCount(0);
+  expect(attempts).toBe(2);
+});
+
+test('the workspace can recover a temporary lookup failure without leaving the project', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/rest/v1/projects?**', route => {
+    if (!new URL(route.request().url()).searchParams.has('id')) return route.fallback();
+    return ++attempts === 1 ? route.fulfill({ status: 500, json: { message: 'Failed' } })
+      : route.fulfill({ json: { id: 'project-0', name: 'Artwork 0', trace_type: 'mockup', created_at: new Date().toISOString(), original_image_url: null } });
+  });
+  await page.getByRole('button', { name: /Artwork 0/ }).click();
+  await expect(page).toHaveURL(/\/workspace\/project-0$/);
+  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t open this project.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry opening project' }).click();
+  await expect(page.getByRole('button', { name: 'Retry opening project' })).toHaveCount(0);
+  await expect(page.getByText('Loading Document...')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/workspace\/project-0$/);
+  expect(attempts).toBe(2);
+});
+
+test('a narrow desktop window can open the workspace chooser', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 760 });
+  await page.getByRole('button', { name: 'New Project', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Choose a workspace' })).toBeVisible();
+});
+
+test('the sidebar uses the guide poster with reduced motion enabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(page.locator('.recent-card').filter({ hasText: 'Artwork 0' })).toBeVisible();
+  const video = page.getByRole('region', { name: 'Video guides' }).locator('video');
+  await expect(video).toHaveAttribute('poster', /sidebar\/modal-video-for-garment\.jpg/);
+  await expect(video).not.toHaveAttribute('src', /.+/);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(video).toHaveAttribute('src', /sidebar\/modal-video-for-garment\.mp4/);
+  await expect.poll(() => video.evaluate(player => player.currentTime)).toBeGreaterThan(0);
 });
 
 test('sidebar fits on a laptop and advances video guides without player controls', async ({ page }) => {

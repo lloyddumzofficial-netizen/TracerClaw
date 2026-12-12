@@ -16,7 +16,10 @@ export default function GuestDemoMonitor() {
   const [hasStarted, setHasStarted] = useState(false);
 
   const handlePlay = () => {
-    videoRef.current?.play().catch(() => {});
+    const video = videoRef.current;
+    if (!video) return;
+    if (!video.hasAttribute("src")) video.src = DEMO_VIDEO_URL;
+    video.play().catch(() => {});
   };
 
   return (
@@ -38,14 +41,13 @@ export default function GuestDemoMonitor() {
               ref={videoRef}
               controls
               playsInline
-              preload="metadata"
+              preload="none"
               poster={tutorialThumbnail.src}
               aria-label="Watch the complete DesaynClaw video tutorial"
               onPlay={() => { setHasStarted(true); setIsPlaying(true); }}
               onPause={() => setIsPlaying(false)}
               onEnded={() => setIsPlaying(false)}
             >
-              <source src={DEMO_VIDEO_URL} type="video/mp4" />
               Your browser does not support HTML video.
             </video>
             {!hasStarted && (

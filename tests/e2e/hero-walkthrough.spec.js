@@ -26,10 +26,11 @@ for (const width of [1440, 390]) {
       images.length === 1 && images.every(image => image.complete && image.naturalWidth > 0)
     )).toBe(true);
     await expect(demo.locator('video')).toHaveAttribute('poster', /EMAIL-VIDEO-THUMBNAIL/);
-    await expect(demo.locator('video source')).toHaveAttribute('src', /DESAYNCLAW-TUTORIAL\.compressed\.mp4$/);
+    await expect(demo.locator('video')).not.toHaveAttribute('src');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await demo.screenshot({ path: `scratch/hero-walkthrough-poster-${width}.png` });
     await demo.getByRole('button', { name: 'Play the DesaynClaw product walkthrough' }).click();
+    await expect(demo.locator('video')).toHaveAttribute('src', /DESAYNCLAW-TUTORIAL\.compressed\.mp4$/);
     await expect(poster).toHaveCount(0);
     await expect(demo.locator('video')).toHaveAttribute('controls', '');
     await demo.locator('video').evaluate(video => video.dispatchEvent(new Event('pause')));

@@ -64,6 +64,49 @@ it("renews a thumbnail only for an unexpired project owned by the signed-in user
   expect((await getDocument(request, context)).status).toBe(404);
 });
 
+it("reuses the created project and stores a small private preview for a retried upload", async () => {
+  const sourceUrl = project.source_url;
+  const requestId = "d357e357-e94b-476f-a5cd-2a464de51011";
+  const inserted = query(null);
+  const finalized = query(null);
+  let saved;
+  finalized.maybeSingle.mockImplementation(async () => {
+    saved = { ...inserted.insert.mock.calls[0][0], ...finalized.update.mock.calls[0][0], expires_at: project.expires_at };
+    return { data: saved, error: null };
+  });
+  const artwork = await sharp({ create: { width: 800, height: 1200, channels: 3, background: "#1a1c1e" } }).png().toBuffer();
+  mocks.fetch.mockResolvedValueOnce({ buffer: artwork });
+  mocks.from.mockReturnValueOnce(query(null)).mockReturnValueOnce(inserted).mockReturnValueOnce(finalized);
+  const first = await POST(jsonRequest({ imageUrl: sourceUrl, requestId }));
+  expect(first.status).toBe(201);
+  expect((await first.json()).project.id).toBe(saved.id);
+  expect(saved.manifest.dashboardThumbnail).toBe(`r2-private://design-extract/users/admin-1/design-extract/${saved.id}/dashboard.webp`);
+  expect(await sharp(mocks.upload.mock.calls[1][0]).metadata()).toMatchObject({ format: "webp", width: 320, height: 480 });
+  expect(finalized.eq).toHaveBeenCalledWith("source_url", sourceUrl);
+
+  const existing = query(saved);
+  mocks.from.mockReturnValueOnce(existing);
+  const second = await POST(jsonRequest({ imageUrl: sourceUrl, requestId }));
+  expect(second.status).toBe(201);
+  expect((await second.json()).project.id).toBe(saved.id);
+  expect(existing.eq).toHaveBeenCalledWith("id", saved.id);
+  expect(existing.eq).toHaveBeenCalledWith("user_id", project.user_id);
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(2);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it("returns the limiter’s upload cooldown before creating a Design Extract project", async () => {
+  mocks.rateLimit.mockResolvedValueOnce({
+    success: false,
+    response: new Response(null, { status: 429, headers: { "Retry-After": "17" } }),
+  });
+  const response = await POST(jsonRequest({ imageUrl: project.source_url }));
+  expect(response.status).toBe(429);
+  expect(response.headers.get("Retry-After")).toBe("17");
+  expect(mocks.from).not.toHaveBeenCalled();
+});
+
 it("blocks another whole-artwork extraction before charging, even after its layers are deleted", async () => {
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("DESIGN_EXTRACT_BILLING_MODE", "paid");

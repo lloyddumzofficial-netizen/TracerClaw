@@ -495,7 +495,7 @@ export default function MemberProjectDashboard({
             )}
           </nav>
           </div>
-          <DashboardVideoGuides />
+          <DashboardVideoGuides ready={!projectManager.isLoadingProjects || projectManager.recentProjects.length > 0} />
         </div>
       </aside>
 
@@ -591,7 +591,7 @@ export default function MemberProjectDashboard({
             <p role="status">{uploadRecovery.message}</p>
             <button className={styles.secondary} type="button" onClick={uploadRecovery.onRetry}
               disabled={uploadRecovery.retrySeconds > 0}>
-              {uploadRecovery.retrySeconds > 0 ? `Try again in ${uploadRecovery.retrySeconds}s` : "Retry upload"}
+              {uploadRecovery.retrySeconds > 0 ? `Try again in ${uploadRecovery.retrySeconds}s` : uploadRecovery.retryLabel}
             </button>
             <button className={styles.announcementClose} type="button" onClick={uploadRecovery.onDismiss}
               aria-label="Dismiss upload message">
@@ -626,6 +626,7 @@ export default function MemberProjectDashboard({
           filterLabel={filter === "trash" ? "Trash" : activeFolder?.name || workspaceFilter?.label}
           activeFolder={activeFolder}
           folders={folders}
+          hasTrashedProjects={trashedIds.length > 0}
           onSetTrashed={setTrashed}
           onRestoreAll={() => saveTrash([])}
           favoriteIds={favoriteIds}

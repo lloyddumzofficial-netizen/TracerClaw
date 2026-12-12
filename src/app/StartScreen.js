@@ -18,6 +18,7 @@ import WelcomeTrialNotice from "@/components/shared/WelcomeTrialNotice";
 import { compressImageClientSide } from "@/utils/imageUtils";
 import { analytics } from "@/lib/analytics";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
+import { checkUploadRateLimit } from "@/lib/uploadRetry";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
@@ -68,18 +69,6 @@ let lastHomeViewWasMember = false;
 let homeDashboardSnapshot = null;
 let dashboardReturnPosition = null;
 
-function checkUploadRateLimit(response) {
-  if (response.status !== 429) return;
-  const header = response.headers.get("Retry-After");
-  const now = Date.now();
-  const retryAt = header && /^\d+$/.test(header)
-    ? now + Number(header) * 1000
-    : Date.parse(header ?? "");
-  const error = new Error("Upload temporarily paused.");
-  error.retryAt = Number.isFinite(retryAt) ? Math.max(now, retryAt) : now + 3000;
-  throw error;
-}
-
 async function uploadFileToPresignedUrl(uploadUrl, file) {
   let lastError;
 
@@ -89,6 +78,7 @@ async function uploadFileToPresignedUrl(uploadUrl, file) {
         method: "PUT",
         headers: { "Content-Type": file.type },
         body: file,
+        signal: AbortSignal.timeout(90000),
       });
 
       checkUploadRateLimit(response);
@@ -96,7 +86,7 @@ async function uploadFileToPresignedUrl(uploadUrl, file) {
       if (response.status !== 408 && response.status < 500) return response;
       lastError = new Error(`Storage upload failed with ${response.status}`);
     } catch (error) {
-      if (error.retryAt !== undefined) throw error;
+      if (error.retryAt !== undefined || error.name === "TimeoutError") throw error;
       lastError = error;
     }
 
@@ -115,6 +105,7 @@ async function uploadFileThroughServer({ token, file, purpose }) {
     method: "POST",
     headers: { "Authorization": `Bearer ${token}` },
     body: formData,
+    signal: AbortSignal.timeout(65000),
   });
   checkUploadRateLimit(response);
   const data = await safeJson(response, "Fallback upload failed");
@@ -129,6 +120,7 @@ async function uploadFileThroughServer({ token, file, purpose }) {
 async function uploadImageToStorage({ token, file, purpose }) {
   const urlRes = await fetch("/api/upload-url", {
     method: "POST",
+    signal: AbortSignal.timeout(20000),
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
     body: JSON.stringify({
       fileName: file.name,
@@ -147,7 +139,7 @@ async function uploadImageToStorage({ token, file, purpose }) {
     if (!putRes.ok) throw new Error("Failed to upload image to storage");
     return urlData.publicUrl;
   } catch (error) {
-    if (error.retryAt !== undefined) throw error;
+    if (error.retryAt !== undefined || error.name === "TimeoutError") throw error;
     console.warn("Direct R2 upload failed, retrying through server:", error);
     return uploadFileThroughServer({ token, file, purpose });
   }
@@ -366,6 +358,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   const homeRootRef = useRef(null);
   const publicStatsFetchRef = useRef({ inFlight: false, lastFetchAt: 0 });
   const projectLoadRef = useRef({ generation: 0, owner: null });
+  const deletedProjectIds = useRef(new Set());
   const paymentReturnHandledRef = useRef(false);
 
   const [syncSessionId, setSyncSessionId] = useState("");
@@ -375,6 +368,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   // ─── Data State ─────────────────────────────────────────────────────────────
   const [recentProjects, setRecentProjects] = useState([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+  const [projectListErrors, setProjectListErrors] = useState([]);
   const [user, setUser] = useState(null);
   const [pairDrafts, setPairDrafts] = useState([]);
   const [initialPairDraft, setInitialPairDraft] = useState(null);
@@ -445,9 +439,11 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStage, setUploadStage] = useState("Preparing your workspace");
   const uploadInFlight = useRef(false);
+  const uploadNavigationTimer = useRef(null);
   const [uploadFailure, setUploadFailure] = useState(null);
   const [retrySeconds, setRetrySeconds] = useState(0);
   const activeUploadFailure = uploadFailure?.attempt.owner === ownerId ? uploadFailure : null;
+  useEffect(() => () => window.clearTimeout(uploadNavigationTimer.current), []);
 
   useEffect(() => {
     if (!activeUploadFailure?.retryAt) return;
@@ -521,6 +517,9 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   const [modalProjectName, setModalProjectName] = useState("Untitled Design");
   const [modalTraceType, setModalTraceType] = useState("mockup_erase");
   const [projectToDelete, setProjectToDelete] = useState(null);
+  const deleteInFlight = useRef(false);
+  const [deletingProject, setDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   // ─── Public Stats State ─────────────────────────────────────────────────────
   const [publicStats, setPublicStats] = useState({ totalUsers: 0, reviewCount: 0, avatars: [] });
@@ -601,15 +600,18 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
       const owner = projectLoadRef.current.owner;
       if (event === 'SIGNED_OUT' || owner && session?.user?.id !== owner) {
         projectLoadRef.current = { generation: projectLoadRef.current.generation + 1, owner: null };
+        deletedProjectIds.current.clear();
+        setProjectToDelete(null);
+        setUploadFailure(null);
         homeDashboardSnapshot = null;
         dashboardReturnPosition = null;
-        clearDesignProjects(); setRecentProjects([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false); setCredits(null); setUser(null);
+        clearDesignProjects(); setRecentProjects([]); setProjectListErrors([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false); setCredits(null); setUser(null);
       }
     });
 
     return () => {
       live = false;
-      projectLoadRef.current.generation++;
+      projectLoadRef.current = { generation: projectLoadRef.current.generation + 1, owner: null };
       subscription.unsubscribe();
     };
   }, []);
@@ -887,12 +889,13 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
     }
   };
 
-  const fetchRecentProjects = async (userId) => {
+  const fetchRecentProjects = async (userId, sources = ["standard", "design"]) => {
     if (!userId) return;
     const generation = ++projectLoadRef.current.generation;
     projectLoadRef.current.owner = userId;
-    setIsLoadingProjects(homeDashboardSnapshot?.owner !== userId || homeDashboardSnapshot.projects === null);
-    const isCurrent = () => generation === projectLoadRef.current.generation;
+    setIsLoadingProjects(true);
+    setProjectListErrors(previous => previous.filter(source => !sources.includes(source)));
+    const isCurrent = () => generation === projectLoadRef.current.generation && projectLoadRef.current.owner === userId;
 
     const loadDesignProjects = async () => {
       try {
@@ -911,7 +914,12 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
         // A stale session can fail this request while the paid workspace is live.
         // Upload still requires a fresh successful access check before it starts.
         const capability = access.ok ? await access.json() : null;
-        if (!capability?.enabled || !isCurrent()) return null;
+        if (!capability || !isCurrent()) return null;
+        if (capability.enabled === false) {
+          setDesignExtractAccess(false);
+          return [];
+        }
+        if (!capability.enabled) return null;
         setDesignRefined(Boolean(capability.refinement));
 
         setDesignExtractAccess(true);
@@ -921,7 +929,8 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           // The access endpoint controls tool visibility. Failure to list
           // recent projects must not hide an already authorized tool.
           if (!response.ok) return null;
-          const { projects: page = [] } = await response.json();
+          const { projects: page } = await response.json();
+          if (!Array.isArray(page)) return null;
           projects.push(...page);
           if (page.length < 50) return projects;
         }
@@ -931,8 +940,6 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
         return null;
       }
     };
-    const loadingDesign = loadDesignProjects();
-
     // Only fetch projects from the last 3 days since R2 objects are auto-deleted after 3 days
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
@@ -950,24 +957,26 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           .order("id", { ascending: false })
           .range(offset, offset + 49)
           .abortSignal(signal);
-        if (error || !data) return null;
+        if (error || !Array.isArray(data)) return null;
         projects.push(...data);
         if (data.length < 50) return projects;
       }
       return null;
     };
-    const [data, designProjects] = await Promise.all([
-      loadStandardProjects().catch(() => null),
-      loadingDesign,
-    ]);
-    const { data: { session: currentSession } } = await supabase.auth.getSession();
-    if (!isCurrent() || currentSession?.user?.id !== userId) return;
-    setRecentProjects(previous => {
-      const ordinary = data ?? previous.filter(project => project.trace_type !== "design_extract");
-      const designs = designProjects ?? previous.filter(project => project.trace_type === "design_extract");
-      return [...ordinary, ...designs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-    });
-    setIsLoadingProjects(false);
+    await Promise.all(sources.map(async source => {
+      const load = source === "design" ? loadDesignProjects : loadStandardProjects;
+      const projects = await load().catch(() => null);
+      if (!isCurrent()) return;
+      if (!projects) {
+        setProjectListErrors(previous => [...previous, source]);
+        return;
+      }
+      setRecentProjects(previous => [
+        ...previous.filter(project => (project.trace_type === "design_extract") !== (source === "design")),
+        ...projects.filter(project => !deletedProjectIds.current.has(project.id)),
+      ]);
+    }));
+    if (isCurrent()) setIsLoadingProjects(false);
   };
 
   // ─── Auth Handlers ──────────────────────────────────────────────────────────
@@ -980,9 +989,12 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
 
   const handleLogout = async () => {
     projectLoadRef.current = { generation: projectLoadRef.current.generation + 1, owner: null };
+    deletedProjectIds.current.clear();
+    setProjectToDelete(null);
+    setUploadFailure(null);
     homeDashboardSnapshot = null;
     dashboardReturnPosition = null;
-    setRecentProjects([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false);
+    setRecentProjects([]); setProjectListErrors([]); setDesignExtractAccess(null); setDesignRefined(false); setIsLoadingProjects(false);
     clearDesignProjects();
     await supabase.auth.signOut();
     analytics.reset();
@@ -1042,60 +1054,57 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   };
 
   const deleteProject = async () => {
-    if (!projectToDelete) return;
-    const id = projectToDelete.id;
-    if (projectToDelete.pairDraft) {
-      try {
-        await removePairDraft(id);
-        setProjectToDelete(null);
-      } catch { toast.error("Could not delete the saved draft."); }
-      return;
-    }
-    if (projectToDelete.trace_type === "design_extract") forgetDesignProject(id);
-    setRecentProjects(prev => prev.filter(p => p.id !== id));
-    setProjectToDelete(null);
-    setOpenMenuId(null);
+    if (!projectToDelete || deleteInFlight.current) return;
+    const { id, pairDraft, trace_type } = projectToDelete;
+    const owner = user?.id;
+    deleteInFlight.current = true;
+    setDeletingProject(true);
+    setDeleteError("");
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const response = await fetch(projectToDelete.trace_type === "design_extract" ? `/api/design-extract/${id}` : `/api/project?id=${id}`, {
-        method: "DELETE",
-        headers: token ? { "Authorization": `Bearer ${token}` } : {}
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        throw new Error(data?.error || `Delete failed (${response.status})`);
+      if (pairDraft) {
+        await removePairDraft(id);
+      } else {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id !== owner || !session?.access_token) throw new Error("Sign in again before deleting this project.");
+        const response = await fetch(trace_type === "design_extract" ? `/api/design-extract/${encodeURIComponent(id)}` : `/api/project?id=${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          signal: AbortSignal.timeout(25000),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => null);
+          throw new Error(data?.error || "Couldn’t confirm deletion. Try again.");
+        }
+        if (projectLoadRef.current.owner !== owner) return;
+        deletedProjectIds.current.add(id);
+        if (trace_type === "design_extract") forgetDesignProject(id);
+        setRecentProjects(previous => previous.filter(project => project.id !== id));
       }
+      setProjectToDelete(null);
+      setOpenMenuId(null);
     } catch (err) {
-      console.error("Failed to delete", err);
       analytics.error(err, { area: "project_delete" });
-      toast.error("Project could not be deleted. It has been restored to your list.");
-      fetchRecentProjects(user?.id);
+      if (projectLoadRef.current.owner === owner) setDeleteError(err.name === "TimeoutError"
+        ? "Couldn’t confirm deletion. Try again."
+        : err.message || "Couldn’t delete this project. Try again.");
+    } finally {
+      deleteInFlight.current = false;
+      setDeletingProject(false);
     }
   };
 
   // ─── Upload Logic ───────────────────────────────────────────────────────────
   const handleDesignExtractUpload = async file => {
     if (!designExtractEnabled || !file || isUploading || uploadInFlight.current || requireDesktopTool()) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > resolveImageUploadLimit({ purpose: "design_extract" })) { toast.error("Use PNG, JPG or WebP up to 20 MB."); return; }
-    setIsUploading(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { handleLogin(); return; }
-      setUploadStage("Checking workspace access");
-      const access = await fetch("/api/design-extract?scope=access", { headers: { Authorization: `Bearer ${session.access_token}` } });
-      if (!access.ok) { const result = await safeJson(access, "Could not verify Design Extract access"); throw new Error(result.error || "Design Extract is unavailable. Please retry."); }
-      setUploadStage("Uploading your artwork");
-      const imageUrl = await uploadDesignFile({ file, token: session.access_token });
-      setUploadStage(designRefined ? "Opening Design Refined" : "Opening Design Extract");
-      const response = await fetch("/api/design-extract", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ imageUrl }) });
-      const data = await safeJson(response, "Could not create Design Extract project");
-      if (!response.ok) throw new Error(data.error);
-      seedDesignPreview(session.user.id, { id: data.project.id, trace_type: "design_extract", workspaceMode: data.project.manifest?.workspaceMode, original_image_url: data.project.source_url, width: data.project.manifest?.width, height: data.project.manifest?.height });
-      cacheDesignProject({ project: data.project, job: null });
-      router.push(`/design-extract/${data.project.id}`);
-    } catch (error) { toast.error(error.message || "Could not upload design"); }
-    finally { setIsUploading(false); setUploadStage("Preparing your workspace"); }
+    const purpose = "design_extract";
+    const maxUploadBytes = resolveImageUploadLimit({ purpose });
+    if (!isDashboardImage(file) || file.size > maxUploadBytes) {
+      toast.error(`Use PNG, JPG or WebP up to ${formatUploadLimit(maxUploadBytes)}.`);
+      return;
+    }
+    setShowModal(false);
+    setPendingFile(null);
+    await runProjectUpload({ owner: ownerId, file, requestId: crypto.randomUUID(), purpose, traceType: purpose, maxUploadBytes });
   };
   const handleFileUpload = async (file, isBgRemover = false, mobileTraceType = null) => {
     if (!file || !file.type.startsWith("image/")) return;
@@ -1133,16 +1142,27 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
     setUploadFailure(null);
     setIsUploading(true);
     setUploadStage(attempt.imageUrl ? "Opening workspace" : "Preparing image");
-    let navigating = false;
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session || session.user.id !== attempt.owner) {
         handleLogin();
-        return;
+        throw new Error("Sign in again to continue this upload.");
       }
       const token = session.access_token;
 
-      if (!attempt.imageUrl) {
+      const design = attempt.purpose === "design_extract";
+      if (design && !attempt.imageUrl && !attempt.destination) {
+        setUploadStage("Checking workspace access");
+        const access = await fetch("/api/design-extract?scope=access", {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(20000),
+        });
+        checkUploadRateLimit(access);
+        const data = await safeJson(access, "Could not verify Design Extract access");
+        if (!access.ok || data.enabled !== true) throw new Error(data.error || "Design Extract is unavailable. Try again.");
+        setUploadStage("Uploading artwork");
+        attempt.imageUrl = await uploadDesignFile({ file: attempt.file, token });
+      } else if (!attempt.imageUrl && !attempt.destination) {
         if (!attempt.preparedFile) {
           try {
             attempt.preparedFile = await compressImageClientSide(attempt.file, 2048, 0.85);
@@ -1164,31 +1184,47 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
       }
 
       setUploadStage("Opening workspace");
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          imageUrl: attempt.imageUrl,
-          projectName: attempt.projectName,
-          traceType: attempt.traceType,
-          requestId: attempt.requestId,
-        }),
-        signal: AbortSignal.timeout(25000),
-      });
-      checkUploadRateLimit(response);
-      const data = await safeJson(response, "Project creation failed");
-      if (!response.ok || !data.projectId) throw new Error(data.error || "Project creation failed");
-
-      const workspace = attempt.traceType === "bg_remover" ? "bg-remover" : "workspace";
-      router.push(`/${workspace}/${data.projectId}`);
-      navigating = true;
+      if (!attempt.destination) {
+        const response = await fetch(design ? "/api/design-extract" : "/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            imageUrl: attempt.imageUrl,
+            requestId: attempt.requestId,
+            ...(!design && { projectName: attempt.projectName, traceType: attempt.traceType }),
+          }),
+          signal: AbortSignal.timeout(design ? 65000 : 25000),
+        });
+        checkUploadRateLimit(response);
+        const data = await safeJson(response, "Project creation failed");
+        const id = design ? data.project?.id : data.projectId;
+        if (!response.ok || !id) throw new Error(data.error || "Project creation failed");
+        if (projectLoadRef.current.owner !== attempt.owner) return;
+        if (design) {
+          const { manifest, source_url } = data.project;
+          seedDesignPreview(session.user.id, { id, trace_type: "design_extract", workspaceMode: manifest?.workspaceMode, original_image_url: source_url, width: manifest?.width, height: manifest?.height });
+          cacheDesignProject({ project: data.project, job: null });
+        }
+        const workspace = design ? "design-extract" : attempt.traceType === "bg_remover" ? "bg-remover" : "workspace";
+        attempt.destination = `/${workspace}/${encodeURIComponent(id)}`;
+      }
+      if (projectLoadRef.current.owner !== attempt.owner) return;
+      router.push(attempt.destination);
+      uploadNavigationTimer.current = window.setTimeout(() => {
+        uploadNavigationTimer.current = null;
+        uploadInFlight.current = false;
+        setIsUploading(false);
+        if (projectLoadRef.current.owner === attempt.owner) setUploadFailure({ attempt, retryAt: 0 });
+      }, 12000);
     } catch (error) {
       analytics.error(error, { area: "project_upload", trace_type: attempt.traceType });
-      const retryAt = error.retryAt ?? 0;
-      setRetrySeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
-      setUploadFailure({ attempt, retryAt });
+      if (projectLoadRef.current.owner === attempt.owner) {
+        const retryAt = error.retryAt ?? 0;
+        setRetrySeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
+        setUploadFailure({ attempt, retryAt });
+      }
     } finally {
-      if (!navigating) {
+      if (uploadNavigationTimer.current === null) {
         uploadInFlight.current = false;
         setIsUploading(false);
         setUploadStage("Preparing your workspace");
@@ -1222,9 +1258,9 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
       return;
     }
     if (!user) { setShowLoginModal(true); return; }
-    const maxSizeInMB = 10;
-    if (file.size > maxSizeInMB * 1024 * 1024) {
-      toast.error(`File is too large! Maximum allowed size is ${maxSizeInMB}MB.`);
+    const maxUploadBytes = resolveImageUploadLimit({ purpose: "design_extract" });
+    if (file.size > maxUploadBytes) {
+      toast.error(`File is too large! Maximum allowed size is ${formatUploadLimit(maxUploadBytes)}.`);
       return;
     }
     setPendingFile(file);
@@ -1259,12 +1295,15 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           isReferralProgramEnabled={isReferralProgramEnabled}
           isUploading={isUploading}
           uploadRecovery={activeUploadFailure && {
-            message: activeUploadFailure.retryAt
+            message: activeUploadFailure.attempt.destination
+              ? "Your project is saved. Reopen it to continue."
+              : activeUploadFailure.retryAt
               ? "Upload temporarily paused. Your image is ready to retry."
               : activeUploadFailure.attempt.imageUrl
                 ? "Couldn’t open the workspace. Your image is already uploaded."
                 : "Couldn’t upload the image. Your file is ready to retry.",
             retrySeconds,
+            retryLabel: activeUploadFailure.attempt.destination ? "Open workspace" : "Retry upload",
             onRetry: () => {
               if (Date.now() >= activeUploadFailure.retryAt) runProjectUpload(activeUploadFailure.attempt);
             },
@@ -1303,6 +1342,10 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           projectManager={{
             publicArtworkBase,
             isLoadingProjects,
+            projectListErrors,
+            onRetryProjects: () => {
+              if (!isLoadingProjects && projectListErrors.length) fetchRecentProjects(user.id, projectListErrors);
+            },
             recentProjects: dashboardProjects,
             editingId,
             editValue,
@@ -1343,7 +1386,11 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
               if (!renameInFlight.current) setEditingId(null);
             },
             onSaveRename: saveRename,
-            onConfirmDelete: (event, project) => { event.stopPropagation(); setProjectToDelete(project); },
+            onConfirmDelete: (event, project) => {
+              event.stopPropagation();
+              setDeleteError("");
+              setProjectToDelete(project);
+            },
           }}
         />
       ) : (
@@ -1708,7 +1755,8 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           }}
           onSelectBgRemover={() => {
             if (requireDesktopTool()) return;
-            router.push("/bg-remover");
+            if (pendingFile) handleFileUpload(pendingFile, true);
+            else router.push("/bg-remover");
           }}
           onSelectDesignExtract={() => { if (requireDesktopTool()) return; if (pendingFile) handleDesignExtractUpload(pendingFile); else designFileInputRef.current?.click(); }}
         />
@@ -1782,7 +1830,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
         {/* Delete Confirmation Modal */}
         {projectToDelete && (
           <div className="modal-overlay">
-            <div className="modal-content" style={{ maxWidth: "400px", textAlign: "center" }}>
+            <div className="modal-content" style={{ maxWidth: "400px", textAlign: "center" }} aria-busy={deletingProject}>
               <div className="modal-icon text-danger" style={{ marginBottom: "15px" }}>
                 <Trash2 size={48} weight="duotone" color="#D98484" />
               </div>
@@ -1792,9 +1840,12 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
                   ? "This will permanently remove the draft from this device."
                   : "This will permanently remove the project and its files from the cloud."} This action cannot be undone.
               </p>
+              {deleteError && <p role="alert" style={{ color: "var(--dc-warning)", marginBottom: 12 }}>{deleteError}</p>}
               <div className="modal-actions" style={{ justifyContent: "center" }}>
-                <button className="ui-cancel btn-secondary" onClick={() => setProjectToDelete(null)}>Cancel</button>
-                <button className="btn-primary bg-danger" style={{ backgroundColor: "#ff4444", color: "#fff" }} onClick={deleteProject}>Delete Forever</button>
+                <button className="ui-cancel btn-secondary" onClick={() => setProjectToDelete(null)} disabled={deletingProject}>Cancel</button>
+                <button className="btn-primary bg-danger" style={{ backgroundColor: "#ff4444", color: "#fff" }} onClick={deleteProject} disabled={deletingProject}>
+                  {deletingProject ? "Deleting…" : deleteError ? "Retry delete" : "Delete Forever"}
+                </button>
               </div>
             </div>
           </div>
