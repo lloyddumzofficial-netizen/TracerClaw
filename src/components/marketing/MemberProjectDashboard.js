@@ -81,7 +81,7 @@ export default function MemberProjectDashboard({
 }) {
   const [selectedFilter, setFilter] = useState(returnPosition?.filter ?? "");
   const [query, setQuery] = useState(returnPosition?.query ?? "");
-  const mainColumn = useRef(null);
+  const projectScroll = useRef(null);
   const [initialPosition] = useState(returnPosition);
   const storageKey = `desaynclaw:project-folders:${user.id}`;
   const trashKey = `desaynclaw:project-trash:${user.id}`;
@@ -326,19 +326,19 @@ export default function MemberProjectDashboard({
             <Image src="/new-logo/SVG/emblem.svg" alt="" width={26} height={17} unoptimized priority />
           </a>
           <a className={styles.railCurrent} href="#recent-projects" aria-label="Projects library" title="Projects">
-            <FoldersIcon size={21} weight="light" aria-hidden="true" />
+            <FoldersIcon size={21} weight="regular" aria-hidden="true" />
             <span>Projects</span>
           </a>
           <button type="button" aria-label="Focus project search" title="Search" onClick={() => searchInput.current.focus()}>
-            <MagnifyingGlassIcon size={21} weight="light" aria-hidden="true" />
+            <MagnifyingGlassIcon size={21} weight="regular" aria-hidden="true" />
             <span>Search</span>
           </button>
           <button type="button" aria-label="Tools, open workspace chooser" title="Choose a workspace" onClick={onNewProject} disabled={isUploading}>
-            <ToolboxIcon size={21} weight="light" aria-hidden="true" />
+            <ToolboxIcon size={21} weight="regular" aria-hidden="true" />
             <span>Tools</span>
           </button>
           <button type="button" aria-label="More" title="More" popoverTarget="dashboard-more" onClick={event => positionDashboardMenu(event, 200, 160, true)}>
-            <DotsThreeIcon size={21} weight="light" aria-hidden="true" />
+            <DotsThreeIcon size={21} weight="regular" aria-hidden="true" />
             <span>More</span>
           </button>
           <div id="dashboard-more" popover="auto" className={`${styles.supportPopover} ${styles.morePopover}`} data-home-native-scroll role="group" aria-labelledby="dashboard-more-title">
@@ -354,10 +354,10 @@ export default function MemberProjectDashboard({
             </a>
           </div>
           <div className={styles.railFooter}>
-            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><CornersOutIcon size={21} weight="light" aria-hidden="true" /><span>Upscale</span></button>
-            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={21} weight="light" aria-hidden="true" /><span>Tutorial</span></button>
-            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={21} weight="light" aria-hidden="true" /><span>Refer</span></button>}
-            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={21} weight="light" aria-hidden="true" /><span>Log out</span></button>
+            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><CornersOutIcon size={21} weight="regular" aria-hidden="true" /><span>Upscale</span></button>
+            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={21} weight="regular" aria-hidden="true" /><span>Tutorial</span></button>
+            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={21} weight="regular" aria-hidden="true" /><span>Refer</span></button>}
+            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={21} weight="regular" aria-hidden="true" /><span>Log out</span></button>
           </div>
         </div>
 
@@ -400,7 +400,7 @@ export default function MemberProjectDashboard({
                 <span className={styles.navCount} aria-hidden="true">{expiringCount}</span>
               </button>
             </nav>
-            <nav className={styles.navigation} aria-label="Project workspaces">
+            <nav className={`${styles.navigation} ${styles.workspaceNavigation}`} aria-label="Project workspaces">
               <p className={styles.navLabel}>Workspaces</p>
               {WORKSPACE_FILTERS.map(({ id, label, icon: Icon }) => (
                 <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
@@ -495,7 +495,7 @@ export default function MemberProjectDashboard({
             )}
           </nav>
           </div>
-          <DashboardVideoGuides ready={!projectManager.isLoadingProjects || projectManager.recentProjects.length > 0} />
+          <DashboardVideoGuides />
         </div>
       </aside>
 
@@ -517,7 +517,7 @@ export default function MemberProjectDashboard({
         </a>
       </div>
 
-      <div ref={mainColumn} className={styles.mainColumn} data-home-native-scroll>
+      <div className={styles.mainColumn}>
       <div className={styles.content}>
         <header className={styles.header}>
           <h1>Projects</h1>
@@ -613,12 +613,12 @@ export default function MemberProjectDashboard({
           {...projectManager}
           returnPosition={initialPosition}
           onRestorePosition={onRestorePosition}
-          scrollContainer={mainColumn}
+          scrollContainer={projectScroll}
           onNavigate={(project, workspace, position) => projectManager.onNavigate(project, workspace, {
             ...position,
             filter,
             query,
-            scrollTop: mainColumn.current?.scrollTop ?? 0,
+            scrollTop: projectScroll.current?.scrollTop ?? 0,
             pageScroll: window.scrollY,
           })}
           recentProjects={projects}

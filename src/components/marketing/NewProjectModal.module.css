@@ -12,12 +12,11 @@
   padding: 16px;
   border: 1px solid #333333;
   border-radius: 10px;
-  background: #111315;
+  background: var(--card-surface, #111315);
   color: #f4f4f1;
   text-align: left;
   cursor: var(--dc-cursor-pointer, pointer);
-  box-shadow: 0 0 0 rgba(0, 0, 0, 0);
-  transition: transform 380ms var(--card-ease), box-shadow 380ms var(--card-ease), border-color 220ms ease, background-color 220ms ease;
+  transition: transform 260ms var(--card-ease), box-shadow 260ms ease, border-color 180ms ease, background-color 180ms ease;
 }
 
 .categoryCard:focus-visible {
@@ -28,14 +27,13 @@
 .artwork {
   margin: 0 0 13px;
   zoom: .46;
-  transform: perspective(640px) translateY(0) rotateX(0) rotateY(0) scale(1);
-  transform-origin: 50% 65%;
   pointer-events: none;
-  transition: transform 520ms var(--card-ease);
+  transition: transform 320ms var(--card-ease);
 }
 
 .cardCopy {
   flex: 1;
+  transition: transform 240ms var(--card-ease);
 }
 
 .cardTitle {
@@ -79,25 +77,31 @@
 @media (hover: hover) and (pointer: fine) {
   .categoryCard:hover {
     z-index: 1;
-    background: #17191a;
+    border-color: color-mix(in srgb, #333333 75%, #929591);
+    background-color: color-mix(in srgb, #1A1C1E 95%, #F4F4F1);
   }
-
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .categoryCard:active { transform: translateY(-2px); }
-  .categoryCard:active .artwork {
-    transform: perspective(640px) translateY(-1px) rotateX(2deg) rotateY(-2deg) scale(1.01);
+  .categoryCard:hover {
+    transform: translateY(-2px) scale(1.012);
+    box-shadow: 0 8px 18px rgb(11 11 11 / 36%);
   }
+  .categoryCard:hover .artwork { transform: scale(1.035); }
+  .categoryCard:hover .cardCopy {
+    transform: translateY(-5px);
+    transition: transform 360ms cubic-bezier(.25, 1.65, .45, 1);
+  }
+  .categoryCard:hover .cardAction svg { transform: translateX(3px); }
+  .categoryCard:hover:active { transform: scale(1.003); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .categoryCard,
   .artwork,
-
+  .cardCopy,
   .cardAction,
   .cardAction svg { transition: none; }
-  .artwork { transform: none; }
 }
 .dialog {
   font-family: var(--font-manrope), "Segoe UI", Arial, sans-serif;
@@ -239,7 +243,7 @@
 }
 .categoryCard { border-width: 2px; }
 .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) {
-  background-color: #1A1C1E;
+  --card-surface: #1A1C1E;
 }
 .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) .artwork {
   zoom: .52;
@@ -263,9 +267,19 @@
   }
   .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) .artwork {
     grid-row: 1 / 3;
-    align-self: center;
+    align-self: stretch;
+    width: clamp(82px, 8.5vw, 112px);
+    height: auto;
     margin: 0;
-    zoom: .63;
+    border-radius: 10px;
+    zoom: 1;
+  }
+  .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) .artwork svg {
+    width: 58px;
+    height: 58px;
+  }
+  .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) .cardTitle {
+    font-size: 16px;
   }
   .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) .cardAction {
     justify-self: start;

@@ -406,6 +406,15 @@ export default function RecentProjects({
   function renderProjects(projects, inDialog = false) {
     const uncertain = inDialog ? incomplete : viewIncomplete;
     if (!projects.length && uncertain && !term) return null;
+    if (!inDialog && !isLoadingProjects && !incomplete && !recentProjects.length && !term && !filter && !activeFolder) {
+      return (
+        <div className={styles.firstProject}>
+          <div className={styles.firstProjectEmblem} aria-hidden="true" />
+          <h3>No projects detected</h3>
+          <p>Select <strong>New Project</strong> to choose a workspace and add your artwork.</p>
+        </div>
+      );
+    }
     const emptyMessage = term ? (uncertain ? "No matches in loaded projects." : "No projects match your search.")
       : filter === "favorites" && !inDialog
       ? "Star a project to add it to Favorites."
@@ -567,7 +576,7 @@ export default function RecentProjects({
   }
 
   return (
-    <section ref={library} id="recent-projects" className="recent-projects" aria-labelledby="recent-projects-title" aria-busy={loading}>
+    <section ref={library} id="recent-projects" className={`recent-projects ${styles.library}`} aria-labelledby="recent-projects-title" aria-busy={loading}>
       {!expanded && <span className={styles.screenReader} role="status">{moveMessage}</span>}
       <div className={styles.libraryBar}>
         <div className={styles.libraryStart}>
@@ -619,22 +628,24 @@ export default function RecentProjects({
           }}>Restore all</button>}
         </div>
       )}
-      {loading ? (
-        <div className={`recent-grid ${styles.projects}`} data-view={view} aria-hidden="true">
-          {Array.from({ length: SKELETON_COUNT }, (_, index) => (
-            <div className={`recent-card skeleton-card ${styles.card}`} key={index}>
-              <div className={styles.openCard}>
-                <span className={`recent-thumb ${styles.thumbnail}`} />
-                <span className={styles.details}>
-                  <span className={styles.skeletonLine} />
-                  <span className={styles.skeletonLine} />
-                  <span className={styles.expiry}><span className={styles.skeletonLine} /></span>
-                </span>
+      <div ref={scrollContainer} className={styles.projectScroll} data-home-native-scroll data-project-scroll>
+        {loading ? (
+          <div className={`recent-grid ${styles.projects}`} data-view={view} aria-hidden="true">
+            {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+              <div className={`recent-card skeleton-card ${styles.card}`} key={index}>
+                <div className={styles.openCard}>
+                  <span className={`recent-thumb ${styles.thumbnail}`} />
+                  <span className={styles.details}>
+                    <span className={styles.skeletonLine} />
+                    <span className={styles.skeletonLine} />
+                    <span className={styles.expiry}><span className={styles.skeletonLine} /></span>
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      ) : renderProjects(filtered)}
+            ))}
+          </div>
+        ) : renderProjects(filtered)}
+      </div>
 
       <dialog id="all-projects-dialog" ref={projectsDialog} className={`${styles.dialog} ${styles.libraryDialog}`} data-home-native-scroll
         aria-labelledby="all-projects-title" onClose={event => { setExpanded(false); setOpenMenuId(null); onCancelEditing(event); }}>

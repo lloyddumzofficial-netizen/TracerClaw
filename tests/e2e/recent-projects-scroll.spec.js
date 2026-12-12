@@ -211,12 +211,30 @@ test('dashboard distinguishes a failed project list from an empty one', async ({
   await page.route('**/api/design-extract?scope=access', route => route.fulfill({ status: 500, json: { error: 'Failed' } }));
   await page.reload();
   await expect(page.getByText('Couldn’t load your projects.')).toBeVisible();
-  const empty = page.getByText('Your projects will appear here after you add an image.');
+  const empty = page.getByRole('heading', { name: 'No projects detected' });
   await expect(empty).toHaveCount(0);
   recover = true;
   await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: false } }));
   await page.getByRole('button', { name: 'Retry projects' }).click();
   await expect(empty).toBeVisible();
+  await page.getByRole('button', { name: 'Favorites', exact: true }).click();
+  await expect(empty).toHaveCount(0);
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.getByRole('button', { name: 'New Project', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Choose a workspace' })).toBeVisible();
+});
+
+test('All projects shows the branded empty state when every project is in Trash', async ({ page }) => {
+  await page.evaluate(() => {
+    const ids = Array.from({ length: 18 }, (_, index) => `project-${index}`);
+    localStorage.setItem('desaynclaw:project-trash:projects-scroll-user', JSON.stringify(ids));
+  });
+  await page.reload();
+  const empty = page.getByRole('heading', { name: 'No projects detected' });
+  await expect(empty).toBeVisible();
+  await page.getByRole('navigation', { name: 'Trash navigation' }).getByRole('button', { name: 'Trash' }).click();
+  await expect(empty).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Trash' }).locator('.recent-card')).toHaveCount(18);
 });
 
 test('Design Extract keeps a large selected file through cooldown and project creation retry', async ({ page }) => {
@@ -312,16 +330,51 @@ test('a narrow desktop window can open the workspace chooser', async ({ page }) 
   await expect(page.getByRole('dialog', { name: 'Choose a workspace' })).toBeVisible();
 });
 
-test('the sidebar uses the guide poster with reduced motion enabled', async ({ page }) => {
+test('the sidebar autoplays guides with reduced motion and data saver enabled', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+  });
   await page.reload();
   await expect(page.locator('.recent-card').filter({ hasText: 'Artwork 0' })).toBeVisible();
-  const video = page.getByRole('region', { name: 'Video guides' }).locator('video');
+  const guides = page.getByRole('region', { name: 'Video guides' });
+  const video = guides.locator('video');
   await expect(video).toHaveAttribute('poster', /sidebar\/modal-video-for-garment\.jpg/);
-  await expect(video).not.toHaveAttribute('src', /.+/);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(video).toHaveAttribute('src', /sidebar\/modal-video-for-garment\.mp4/);
   await expect.poll(() => video.evaluate(player => player.currentTime)).toBeGreaterThan(0);
+  await expect(guides.getByRole('button', { name: 'Play guide' })).toHaveCount(0);
+});
+
+test('a pending project list still allows the user to start a blocked video guide', async ({ page }) => {
+  const projects = '/rest/v1/projects';
+  let releaseProjects;
+  const pending = new Promise(resolve => { releaseProjects = resolve; });
+  await page.route(url => url.pathname === projects, async route => {
+    await pending;
+    await route.fulfill({ json: [] });
+  });
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    let blockNextGuidePlay = true;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes('/video_marketing/sidebar/') && blockNextGuidePlay) {
+        blockNextGuidePlay = false;
+        return Promise.reject(new DOMException('Autoplay is blocked', 'NotAllowedError'));
+      }
+      return play.call(this);
+    };
+  });
+
+  try {
+    await page.reload();
+    await expect(page.getByText('Loading projects…')).toBeVisible();
+    const guides = page.getByRole('region', { name: 'Video guides' });
+    await guides.getByRole('button', { name: 'Play guide' }).click();
+    await expect.poll(() => guides.locator('video').evaluate(player => player.currentTime)).toBeGreaterThan(0);
+    await expect(guides.getByRole('button', { name: 'Play guide' })).toHaveCount(0);
+  } finally {
+    releaseProjects();
+  }
 });
 
 test('sidebar fits on a laptop and advances video guides without player controls', async ({ page }) => {
@@ -367,9 +420,18 @@ test('All Projects scrolls without moving the dashboard behind it', async ({ pag
 test('browser Back restores the project list scroll and focuses the opened card', async ({ page }) => {
   await page.getByRole('button', { name: 'List view' }).click();
   const card = page.getByRole('button', { name: /Artwork 15/ });
-  const scroll = page.locator('[data-home-native-scroll]').filter({ has: page.getByRole('heading', { name: 'Projects', exact: true }) });
-  await card.scrollIntoViewIfNeeded();
+  const scroll = page.locator('[data-project-scroll]');
   const scrollTop = () => scroll.evaluate(element => element.scrollTop);
+  const header = page.getByRole('heading', { name: 'Projects', exact: true });
+  const filters = page.getByRole('group', { name: 'Library filters' });
+  const headerBeforeScroll = await header.boundingBox();
+  const filtersBeforeScroll = await filters.boundingBox();
+  await scroll.locator('.recent-card').first().hover();
+  await page.mouse.wheel(0, 260);
+  await expect.poll(scrollTop).toBeGreaterThan(0);
+  expect(await header.boundingBox()).toEqual(headerBeforeScroll);
+  expect(await filters.boundingBox()).toEqual(filtersBeforeScroll);
+  await card.scrollIntoViewIfNeeded();
   const before = await scrollTop();
   expect(before).toBeGreaterThan(0);
   await card.press('Enter');
@@ -433,7 +495,13 @@ test('dashboard project cards wrap and can be scrolled to on desktop and mobile'
   for (const width of [1920, 1366, 390]) {
     await page.setViewportSize({ width, height: 760 });
     const first = await cards.first().boundingBox();
-    if (width > 660) expect(first.width).toBeCloseTo(220);
+    if (width > 660) expect(first.width).toBeGreaterThanOrEqual(220);
+    const remainingSpace = await cards.evaluateAll(elements => {
+      const [first, ...rest] = elements.map(element => element.getBoundingClientRect());
+      const rightEdge = Math.max(first.right, ...rest.filter(box => Math.abs(box.top - first.top) < 1).map(box => box.right));
+      return elements[0].parentElement.getBoundingClientRect().right - rightEdge;
+    });
+    expect(Math.abs(remainingSpace)).toBeLessThan(1);
     const preview = await cards.first().locator('.recent-thumb').boundingBox();
     expect(preview.width / preview.height).toBeCloseTo(1.6);
     const last = await cards.last().boundingBox();

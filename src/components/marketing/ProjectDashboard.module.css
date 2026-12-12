@@ -198,14 +198,21 @@
   min-height: 46px;
   margin-top: 2px;
   padding-inline: 8px;
-  border: 2px solid var(--divider);
   border-radius: 6px;
-  background: var(--control);
+  background: color-mix(in srgb, var(--control) 70%, var(--surface));
   color: var(--foreground);
   font-weight: 650;
   text-decoration: none;
 }
-.driveExternal { margin-inline-start: auto; color: var(--muted); }
+.driveExternal {
+  box-sizing: content-box;
+  margin-inline-start: auto;
+  padding: 3px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.driveLink:is(:hover, :focus-visible) .driveExternal { color: var(--foreground); }
 .driveCopy { display: grid; min-width: 0; padding-block: 4px; line-height: 1.3; }
 .driveAccount { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; }
 .navLabel { margin: 0 9px 4px; color: var(--muted); font-size: 11px; font-weight: 700; }
@@ -216,7 +223,13 @@
 .folderActions { display: flex; align-items: center; gap: 4px; }
 .folderActions button { min-height: 30px; padding-inline: 6px; font-size: 12px; }
 .folderEmpty { display: grid; justify-items: center; gap: 7px; margin: 4px 0; padding: 12px 8px 7px; border-radius: 8px; background: var(--control); color: var(--muted); text-align: center; font-size: 11px; }
-.folderEmpty button { color: var(--foreground); font-weight: 650; }
+.navigation .folderEmpty > button {
+  padding-inline: 12px;
+  border: 2px solid var(--divider);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-weight: 650;
+}
 .folderForm { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 3px 5px; }
 .folderForm input { width: 100%; min-width: 0; padding: 5px; border: 2px solid var(--divider); border-radius: 6px; background: var(--surface); color: var(--foreground); }
 .createFolderForm {
@@ -309,13 +322,15 @@
 .videoGuides figure { margin: 0; overflow: hidden; border-radius: 7px; background: var(--control); }
 .videoGuides video { display: block; width: 100%; height: clamp(78px, 13dvh, 132px); object-fit: cover; }
 .videoGuides figcaption { padding: 4px 8px; font-size: 11px; font-weight: 650; }
+.videoGuides figcaption button { float: inline-end; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 @media (min-width: 661px) {
   .shell { height: 100dvh; grid-template-rows: minmax(0, 1fr); }
   .sidebar { align-self: stretch; min-height: 0; }
-  .mainColumn { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .mainColumn { min-height: 0; overflow: clip; }
   .sidePanel { display: grid; align-content: space-between; padding-block: 10px; }
   .workspace { margin-bottom: 6px; padding-bottom: 6px; }
   .navigation { gap: 0; }
+  .navigation.workspaceNavigation { row-gap: 6px; }
   .navigation :is(button, .driveLink) { min-height: 31px; }
   .navigation + .navigation, .navigation.trashNav, .folders { margin-top: 6px; padding-top: 5px; }
   .navigationGroups > .navigation + .navigation { margin-top: 11px; padding-top: 8px; }
@@ -328,7 +343,9 @@
 }
 @media (min-width: 661px) and (max-height: 740px) {
   .sidePanel { padding-block: 7px; }
+  .navigation.workspaceNavigation { row-gap: 2px; }
   .sidePanel .navigation :is(button, .driveLink) { min-height: 26px; }
+  .sidePanel .workspaceNavigation > button { min-height: 24px; }
   .navigation + .navigation, .navigation.trashNav, .folders { margin-top: 4px; padding-top: 4px; }
   .navigationGroups > .navigation + .navigation { margin-top: 7px; padding-top: 6px; }
   .folderEmpty { gap: 3px; padding-block: 5px 3px; }
@@ -342,6 +359,7 @@
   .rail > :is(a:not(.railBrand), button), .railFooter > button { height: clamp(24px, 8dvh, 34px); gap: 1px; }
   .rail :is(a, button) svg { width: 16px; height: 16px; }
   .sidePanel { padding-block: 4px; }
+  .navigation.workspaceNavigation { row-gap: 1px; }
   .navigationGroups nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .navigationGroups .navLabel { grid-column: 1 / -1; margin-bottom: 0; }
   .navigationGroups nav button { padding-inline: 4px; gap: 4px; white-space: normal; font-size: 11px; line-height: 1.2; }
@@ -349,6 +367,7 @@
   .folders > .folderRow:nth-of-type(n + 3) { display: none; }
   .folders .folderEmpty { display: none; }
   .sidePanel .navigation :is(button, .driveLink) { min-height: 25px; }
+  .sidePanel .workspaceNavigation > button { min-height: 24px; }
   .navigation + .navigation, .navigation.trashNav, .folders { margin-top: 4px; padding-top: 3px; }
   .navigationGroups > .navigation + .navigation { margin-top: 5px; padding-top: 4px; }
   .videoGuides { margin-top: 4px; }
@@ -356,6 +375,19 @@
   .driveCopy { padding-block: 1px; }
 }
 .content { width: 100%; min-width: 0; max-width: 1590px; margin: 0 auto; padding: 26px clamp(20px, 2.25vw, 36px) 46px; }
+@media (min-width: 661px) {
+  .content { height: 100%; box-sizing: border-box; padding-bottom: 0; }
+  .content, .library { display: flex; flex-direction: column; }
+  .content > :not(.library), .library > :not(.projectScroll) { flex-shrink: 0; }
+  .library, .projectScroll { flex: 1; min-height: 0; }
+  .projectScroll {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 32px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--divider) transparent;
+  }
+}
 .announcement {
   grid-area: update;
   justify-self: center;
@@ -494,6 +526,13 @@
   color: var(--foreground);
 }
 .search input::placeholder { color: var(--muted); }
+.shell .search input:focus {
+  border-color: color-mix(in srgb, var(--divider) 52%, var(--muted));
+  outline: none;
+}
+@media (forced-colors: active) {
+  .shell .search input:focus-visible { outline: 2px solid Highlight; }
+}
 
 .libraryBar {
   display: flex;
@@ -571,7 +610,7 @@
   color: var(--foreground);
 }
 
-.projects { display: grid; grid-template-columns: repeat(auto-fill, min(100%, 220px)); align-content: start; gap: 16px; }
+.projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); align-content: start; gap: 16px; }
 .shell .card {
   position: relative;
   min-width: 0;
@@ -756,6 +795,24 @@
 .card:global(.skeleton-card) .expiry { min-height: 20.5px; }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 160px; color: var(--muted); }
 .empty > span { display: flex; align-items: center; gap: 8px; }
+.firstProject {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(310px, 49dvh, 460px);
+  padding: 24px 12px;
+  text-align: center;
+}
+.firstProjectEmblem {
+  width: clamp(108px, 13vw, 156px);
+  aspect-ratio: 122.82 / 79.08;
+  margin-bottom: 22px;
+  background: color-mix(in srgb, var(--divider) 88%, var(--muted));
+  mask: url("/new-logo/SVG/emblem.svg") center / contain no-repeat;
+}
+.firstProject h3 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); font-weight: 750; letter-spacing: -.025em; }
+.firstProject p { margin: 6px 0 0; color: var(--muted); }
 
 .dialog {
   margin: auto;

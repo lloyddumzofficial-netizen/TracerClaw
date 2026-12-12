@@ -328,10 +328,33 @@ test("workspace chooser supports keyboard selection, trapped focus and Escape", 
   const trigger = dashboard.getByRole("button", { name: "New Project", exact: true });
   await trigger.press("Enter");
   const chooser = page.getByRole("dialog", { name: "Choose a workspace" });
-  await expect(chooser.getByRole("button", { name: "Garment Extract", exact: true })).toBeFocused();
+  const garment = chooser.getByRole("button", { name: "Garment Extract", exact: true });
+  const design = chooser.getByRole("button", { name: "Design Extract", exact: true });
+  await expect(garment).toBeFocused();
+  for (const card of [garment, design]) {
+    const artwork = await card.locator("[data-tool-thumbnail]").boundingBox();
+    const title = await card.getByRole("heading").boundingBox();
+    const action = await card.getByText("Open workspace").boundingBox();
+    expect(Math.abs(artwork.y - title.y)).toBeLessThan(1);
+    expect(Math.abs(artwork.y + artwork.height - action.y - action.height)).toBeLessThan(1);
+  }
+  const resting = await garment.boundingBox();
+  const neighbor = await design.boundingBox();
+  const copy = garment.getByRole("heading", { name: "Garment Extract" }).locator("..");
+  await expect(copy).toHaveCSS("transform", "none");
+  await garment.hover();
+  await expect.poll(async () => (await garment.boundingBox()).width).toBeGreaterThan(resting.width);
+  await expect(copy).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -5)");
+  expect(await design.boundingBox()).toEqual(neighbor);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(garment).toHaveCSS("transform", "none");
+  await expect(copy).toHaveCSS("transform", "none");
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await chooser.screenshot({ path: "scratch/workspace-icons-refined.png" });
   await page.keyboard.press("Tab");
-  await expect(chooser.getByRole("button", { name: "Design Extract", exact: true })).toBeFocused();
+  await expect(design).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(chooser.getByRole("button", { name: "Logo Vectorizer", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
