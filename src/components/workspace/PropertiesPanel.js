@@ -33,16 +33,6 @@ import panelStyles from "./PropertiesPanel.module.css";
 
 const GOOGLE_DRIVE_RECONNECT_REQUIRED = "GOOGLE_DRIVE_RECONNECT_REQUIRED";
 
-const GARMENT_AGENT = {
-  name: "Maya", number: "01", role: "Panel extraction",
-  label: "Maya, your garment panel agent",
-  headline: ["Clean panels.", "Ready to produce."],
-  description: "Maya isolates garment artwork while preserving the shapes, colors, and layout you designed.",
-  image: "/tool-agent-cutouts/yellow-v2/01-garment-agent.png",
-};
-
-
-
 /* ─── Component ───────────────────────────────────────────────────────────── */
 const PropertiesPanel = memo(function PropertiesPanel({
   project,
@@ -115,7 +105,6 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isLogoWorkspace = project?.trace_type === "logo";
   const completeDesign = isCompleteDesignProject(project);
-  const agent = isPatternWorkspace ? GARMENT_AGENT : null;
 
   const standardPlan = getTraceResumePlan(project, "standard");
   const precisionPlan = getTraceResumePlan(project, "precision");
@@ -132,7 +121,11 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const canUsePaletteStudio = hasSvg;
   const showPrintingGuide = hasSvg || outputUnavailable;
   const checklistTitle = showPrintingGuide ? "Before printing" : "Before tracing";
-  const checklistItems = isLogoWorkspace
+  const checklistItems = isPatternWorkspace
+    ? showPrintingGuide
+      ? ["Check details at print size.", "Check the edges where the pattern repeats."]
+      : ["Keep the full repeat inside the crop.", "Line up the crop with the pattern edges."]
+    : isLogoWorkspace
     ? showPrintingGuide
       ? ["Check small lettering and fine lines at print size.", "Verify the logo’s proportions before exporting."]
       : ["Keep the full logo inside the crop.", "Leave a small margin around the outer edges."]
@@ -140,6 +133,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
       ? ["Check details at print size.", "Check fit on your panel template."]
       : ["Keep the full design inside the crop.", completeDesign ? "Leave room around fine details." : "Leave room around small text and thin lines."];
   const showPsdExport = Boolean(onDownloadPsd || outputUnavailable);
+  const brandedActions = isPatternWorkspace || showPsdExport;
 
   const cropWarningCopy = isPatternWorkspace
     ? "Crop to the exact artwork boundary before retracing."
@@ -578,20 +572,20 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <AlertCircle size={14} color="#A3A3A3" style={{ flexShrink: 0, marginTop: "1px" }} /><span>{cropWarningCopy}</span>
         </div>}
 
-        <div className={showPsdExport || completeDesign ? panelStyles.artworkActions : undefined}>
+        <div className={brandedActions || completeDesign ? panelStyles.artworkActions : undefined}>
         {completeDesign && !outputUnavailable && <button data-ai-outline className={`pp-svg-btn ${aiOutlineStyles.outline}`} onClick={onOpenArtworkEditor}
           disabled={isBusy || !artworkEditingEnabled || !project?.generated_image_url || project.generated_image_url === "REFUNDED"}
           title={!project?.generated_image_url || project.generated_image_url === "REFUNDED" ? "Available after flat extraction finishes" : !artworkEditingEnabled ? "Artwork editing is not enabled for this account yet" : isBusy ? "Wait for processing to finish" : "Select areas and edit your extracted artwork"}>
           <span className={`pp-edit-artwork-label ${aiOutlineStyles.label}`}><ImagePlus size={16} /> Edit artwork</span>
         </button>}
         {/* Export as SVG */}
-        <button className={`pp-svg-btn${showPsdExport ? ` ${panelStyles.exportFormat}` : ""}`}
+        <button className={`pp-svg-btn${brandedActions ? ` ${panelStyles.exportFormat}` : ""}`}
           onClick={event => handleDownloadClick("svg", onDownloadSvg, event.currentTarget)}
           disabled={outputUnavailable || !project?.svg_url || !!downloading}
-          style={completeDesign || showPsdExport ? undefined : { marginBottom: "6px" }}>
+          style={completeDesign || brandedActions ? undefined : { marginBottom: "6px" }}>
           {downloading === "svg"
             ? <span className="pp-spin"><Loader2 size={16} /></span>
-            : showPsdExport ? <span className={panelStyles.exportMarks} aria-hidden="true">
+            : brandedActions ? <span className={panelStyles.exportMarks} aria-hidden="true">
               <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-illustrator.svg" width={20} height={20} alt="" /></span>
               <span className={panelStyles.exportMark}><Image src="/brand-logos/coreldraw-color.png" width={20} height={20} alt="" /></span>
             </span> : <Download size={16} />}
@@ -615,7 +609,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
             onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
             disabled={outputUnavailable || !project?.original_image_url || !!downloading}>
             {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span>
-              : showPsdExport ? <ArchiveMark /> : <FileZipIcon size={15} aria-hidden="true" />}
+              : brandedActions ? <ArchiveMark /> : <FileZipIcon size={15} aria-hidden="true" />}
             <span>Download ZIP</span>
           </button>
           <button className="pp-sec"
@@ -635,14 +629,14 @@ const PropertiesPanel = memo(function PropertiesPanel({
             onClick={onOpenPalettePreview}
             disabled={outputUnavailable || !project?.svg_url}
             title={canUsePaletteStudio ? "Open Palette Studio" : "Generate SVG first"}>
-            {showPsdExport ? <PaletteMark /> : <Palette size={15} aria-hidden="true" />}
+            {brandedActions ? <PaletteMark /> : <Palette size={15} aria-hidden="true" />}
             <span>Palette preview</span>
           </button>
           <button className="pp-sec"
             aria-label="Before / After Compare"
             onClick={onOpenCompare}
             disabled={outputUnavailable || !project?.svg_url}>
-            {showPsdExport ? <CompareMark /> : <SplitSquareHorizontal size={15} aria-hidden="true" />}
+            {brandedActions ? <CompareMark /> : <SplitSquareHorizontal size={15} aria-hidden="true" />}
             <span>Compare results</span>
           </button>
         </div>
@@ -678,7 +672,6 @@ const PropertiesPanel = memo(function PropertiesPanel({
         )}
       </div>
 
-      {!agent && (
         <div className={panelStyles.printChecklistSlot}>
           <aside className={panelStyles.printChecklist} data-print-ready={showPrintingGuide || undefined} aria-label={checklistTitle}>
             <h3><ListChecks size={15} aria-hidden="true" /> {checklistTitle}</h3>
@@ -691,28 +684,6 @@ const PropertiesPanel = memo(function PropertiesPanel({
           </aside>
           {!showPrintingGuide && <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>}
         </div>
-      )}
-      {agent && <aside className="pp-agent-card" aria-label={agent.label}>
-        <div className="pp-agent-card-copy">
-          <div className="pp-agent-identity">
-            <span>{agent.number}</span>
-            <div>
-              <b>{agent.name}</b>
-              <small>{agent.role}</small>
-            </div>
-          </div>
-          <strong className="pp-agent-headline">{agent.headline[0]}<br />{agent.headline[1]}</strong>
-          <p>{agent.description}</p>
-        </div>
-        <div className="pp-agent-portrait" aria-hidden="true">
-          <Image
-            src={agent.image}
-            alt=""
-            fill
-            sizes="150px"
-          />
-        </div>
-      </aside>}
       </div>
 
     </aside>

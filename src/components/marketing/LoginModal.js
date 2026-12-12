@@ -9,6 +9,7 @@ import { XIcon as X, ShieldCheckIcon as ShieldCheck, CircleNotchIcon as Loader2,
 import { toast } from "@/components/ui/Toast";
 import { Turnstile } from '@marsidev/react-turnstile';
 import { analytics } from "@/lib/analytics";
+import { GOOGLE_HOME_PENDING_KEY, GOOGLE_HOME_PENDING_MS } from "@/lib/homeViewHint";
 
 const LoginModal = memo(function LoginModal({ show, onClose, supabase, returnFocusRef }) {
   const [email, setEmail] = useState("");
@@ -158,6 +159,9 @@ const LoginModal = memo(function LoginModal({ show, onClose, supabase, returnFoc
       if (trialEnabled && result.trialVerification !== 'ready') {
         toast.info('Google sign-in will continue. Free trial verification is temporarily unavailable.');
       }
+      try {
+        sessionStorage.setItem(GOOGLE_HOME_PENDING_KEY, String(Date.now() + GOOGLE_HOME_PENDING_MS));
+      } catch {}
       window.location.assign(result.url);
     } catch (err) {
       analytics.error(err, { area: "google_login" });

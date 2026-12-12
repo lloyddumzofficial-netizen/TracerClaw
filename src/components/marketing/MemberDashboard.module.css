@@ -1,6 +1,22 @@
 .returning {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
   min-height: 100dvh;
   background: #0B0B0B;
+  color: #929591;
+  font: 650 13px/1.4 var(--font-manrope), sans-serif;
+}
+.sessionPending { display: none; }
+:global(html[data-member-home-pending="true"]) .sessionPending {
+  display: grid;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+}
+@media (prefers-reduced-motion: reduce) {
+  .returning :global(.logo-loader-path) { animation: none !important; stroke-dashoffset: 0; }
 }
 
 .dropZone {

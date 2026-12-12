@@ -31,6 +31,30 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => document.fonts.ready);
 });
 
+test('Google sign-in return shows the opening screen instead of the homepage before hydration', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.removeItem('desaynclaw:member-home');
+    sessionStorage.setItem('desaynclaw:google-home-pending', String(Date.now() + 60_000));
+  });
+  let releaseScripts;
+  const scripts = new Promise(resolve => { releaseScripts = resolve; });
+  await page.route('**/_next/static/chunks/*.js', async route => {
+    await scripts;
+    await route.fallback();
+  });
+  const loader = page.getByText('Opening your workspace', { exact: true });
+  try {
+    await page.reload({ waitUntil: 'commit' });
+    await expect(loader).toBeVisible();
+    await expect(page.locator('.has-guest-home')).toBeHidden();
+  } finally {
+    releaseScripts();
+  }
+  await expect(page.getByRole('region', { name: 'Project dashboard' })).toBeVisible();
+  await expect(loader).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('desaynclaw:google-home-pending'))).toBeNull();
+});
+
 test('PSD update fits beside the dashboard title or below it on narrow screens', async ({ page }) => {
   const update = page.getByLabel('PSD export announcement');
   const header = update.locator('..');

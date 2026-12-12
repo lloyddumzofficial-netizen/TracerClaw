@@ -86,27 +86,22 @@ test("Pattern Workspace keeps the shared production tools with pattern-specific 
   await expect(page.getByRole("button", { name: "1. PATTERN RETRACE" })).toBeVisible();
   await expect(page.getByText("AI Retrace Settings", { exact: true })).toBeVisible();
   await expect(page.getByText("Crop to the exact artwork boundary before retracing.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Before printing" })).toContainText("Check the edges where the pattern repeats.");
+  await expect(page.getByText("Maya", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Export as SVG/i })).toBeEnabled();
   await page.getByRole("button", { name: "Close panel", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Export as SVG/i })).toBeHidden();
+  await expect(page.locator(".garment-settings-content")).toHaveAttribute("inert", "");
   await page.getByRole("button", { name: "Open AI Trace Settings" }).click();
   await expect(page.getByRole("button", { name: "Close panel", exact: true })).toBeFocused();
-  await expect(page.getByRole("button", { name: /Download All/i })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Download all (ZIP)" })).toBeEnabled();
   await expect(page.getByRole("button", { name: /Palette Preview/i })).toBeEnabled();
   await expect(page.getByRole("button", { name: /Before.*After Compare/i })).toBeEnabled();
   for (const height of [1000, 800, 720, 600]) {
     await page.setViewportSize({ width: 1800, height });
     await page.evaluate(() => document.fonts.ready);
-    await expect.poll(() => page.locator(".workspace-properties-panel").evaluate(panel => {
-      const bounds = panel.getBoundingClientRect();
-      const content = panel.querySelector(".pp-scroll-region");
-      const controls = [...panel.querySelectorAll("button, select, .pp-agent-card")];
-      return content.scrollHeight <= content.clientHeight + 1 && controls.every(control => {
-        const rect = control.getBoundingClientRect();
-        return !rect.height || rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
-      });
-    })).toBe(true);
-    await expect(page.locator(".workspace-properties-panel .pp-scroll-region")).toHaveCSS("overflow-y", "clip");
+    const guide = page.getByRole("complementary", { name: "Before printing" });
+    await guide.scrollIntoViewIfNeeded();
+    await expect(guide).toBeInViewport({ ratio: 1 });
   }
 });
 

@@ -39,7 +39,8 @@ import WorkspaceToolThumbnail from "@/components/marketing/WorkspaceToolThumbnai
 import toolsShelfStyles from "@/components/marketing/DesktopToolsShelf.module.css";
 import OnboardingModal from "@/components/marketing/OnboardingModal";
 import MemberProjectDashboard from "@/components/marketing/MemberProjectDashboard";
-import { HOME_VIEW_HINT_KEY } from "@/lib/homeViewHint";
+import { GOOGLE_HOME_PENDING_KEY, HOME_VIEW_HINT_KEY } from "@/lib/homeViewHint";
+import LogoLoader from "@/components/ui/LogoLoader";
 import OrbitAnnouncement from "@/components/marketing/OrbitAnnouncement";
 import BeforeAfterSlider from "@/components/marketing/BeforeAfterSlider";
 import FAQSection from "@/components/marketing/FAQSection";
@@ -415,6 +416,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
     if (!user && isLoadingProjects) return;
     lastHomeViewWasMember = Boolean(user);
     delete document.documentElement.dataset.memberHomePending;
+    try { sessionStorage.removeItem(GOOGLE_HOME_PENDING_KEY); } catch {}
     try {
       if (user) localStorage.setItem(HOME_VIEW_HINT_KEY, "1");
       else localStorage.removeItem(HOME_VIEW_HINT_KEY);
@@ -1275,11 +1277,14 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   };
 
   // ─── Render ─────────────────────────────────────────────────────────────────
+  const sessionLoader = <><LogoLoader size={54} color="#F4F4F1" decorative /><span>Opening your workspace</span></>;
   if (showDashboardPlaceholder) {
-    return <main className={dashboardStyles.returning} aria-busy="true" aria-label="Loading your workspace dashboard" />;
+    return <div className={dashboardStyles.returning} role="status">{sessionLoader}</div>;
   }
 
   return (
+    <>
+    {!user && <div className={`${dashboardStyles.returning} ${dashboardStyles.sessionPending}`} role="status">{sessionLoader}</div>}
     <div ref={homeRootRef} id="start" className={`start-screen-container ${motionStyles.root}${user ? " has-member-dashboard" : " has-guest-home"}`} onDragOver={preventOutsideFileDrop} onDrop={preventOutsideFileDrop} onClick={() => setOpenMenuId(null)}>
       {user ? (
         <MemberProjectDashboard
@@ -2053,5 +2058,6 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
         }}
       />
     </div>
+    </>
   );
 }

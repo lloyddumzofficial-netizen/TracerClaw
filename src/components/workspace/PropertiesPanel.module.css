@@ -51,6 +51,7 @@
 
 .artworkActions svg { flex-shrink: 0; }
 .artworkActions :global([data-ai-outline]) { grid-column: 1 / -1; }
+.artworkActions .exportFormat:only-child { grid-column: 1 / -1; }
 .panel.panel.panel.panel .artworkActions .exportFormat {
   flex-direction: column;
   gap: 4px;
