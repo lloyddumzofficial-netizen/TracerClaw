@@ -46,6 +46,7 @@ test('Google sign-in return shows the opening screen instead of the homepage bef
   try {
     await page.reload({ waitUntil: 'commit' });
     await expect(loader).toBeVisible();
+    await expect(loader.locator('..').locator('svg path')).toHaveCSS('fill', 'rgb(255, 215, 0)');
     await expect(page.locator('.has-guest-home')).toBeHidden();
   } finally {
     releaseScripts();

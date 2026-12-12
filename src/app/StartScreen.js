@@ -1277,7 +1277,10 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   };
 
   // ─── Render ─────────────────────────────────────────────────────────────────
-  const sessionLoader = <><LogoLoader size={54} color="#F4F4F1" decorative /><span>Opening your workspace</span></>;
+  const sessionLoader = <>
+    <span className={dashboardStyles.loadingEmblem}><LogoLoader size={54} filled animated={false} decorative /></span>
+    <span>Opening your workspace</span>
+  </>;
   if (showDashboardPlaceholder) {
     return <div className={dashboardStyles.returning} role="status">{sessionLoader}</div>;
   }

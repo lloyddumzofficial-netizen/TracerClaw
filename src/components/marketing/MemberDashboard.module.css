@@ -15,8 +15,15 @@
   inset: 0;
   z-index: 100;
 }
-@media (prefers-reduced-motion: reduce) {
-  .returning :global(.logo-loader-path) { animation: none !important; stroke-dashoffset: 0; }
+.loadingEmblem {
+  display: flex;
+  filter: drop-shadow(0 0 10px rgb(255 215 0 / 24%));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loadingEmblem { animation: emblemPulse 1.8s ease-in-out infinite alternate; }
+}
+@keyframes emblemPulse {
+  to { opacity: .72; }
 }
 
 .dropZone {
