@@ -1,0 +1,9 @@
+Solar icons by 480 Design
+https://www.figma.com/community/file/1166831539721848736
+
+Source: https://icon-sets.iconify.design/solar/
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+DesaynClaw uses a subset of the Solar collection with interface-specific sizing
+and inherited text color.

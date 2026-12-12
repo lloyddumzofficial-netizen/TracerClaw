@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeftIcon } from "@phosphor-icons/react/ssr";
+import { ArrowLeftIcon } from "@/components/icons";
 import styles from "./InformationPage.module.css";
 
 export default function InformationPage({ children }) {

@@ -1,4 +1,4 @@
-import { CircleNotchIcon as Loader2, ArrowsOutSimpleIcon as Maximize2, ArrowCounterClockwiseIcon as RotateCcw, FloppyDiskIcon as Save } from "@phosphor-icons/react/ssr";
+import { CircleNotchIcon as Loader2, ArrowsOutSimpleIcon as Maximize2, ArrowCounterClockwiseIcon as RotateCcw, FloppyDiskIcon as Save } from "@/components/icons";
 
 export default function PaletteFooter({
   hasEdits,

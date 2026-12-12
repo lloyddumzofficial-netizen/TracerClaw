@@ -1,4 +1,4 @@
-import { EyedropperIcon as Pipette } from "@phosphor-icons/react/ssr";
+import { EyedropperIcon as Pipette } from "@/components/icons";
 import { QUICK_COLORS } from "./PalettePreviewModal.utils";
 
 export default function PaletteRecolorPanel({

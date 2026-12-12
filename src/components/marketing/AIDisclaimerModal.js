@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon as ArrowRight, ClockIcon as Clock3, LockKeyIcon as LockKeyhole, ShieldCheckIcon as ShieldCheck } from "@phosphor-icons/react/ssr";
+import { ArrowRightIcon as ArrowRight, ClockIcon as Clock3, LockKeyIcon as LockKeyhole, ShieldCheckIcon as ShieldCheck } from "@/components/icons";
 import "../shared/consent-surfaces.css";
 
 const privacyPoints = [

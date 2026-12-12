@@ -2,8 +2,8 @@
 
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { XIcon as X, PackageIcon as Package, CheckIcon as Check, ArrowRightIcon as ArrowRight, ClockCounterClockwiseIcon as History, ClockIcon as Clock } from "@phosphor-icons/react/ssr";
-import { CaretDownIcon } from "@phosphor-icons/react/ssr";
+import { XIcon as X, PackageIcon as Package, CheckIcon as Check, ArrowRightIcon as ArrowRight, ClockCounterClockwiseIcon as History, ClockIcon as Clock } from "@/components/icons";
+import { ArrowLeftIcon, CaretDownIcon, solarIconsEnabled } from "@/components/icons";
 import Image from "next/image";
 import { toast } from "./Toast";
 import { createClient } from "@/utils/supabase/client";
@@ -388,7 +388,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
             <Image className="top-up-modal-claw-icon" src="/new-logo/claw-credit-v2.svg" alt="" width={22} height={22} aria-hidden="true" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
               <span style={{ fontWeight: '650', fontSize: '14px', color: '#f3f3f3' }}>Get More Traces</span>
-              <span style={{ fontWeight: '500', fontSize: '11px', color: '#7d7d7d' }}>Top up claws for production work</span>
+              <span style={{ fontWeight: '500', fontSize: '11px', color: '#929591' }}>One-time Claw packs</span>
             </div>
           </div>
           <div className="top-up-modal-tabs" role="tablist" aria-label="Claw account navigation" style={{ display: 'flex', background: '#141414', borderBottom: '1px solid rgba(255,255,255,0.08)', padding: '0 24px', flexShrink: 0 }}>
@@ -466,10 +466,10 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                 )}
                 <div className="top-up-pricing-title-row">
                   <h2>Plans &amp; Pricing</h2>
-                  <p>One-time Claw packs.</p>
                   <p className="top-up-pricing-rates">
-                    Per design, <strong>Standard uses 1 Claw</strong> and <strong>Precision SVG uses 2 Claws</strong>.
-                    {" "}Front and back count as two designs.
+                    <span>Standard <strong>1 Claw</strong> per design</span>
+                    <span>Precision SVG <strong>2 Claws</strong> per design</span>
+                    <span>Front and back count as two designs.</span>
                   </p>
                 </div>
                 <div className="top-up-currency-row">
@@ -494,7 +494,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                     {isPricingLoading
                       ? "Updating…"
                       : usingLocalEstimate
-                        ? `Estimate based on ${primaryPricing.baseCurrency}. Final price at checkout.`
+                        ? `Estimated from ${primaryPricing.baseCurrency} · Final price at checkout`
                         : primaryProvider === "dodo"
                           ? "Dodo card checkout price"
                           : "PayMongo local checkout price"}
@@ -502,28 +502,24 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                 </div>
               </div>
 
-              <div className={`top-up-plans-grid top-up-pricing-table${plans.length === 3 ? ' top-up-pricing-table-three' : ''}`}>
-                {plans.map((p, index) => {
+              <div className={`top-up-plans-grid top-up-pricing-table${plans.length === 3 ? ' top-up-pricing-table-three' : ''}`} data-estimated={usingLocalEstimate}>
+                {plans.map(p => {
                   const unavailable = p.key === "tingi" && !showQrPh;
                   return (
                   <article key={p.key} className={`top-up-plan-card${p.best ? ' top-up-plan-card-featured' : ''}${unavailable ? ' top-up-plan-card-unavailable' : ''}`}>
-                    <div className="top-up-plan-topline">
-                      <span>{String(index + 1).padStart(2, '0')}</span>
-                      <small>{p.eyebrow}</small>
-                    </div>
-
                     <div className="top-up-plan-name">
                       <h3>{p.label}</h3>
-                      {p.best && <span>Most efficient</span>}
+                      {p.best && <span>{p.eyebrow}</span>}
                     </div>
 
                     <p className="top-up-plan-desc">{p.desc}</p>
 
                     <div className="top-up-plan-price">
                       <strong>{formatLocalizedPrice(p.amount, primaryPricing)}</strong>
-                      <span>one-time</span>
                     </div>
-                    {usingLocalEstimate && <div className="top-up-plan-base-price">Base price {p.price}</div>}
+                    <div className="top-up-plan-base-price">
+                      One-time purchase{usingLocalEstimate && ` · Base ${p.price}`}
+                    </div>
 
                     <div className="top-up-plan-claws">
                       <strong>{p.traces}</strong>
@@ -531,6 +527,11 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                       <small>{formatLocalizedPrice(p.amount / p.traces, primaryPricing)} each</small>
                     </div>
 
+                    <ul className="top-up-plan-features">
+                      {p.features.map((feat) => (
+                        <li className="top-up-plan-feature" key={feat}><Check size={14} aria-hidden="true" /> {feat === "QR Ph or card" && !showQrPh ? "Secure card checkout" : feat}</li>
+                      ))}
+                    </ul>
                     <button
                       disabled={unavailable}
                       onClick={(event) => {
@@ -547,11 +548,6 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                     >
                       {unavailable ? 'Philippines only' : user ? 'Select Plan' : 'Log in to Purchase'} {!unavailable && <ArrowRight size={14} />}
                     </button>
-                    <ul className="top-up-plan-features">
-                      {p.features.map((feat) => (
-                        <li className="top-up-plan-feature" key={feat}><Check size={14} aria-hidden="true" /> {feat === "QR Ph or card" && !showQrPh ? "Secure card checkout" : feat}</li>
-                      ))}
-                    </ul>
                   </article>
                   );
                 })}
@@ -633,7 +629,9 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
               </div>
 
               <div className="top-up-payment-nav">
-                <button className="top-up-secondary-button" onClick={() => setStep(1)} disabled={isStartingPayMongo || isStartingDodo} style={{ padding: '12px 24px', background: 'transparent', color: '#d5d5d5', border: '1px solid #555', borderRadius: '6px', cursor: (isStartingPayMongo || isStartingDodo) ? 'not-allowed' : 'var(--dc-cursor-pointer, pointer)', fontSize: '14px', fontWeight: '500' }}>← Back to plans</button>
+                <button className="top-up-secondary-button" onClick={() => setStep(1)} disabled={isStartingPayMongo || isStartingDodo} style={{ padding: '12px 24px', background: 'transparent', color: '#d5d5d5', border: '1px solid #555', borderRadius: '6px', cursor: (isStartingPayMongo || isStartingDodo) ? 'not-allowed' : 'var(--dc-cursor-pointer, pointer)', fontSize: '14px', fontWeight: '500' }}>
+                  {solarIconsEnabled ? <><ArrowLeftIcon size={14} aria-hidden="true" />Back to plans</> : "← Back to plans"}
+                </button>
               </div>
             </>
           ) : step === "qrph" ? (

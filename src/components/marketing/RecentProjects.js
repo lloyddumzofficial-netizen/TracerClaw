@@ -18,7 +18,7 @@ import {
   TrashIcon,
   UploadSimpleIcon,
   XIcon,
-} from "@phosphor-icons/react/ssr";
+} from "@/components/icons";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
 import { designRequest } from "@/features/design-extract/projectClient";
 import styles from "./ProjectDashboard.module.css";
@@ -440,49 +440,62 @@ export default function RecentProjects({
           const isActiveLayer = expanded === inDialog;
           const editing = isActiveLayer && editingId === project.id;
           const menuOpen = isActiveLayer && openMenuId === project.id;
+          const artwork = (
+            <span className={`recent-thumb ${styles.thumbnail}`} data-fit={project.trace_type === "logo" ? "contain" : undefined}>
+              <ProjectThumbnail project={project} publicArtworkBase={publicArtworkBase} />
+              {isCropDraft(project) && <span className={styles.draftBadge}>Draft</span>}
+            </span>
+          );
+
+          const details = (
+            <span className={`recent-info ${styles.details}`}>
+              <span className={styles.projectName}>
+                <strong id={nameId} className="recent-name" title={name}>{name}</strong>
+              </span>
+              {label && <span className={`recent-tool-label ${styles.projectTool}`} title={label}>{label}</span>}
+              {Number.isFinite(Date.parse(project.created_at)) && (
+                <time className={`recent-project-created ${styles.created}`} dateTime={project.created_at}>
+                  Date created: {createdDate.format(new Date(project.created_at))}
+                </time>
+              )}
+              <ProjectExpiry project={project} now={now} />
+            </span>
+          );
 
           return (
             <article className={`recent-card ${styles.card}`} key={project.id} data-project-id={project.id} data-menu-open={menuOpen} data-can-favorite={filter !== "trash"}>
               {editing ? (
-                <form className={`inline-edit ${styles.renameForm}`} aria-busy={renameSaving}
-                  onKeyDown={event => {
-                    if (event.key !== "Escape" || renameSaving) return;
-                    event.preventDefault();
-                    onCancelEditing(event);
-                  }} onSubmit={event => {
-                  event.preventDefault();
-                  onSaveRename(event, project.id);
-                }}>
-                  <label htmlFor="dashboard-project-name">Project name</label>
-                  <input id="dashboard-project-name" value={editValue} onChange={event => setEditValue(event.target.value)}
-                    readOnly={renameSaving} aria-invalid={Boolean(renameError)} aria-describedby={renameError ? "dashboard-project-name-error" : undefined} autoFocus required />
-                  {renameError && <p id="dashboard-project-name-error" className={styles.folderError} role="alert">{renameError}</p>}
-                  <div>
-                    <button className={styles.secondary} type="submit" disabled={renameSaving || !editValue.trim()}>
-                      <CheckIcon size={15} aria-hidden="true" /> {renameSaving ? "Saving…" : renameError ? "Retry" : "Save"}
-                    </button>
-                    <button className={styles.secondary} type="button" onClick={onCancelEditing} disabled={renameSaving}>Cancel</button>
+                <div className={styles.openCard}>
+                  {artwork}
+                  <div className={styles.renameArea}>
+                    <div className={styles.renamePlaceholder} aria-hidden="true">{details}</div>
+                    <form className={`${styles.details} ${styles.renameForm}`} aria-busy={renameSaving}
+                      onKeyDown={event => {
+                        if (event.key !== "Escape" || renameSaving) return;
+                        event.preventDefault();
+                        onCancelEditing(event);
+                      }} onSubmit={event => {
+                      event.preventDefault();
+                      onSaveRename(event, project.id);
+                    }}>
+                      <label className={styles.screenReader} htmlFor="dashboard-project-name">Project name</label>
+                      <input id="dashboard-project-name" value={editValue} onChange={event => setEditValue(event.target.value)}
+                        readOnly={renameSaving} aria-invalid={Boolean(renameError)} aria-describedby={renameError ? "dashboard-project-name-error" : undefined} autoFocus required />
+                      {renameError && <p id="dashboard-project-name-error" className={styles.folderError} role="alert">{renameError}</p>}
+                      <div>
+                        <button className={styles.secondary} type="submit" disabled={renameSaving || !editValue.trim()}>
+                          <CheckIcon size={15} aria-hidden="true" /> {renameSaving ? "Saving…" : renameError ? "Retry" : "Save"}
+                        </button>
+                        <button className={styles.secondary} type="button" onClick={onCancelEditing} disabled={renameSaving}>Cancel</button>
+                      </div>
+                    </form>
                   </div>
-                </form>
+                </div>
               ) : (
                 <>
                   <button className={styles.openCard} type="button" onClick={() => openProject(project, inDialog)} onMouseEnter={() => onPrefetch?.(project)} onFocus={() => onPrefetch?.(project)}>
-                    <span className={`recent-thumb ${styles.thumbnail}`} data-fit={project.trace_type === "logo" ? "contain" : undefined}>
-                      <ProjectThumbnail project={project} publicArtworkBase={publicArtworkBase} />
-                      {isCropDraft(project) && <span className={styles.draftBadge}>Draft</span>}
-                    </span>
-                    <span className={`recent-info ${styles.details}`}>
-                      <span className={styles.projectName}>
-                        <strong id={nameId} className="recent-name" title={name}>{name}</strong>
-                      </span>
-                      {label && <span className={`recent-tool-label ${styles.projectTool}`} title={label}>{label}</span>}
-                      {Number.isFinite(Date.parse(project.created_at)) && (
-                        <time className={`recent-project-created ${styles.created}`} dateTime={project.created_at}>
-                          Date created: {createdDate.format(new Date(project.created_at))}
-                        </time>
-                      )}
-                      <ProjectExpiry project={project} now={now} />
-                    </span>
+                    {artwork}
+                    {details}
                   </button>
                   {filter !== "trash" && (
                     <button className={`${styles.menuTrigger} ${styles.favoriteTrigger}`} type="button" aria-label="Favorite project" aria-describedby={nameId}

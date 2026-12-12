@@ -1,5 +1,5 @@
 "use client";
-import { StackIcon as Layers3, CircleNotchIcon as Loader2, SparkleIcon as Sparkles } from "@phosphor-icons/react/ssr";
+import { StackIcon as Layers3, CircleNotchIcon as Loader2, SparkleIcon as Sparkles } from "@/components/icons";
 import styles from "./designExtract.module.css";
 
 export default function ExtractionActions({ disabled, processing, paused, progressLabel, reviewing, extractionComplete, pricing, guided, onExtract }) {

@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, CropIcon as Crop, FileArrowDownIcon as FileDown, StackIcon as Layers3, UploadIcon as Upload, XIcon as X } from "@phosphor-icons/react/ssr";
+import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, CheckIcon as Check, CropIcon as Crop, FileArrowDownIcon as FileDown, StackIcon as Layers3, UploadIcon as Upload, XIcon as X } from "@/components/icons";
 import useDialogFocus from "@/hooks/useDialogFocus";
 import styles from "./OnboardingModal.module.css";
 

@@ -7,7 +7,7 @@ import {
   FileTextIcon as FileText,
   ScalesIcon as Scale,
   ShieldCheckIcon as ShieldCheck,
-} from "@phosphor-icons/react/ssr";
+} from "@/components/icons";
 import "../legal-policy.css";
 
 const SUMMARY = [

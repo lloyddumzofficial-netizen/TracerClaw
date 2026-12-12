@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowsOutSimpleIcon as Maximize2, MinusIcon as Minus, PlusIcon as Plus } from "@phosphor-icons/react/ssr";
+import { ArrowsOutSimpleIcon as Maximize2, MinusIcon as Minus, PlusIcon as Plus } from "@/components/icons";
 
 export default function WorkspaceZoomControls({
   zoom,

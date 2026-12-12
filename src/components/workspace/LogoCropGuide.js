@@ -1,4 +1,4 @@
-import { CheckIcon as Check, XIcon as X } from "@phosphor-icons/react/ssr";
+import { CheckIcon as Check, XIcon as X } from "@/components/icons";
 import Image from "next/image";
 import styles from "./LogoCropGuide.module.css";
 

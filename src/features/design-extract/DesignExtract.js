@@ -1,5 +1,7 @@
 "use client";
 
+import ThemedDisclosure from "@/components/icons/ThemedDisclosure";
+import ThemedSelect from "@/components/icons/ThemedSelect";
 import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -24,11 +26,11 @@ import { arrangeOverview } from "@/lib/designExtractLayout";
 import { designPsdLimit } from "@/lib/designExtractExportPolicy";
 import { editorSeed, fetchDesignProject, designRequest, cacheDesignProject, forgetDesignProject, rememberDesignEdits, recoverDesignEdits } from "./projectClient";
 import { validateEdits } from "@/lib/designExtract";
-import { CircleNotchIcon as Loader2 } from "@phosphor-icons/react/ssr";
+import { CircleNotchIcon as Loader2, FileZipIcon } from "@/components/icons";
 
 
 
-import { StackIcon as Layers3, SquaresFourIcon as LayoutGrid, SquaresFourIcon as Combine, ArrowUUpLeftIcon as Undo2, ArrowUUpRightIcon as Redo2, FloppyDiskIcon as Save, MinusIcon as Minus, PlusIcon as Plus, ScanIcon as Scan, ArrowCounterClockwiseIcon as RotateCcw, DownloadIcon as Download, EyeIcon as Eye, EyeSlashIcon as EyeOff, MagnifyingGlassIcon as Search, CrosshairSimpleIcon as Focus, KeyboardIcon as Keyboard, SparkleIcon as Sparkles } from "@phosphor-icons/react/ssr";
+import { StackIcon as Layers3, SquaresFourIcon as LayoutGrid, SquaresFourIcon as Combine, ArrowUUpLeftIcon as Undo2, ArrowUUpRightIcon as Redo2, FloppyDiskIcon as Save, MinusIcon as Minus, PlusIcon as Plus, ScanIcon as Scan, ArrowCounterClockwiseIcon as RotateCcw, DownloadIcon as Download, EyeIcon as Eye, EyeSlashIcon as EyeOff, MagnifyingGlassIcon as Search, CrosshairSimpleIcon as Focus, KeyboardIcon as Keyboard, SparkleIcon as Sparkles } from "@/components/icons";
 import styles from "./designExtract.module.css";
 import { layerVisible, alreadyUpscaled } from "@/lib/designLayerTypes";
 import { layerUpscaleAvailability } from "@/lib/designExtractUpscalePolicy";
@@ -628,11 +630,11 @@ export default function DesignExtract({ projectId }) {
   const introWidth = introHeight * project.manifest.width / project.manifest.height;
   return <StudioShell className={"garment-workspace-ui " + styles.shell + (reducedMotion ? " " + styles.reducedMotion : "")} title={refinedWorkspace ? "Design Refined" : "Design Extract"} onHome={() => saveLayers("/")} showCredits credits={pricing?.balance} onCreditsClick={() => saveLayers("/#pricing")} commandBarPosition="bottom" statusLeft={<><span className={styles.documentStatus}>{(busy || saving || exporting) && <Loader2 size={12} className={styles.spinner} />}{access === "checking" ? "Loading document" : exporting ? `Exporting ${exporting.toUpperCase()}…` : saving ? "Saving…" : busy ? "Working…" : job && activeStatuses.includes(job.status) ? connectionLabel || (autoSavingLayers ? (refinedWorkspace ? "Saving options…" : "Saving layers…") : enhancing ? `Enhancing layers · ${enhancementFinished}/${enhancementItems.length}` : (refinedWorkspace && job.status === "processing" ? "Refining design" : refinedWorkspace && job.status === "saving" ? "Saving previews" : operationLabels[job.status])) : (project ? (saved.current === JSON.stringify(layers) ? "All changes saved" : "Unsaved changes") : "Ready to upload")}</span>{project && <span className={styles.navigationHint}>Scroll to zoom · Space + drag to pan · F to focus · Shift+F to fit</span>}</>} statusRight={null} commandBar={project && <div className={styles.toolbar} role="toolbar" aria-label="Design editing tools">
     {refinedWorkspace ? canRefine && <button className={styles.refineButton} disabled={disabled || awaitingRefinementSettlement} onClick={() => start("refine")}><Sparkles size={16} />{processing ? "Refining design…" : "Refine design · 2 Claws"}</button> : <ExtractionActions disabled={disabled} processing={processing} paused={Boolean(connectionLabel)} progressLabel={connectionLabel || ( job?.fillingBackground ? "Filling background…" : autoSavingLayers ? "Saving layers…" : enhancing ? "Enhancing layers…" : "Extracting…")} reviewing={reviewing} extractionComplete={extractionComplete} pricing={pricing} guided={guidedCutouts} onExtract={() => start("extract")} />}
-    <div className={styles.viewSwitch} role="group" aria-label="Canvas view"><button title="Overview" aria-label="Overview" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "layout"} onClick={() => setView("layout")}><LayoutGrid size={16} /></button><button title="Composition" aria-label="Composition" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "composition"} onClick={() => setView("composition")}><Combine size={16} /></button></div>
+    <div className={styles.viewSwitch} role="group" aria-label="Canvas view"><button title="Overview" aria-label="Overview" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "layout"} onClick={() => setView("layout")}><LayoutGrid solarVariant="duotone" size={16} /></button><button title="Composition" aria-label="Composition" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "composition"} onClick={() => setView("composition")}><Combine solarVariant="duotone" size={16} /></button></div>
     <div className={styles.controlGroup} role="group" aria-label="Edit history"><button title="Undo" aria-label="Undo" disabled={disabled || !history.current.past.length} onClick={() => travel("undo")}><Undo2 size={15} /></button><button title="Redo" aria-label="Redo" disabled={disabled || !history.current.future.length} onClick={() => travel("redo")}><Redo2 size={15} /></button></div>
     <button className={`${styles.saveAction} ${styles.iconAction}`} aria-label={saving ? "Saving…" : "Save changes"} title="Save changes · Ctrl / ⌘ S" disabled={disabled} aria-busy={saving} onClick={() => saveLayers()}>{saving ? <Loader2 size={14} className={styles.spinner} /> : <Save size={14} />}</button>
     <button disabled={access !== "allowed" || maskEditing || !canvasLayers.length} aria-pressed={compare} onClick={toggleCompare}>Compare</button><button disabled={access !== "allowed"} onClick={detailView}>100% detail</button><span className={styles.toolbarMeta}>{project.manifest.width} × {project.manifest.height} px · {canvasLayers.length} {reviewing ? "layers to review" : "layers"}</span>
-    <button type="button" aria-expanded={layersPanelOpen} aria-controls="design-layers" disabled={processing || layersPanelRequired} onClick={() => setLayersPanelPreference(!layersPanelOpen)}><Layers3 size={15} aria-hidden="true" />Layers</button>
+    <button type="button" aria-expanded={layersPanelOpen} aria-controls="design-layers" disabled={processing || layersPanelRequired} onClick={() => setLayersPanelPreference(!layersPanelOpen)}><Layers3 solarVariant="duotone" size={15} aria-hidden="true" />Layers</button>
     {extractsOnWhite && <button aria-label={exporting === "zip" ? "Exporting ZIP…" : "Quick download ZIP"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "zip"} onClick={() => exportFile("zip")}>
       {exporting === "zip" ? <Loader2 size={16} className={styles.spinner} /> : <Download size={16} />}<span>Download ZIP</span>
     </button>}
@@ -740,7 +742,7 @@ export default function DesignExtract({ projectId }) {
           <div data-design-board className={`${styles.board} ${view === "composition" ? styles.composition : ""}`} style={{ "--label-scale": 1 / zoom, width: view === "composition" ? project.manifest.width : 1600, height: view === "composition" ? project.manifest.height : Math.max(700, Math.ceil(layers.length / 4) * 300), transform: `translate(${camera.x}px, ${camera.y}px) scale(${zoom})` }}>
             {(view === "layout" || sourceProcessing) && <figure style={showStartGuide ? { width: introWidth } : undefined} className={styles.reference}><div className={styles.artworkFrame} style={{ aspectRatio: `${project.manifest.width} / ${project.manifest.height}` }}>{referencePreview && project.source_url && <img className={styles.referencePreview} src={referencePreview} alt="" aria-hidden="true" />}<img onLoad={() => setReferencePreview(null)} hidden={!project.source_url} src={project.source_url || undefined} alt="Original flat design" draggable={false} />{sourceProcessing && <ExtractionProgress refinement={refinedWorkspace} status={progressStatus} detail={enhancementProgress} operationId={job?.id} startedAt={job?.created_at} paused={Boolean(connectionLabel)} connectionLabel={connectionLabel} />}</div></figure>}
             {showStartGuide && <section style={{ left: introWidth + 60, height: introHeight }} className={styles.emptyBoard} ref={startGuide} aria-label={refinedWorkspace ? "Getting started with Design Refined" : "Getting started with Design Extract"}>
-              <span className={styles.emptyBoardIcon}><Layers3 size={22} /></span>
+              <span className={styles.emptyBoardIcon}><Layers3 solarVariant="duotone" size={22} /></span>
               <span className={styles.eyebrow}>Start with your artwork</span>
               <h2>{refinedWorkspace ? "Clean up your design" : job?.status === "failed" ? <>Your original<br />is safe.</> : extractsOnWhite ? "Separate your design" : <>One design.<br />Individual elements.</>}</h2>
               <p>{refinedWorkspace ? "Straighten damaged details and sharpen edges. Compare three versions against your original." : extractsOnWhite ? "Extract reusable graphics on white and a separate background." : "Automatically separate shapes, logos, text artwork, and design elements into transparent image layers."}</p>
@@ -807,11 +809,18 @@ export default function DesignExtract({ projectId }) {
       </div>
       <div className={styles.layersDock} data-retracted={!layersPanelOpen} inert={!layersPanelOpen}>
       <aside id="design-layers" className={styles.panel} data-recovery={recoveryView} aria-label="Layers">
-        <header className={styles.panelHeading}><h2><Layers3 size={17} />Layers</h2><span>{previewing ? canvasLayers.length : layers.length}<small>{reviewing ? " new" : " / 32"}</small></span></header>
+        <header className={styles.panelHeading}>
+          <h2><Layers3 solarVariant="duotone" size={18} />Layers</h2>
+          <span aria-live="polite">
+            {!previewing && (layerQuery.trim() || layerFilter !== "all")
+              ? <>{filteredLayers.length} <small>of {layers.length}</small></>
+              : <>{previewing ? canvasLayers.length : layers.length}<small>{reviewing ? " new" : " / 32"}</small></>}
+          </span>
+        </header>
 
 
         {access === "checking" && openingPlaceholder && <div className={styles.openingSkeleton} role="status" aria-label="Loading layers"><span /><span /><span /></div>}
-        {job?.status === "accepted" && job.result?.warnings?.length > 0 && <details className={styles.extractionNote}><summary>Extraction notes</summary>{job.result.warnings.map((warning, index) => <p key={index}>{warning.replaceAll("before accepting", "before production")}</p>)}</details>}
+        {job?.status === "accepted" && job.result?.warnings?.length > 0 && <details className={styles.extractionNote}><ThemedDisclosure>Extraction notes</ThemedDisclosure>{job.result.warnings.map((warning, index) => <p key={index}>{warning.replaceAll("before accepting", "before production")}</p>)}</details>}
         {canReconcile && job?.status === "submitting" && !awaitingDispatch && <section className={styles.properties}><p role="status">Submission needs reconciliation. Find this operation in fal history by its source image and creation time. No automatic resubmission.</p><label>fal request ID<input value={requestId} onChange={event => setRequestId(event.target.value)} /></label><button disabled={busy || !requestId} onClick={() => run(async () => { const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ action: "reconcile", jobId: job.id, requestId }) }); setJob(data.job); })}>Reconnect existing request</button></section>}
         {showingFailure && <section className={styles.failedResult}>
           <h3>{refinedWorkspace ? "Refinement needs attention" : "Extraction needs attention"}</h3><p role="alert">{job.error}</p>
@@ -828,7 +837,7 @@ export default function DesignExtract({ projectId }) {
         {job?.status === "failed" && !showingFailure && <button className={styles.issueToggle} onClick={() => setDismissedFailure(null)}>View extraction issue</button>}
 
         {!refinedWorkspace && qualityReview && !guidedCutouts && !layers.length && !operationPending && <label className={styles.pilotMode}>Extraction method
-          <select aria-label="Extraction method" value={extractionMode} disabled={disabled} onChange={event => setExtractionMode(event.target.value)}><option value="review">SAM 2 · Review cutouts</option><option value="baseline">SAM 2 · Auto-accept</option>{qualityPilot && <option value="pilot">Grouped cutouts · Experimental</option>}</select>
+          <ThemedSelect aria-label="Extraction method" value={extractionMode} disabled={disabled} onChange={event => setExtractionMode(event.target.value)}><option value="review">SAM 2 · Review cutouts</option><option value="baseline">SAM 2 · Auto-accept</option>{qualityPilot && <option value="pilot">Grouped cutouts · Experimental</option>}</ThemedSelect>
         </label>}
         {savedOptionsAvailable && <button onClick={() => run(async () => {
           await persist(layers);
@@ -862,8 +871,12 @@ export default function DesignExtract({ projectId }) {
         {processing && <div className={styles.pendingLayers} role="status">{connectionLabel ? <Layers3 size={16} /> : <Loader2 size={16} className={styles.spinner} />}<div><strong>{connectionLabel || (job?.fillingBackground ? "Filling the background" : enhancing ? "Enhancing your layers" : refinedWorkspace ? job?.status === "saving" ? "Saving previews" : "Refining design" : job?.status === "saving" ? "Saving your layers" : "Extraction in progress")}</strong><p>{job?.syncStopped ? "Reopen this project to check its status." : connectionLabel ? "Checking resumes automatically." : enhancing ? `${enhancementProgress}. Your elements keep their transparency and placement.` : "Previews appear here when the result is ready. You can return to this project later."}</p></div></div>}
         {enhancing && previewing && <section className={styles.basePreviews} aria-label="Available layer previews"><small>Base previews · Enhancement in progress</small><div>{canvasLayers.map(layer => <button key={layer.id} onClick={() => { setReviewSelected(layer.id); focusLayer(layer); }}><img src={layer.url} alt="" /><span>{layer.name}<small>{layer.baseVariant?.width || layer.width} × {layer.baseVariant?.height || layer.height} px base</small></span></button>)}</div></section>}
         {!previewing && layers.length > 0 && <div className={styles.layerTools}>
-          <label className={styles.layerSearch}><Search size={14} aria-hidden="true" /><input aria-label="Search layers" placeholder="Search layers…" value={layerQuery} onChange={event => { setLayerQuery(event.target.value); layerListViewport.current?.scrollTo({ top: 0 }); }} /></label>
-          <div className={styles.layerFilterRow}><select aria-label="Filter layers" value={layerFilter} onChange={event => { setLayerFilter(event.target.value); layerListViewport.current?.scrollTo({ top: 0 }); }}><option value="all">All layers</option><option value="visible">Visible only</option><option value="hidden">Hidden only</option></select><span aria-live="polite">{filteredLayers.length} of {layers.length}</span></div>
+          <label className={styles.layerSearch}><Search size={16} aria-hidden="true" /><input aria-label="Search layers" placeholder="Search layers…" value={layerQuery} onChange={event => { setLayerQuery(event.target.value); layerListViewport.current?.scrollTo({ top: 0 }); }} /></label>
+          <ThemedSelect aria-label="Filter layers" value={layerFilter} onChange={event => { setLayerFilter(event.target.value); layerListViewport.current?.scrollTo({ top: 0 }); }}>
+            <option value="all">All layers</option>
+            <option value="visible">Visible only</option>
+            <option value="hidden">Hidden only</option>
+          </ThemedSelect>
         </div>}
         {!previewing && layers.length > 0 && <div className={`${styles.layerListViewport} ${styles.scrollableLayerList}`} ref={layerListViewport} data-layer-scroll role="region" aria-label="Layer list" tabIndex={0}><div className={styles.layerList}>{filteredLayers.map(layer => <div key={layer.id} data-layer-row={layer.id} className={selected === layer.id ? styles.activeRow : styles.row}>
           <button className={styles.layerSelect} disabled={maskEditing} title="Select layer; double-click to focus on canvas" aria-pressed={selected === layer.id} aria-busy={upscaling === layer.id || removingBackground === layer.id} onClick={() => selectLayer(layer.id)} onDoubleClick={() => focusLayer(layer)}>
@@ -877,7 +890,11 @@ export default function DesignExtract({ projectId }) {
         {!filteredLayers.length && <div className={styles.noLayerMatches}><strong>No matching layers</strong><button onClick={() => { setLayerQuery(""); setLayerFilter("all"); layerListViewport.current?.scrollTo({ top: 0 }); }}>Clear filters</button></div>}
         </div>}
         {!refinedWorkspace && access === "allowed" && !layers.length && !operationPending && job?.status !== "failed" && <div className={styles.emptyLayers}><Layers3 size={26} /><strong>No layers yet</strong><p>Your extracted elements will appear here.</p><ol className={styles.quickSteps}><li><span>1</span>Extract your design</li><li><span>2</span>Review and accept layers</li><li><span>3</span>Arrange and export</li></ol></div>}
-        {!previewing && layers.length > 0 && <div className={styles.exports}><h3>Export artwork</h3><button disabled={disabled} onClick={() => exportFile("zip")}><Download size={14} />Download all · ZIP</button><button disabled={disabled} onClick={() => exportFile("psd")}><Image src="/brand-logos/adobe-photoshop.svg" width={20} height={20} alt="" aria-hidden="true" />Export layered PSD</button></div>}
+        {!previewing && layers.length > 0 && <div className={styles.exports}>
+          <h3>Export artwork</h3>
+          <button disabled={disabled} onClick={() => exportFile("zip")}><FileZipIcon size={18} />Download all · ZIP</button>
+          <button disabled={disabled} onClick={() => exportFile("psd")}><Image src="/brand-logos/adobe-photoshop.svg" width={18} height={18} alt="" aria-hidden="true" />Export layered PSD</button>
+        </div>}
       </aside>
       </div>
     </main>

@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef } from "react";
-import { CheckCircleIcon as CheckCircle, XIcon as X, FolderOpenIcon as FolderDown, DownloadIcon as Download, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon as CheckCircle, XIcon as X, FolderOpenIcon as FolderDown, DownloadIcon as Download, CaretLeftIcon, CaretRightIcon } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 
 /**

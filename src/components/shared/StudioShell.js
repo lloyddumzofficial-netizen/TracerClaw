@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import Image from "next/image";
-import { CheckCircleIcon as CheckCircle2, HouseIcon as Home, KeyboardIcon as Keyboard, PencilIcon as Pencil } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon as CheckCircle2, HouseIcon as Home, KeyboardIcon as Keyboard, PencilIcon as Pencil } from "@/components/icons";
 
 const StudioShell = memo(function StudioShell({
   className,

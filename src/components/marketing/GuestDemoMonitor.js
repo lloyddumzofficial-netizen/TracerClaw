@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { PlayIcon as Play } from "@phosphor-icons/react/ssr";
+import { PlayIcon as Play } from "@/components/icons";
 import tutorialThumbnail from "../../../public/EMAIL-VIDEO-THUMBNAIL-TUTOORIAL.jpg";
 import styles from "./GuestDemoMonitor.module.css";
 import { HeroGlow } from "./HeroHorizon";

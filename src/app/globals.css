@@ -97,6 +97,24 @@ button:has(.ui-new-badge-overlay) { position: relative; overflow: visible; }
   pointer-events: none;
 }
 
+:root select[data-solar-select] {
+  appearance: none;
+  padding-inline-end: 28px;
+  background-image: url("/icons/solar-alt-arrow-down-linear.svg");
+  background-position: right 8px center;
+  background-repeat: no-repeat;
+  background-size: 14px;
+}
+:root select[data-solar-select]:dir(rtl) { background-position: left 8px center; }
+@media (forced-colors: active) {
+  :root select[data-solar-select] { appearance: auto; background-image: none; }
+}
+
+summary[data-solar-disclosure] { display: flex; align-items: center; gap: 4px; list-style: none; }
+summary[data-solar-disclosure]::-webkit-details-marker { display: none; }
+summary[data-solar-disclosure] > svg { flex: none; }
+details[open] > summary[data-solar-disclosure] > svg { transform: rotate(90deg); }
+
 @media (hover: hover) and (pointer: fine) {
   :where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"])) {
     transition-property: color, background-color, border-color, box-shadow, opacity, filter;

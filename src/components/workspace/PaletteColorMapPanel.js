@@ -1,4 +1,4 @@
-import { ArrowsLeftRightIcon as GitCompareArrows, GitMergeIcon as GitMerge, StackIcon as Layers3, CircleNotchIcon as Loader2, PencilIcon as Pencil, ArrowUUpRightIcon as Redo2, ArrowUUpLeftIcon as Undo2 } from "@phosphor-icons/react/ssr";
+import { ArrowsLeftRightIcon as GitCompareArrows, GitMergeIcon as GitMerge, StackIcon as Layers3, CircleNotchIcon as Loader2, PencilIcon as Pencil, ArrowUUpRightIcon as Redo2, ArrowUUpLeftIcon as Undo2 } from "@/components/icons";
 import PaletteRecolorPanel from "./PaletteRecolorPanel";
 import {
   DEFAULT_BUBBLE_LAYOUT,

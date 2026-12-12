@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
-import { CheckCircleIcon as CheckCircle2 } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon as CheckCircle2 } from "@/components/icons";
 import { useAppRouter } from "@/hooks/useAppRouter";
 import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import { createClient } from "@/utils/supabase/client";

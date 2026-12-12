@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { XIcon } from "@phosphor-icons/react/ssr";
+import { XIcon } from "@/components/icons";
 import { useOpeningProject } from "@/hooks/useProjectOpening";
 import styles from "./OrbitAnnouncement.module.css";
 

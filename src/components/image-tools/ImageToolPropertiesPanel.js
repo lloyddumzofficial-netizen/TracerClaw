@@ -1,7 +1,6 @@
 "use client";
 
-import Image from "next/image";
-import { CheckCircleIcon as CheckCircle2, DownloadIcon as Download, ImageIcon as ImageIcon, CircleNotchIcon as Loader2, PlusIcon as Plus, ArrowsClockwiseIcon as RefreshCw, ShieldCheckIcon as ShieldCheck, SparkleIcon as Sparkles, XIcon as X } from "@phosphor-icons/react/ssr";
+import { CornersOutIcon, SelectionSlashIcon, solarIconsEnabled, CheckCircleIcon as CheckCircle2, DownloadIcon as Download, ImageIcon as ImageIcon, CircleNotchIcon as Loader2, PlusIcon as Plus, ArrowsClockwiseIcon as RefreshCw, ShieldCheckIcon as ShieldCheck, SparkleIcon as Sparkles, XIcon as X } from "@/components/icons";
 import styles from "./image-tool.module.css";
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
 
@@ -27,6 +26,7 @@ export default function ImageToolPropertiesPanel({
   closeButtonRef,
   processingStatus,
 }) {
+  const ModeIcon = solarIconsEnabled ? (tool.transparent ? SelectionSlashIcon : CornersOutIcon) : Sparkles;
   const elapsed = useElapsedTime(isProcessing);
   const outputResolution = sourceMeta
     ? `${sourceMeta.outputWidth} × ${sourceMeta.outputHeight}`
@@ -53,20 +53,19 @@ export default function ImageToolPropertiesPanel({
         <section className={styles.sidebarSection}>
           <span className={styles.sidebarLabel}>Source Detail</span>
           <div className={styles.sourceSelector}>
-            <span className={styles.selectorIcon}><ImageIcon size={14} /></span>
+            <span className={styles.selectorIcon}><ImageIcon solarVariant="duotone" size={14} /></span>
             <div>
               <strong title={fileName}>{fileName || "Uploaded artwork"}</strong>
               <small>{sourceMeta ? `${sourceMeta.format} · ${sourceMeta.fileSize} · ${sourceMeta.width} × ${sourceMeta.height}` : "Reading image data…"}</small>
             </div>
             <button type="button" onClick={onReplace} disabled={isProcessing || isUploading}>Replace</button>
           </div>
-          <p className={styles.sidebarDescription}>The original upload stays unchanged while {tool.agent.name} builds the {tool.transparent ? "transparent cutout" : "enhanced output"}.</p>
         </section>
 
         <section className={styles.sidebarSection}>
           <span className={styles.sidebarLabel}>{tool.modeLabel}</span>
           <div className={styles.modeCard}>
-            <span className={styles.modeIcon}><Sparkles size={16} /></span>
+            <span className={styles.modeIcon}><ModeIcon solarVariant="duotone" size={16} /></span>
             <div>
               {modeControl || (
                 <>
@@ -127,27 +126,6 @@ export default function ImageToolPropertiesPanel({
           )}
         </section>
 
-        <aside className={styles.agentCard} aria-label={`${tool.agent.name}, your ${tool.agent.role.toLowerCase()}`}>
-          <div className={styles.agentCardCopy}>
-            <div className={styles.agentIdentity}>
-              <span>{tool.agent.id}</span>
-              <div>
-                <b>{tool.agent.name}</b>
-                <small>{tool.agent.role}</small>
-              </div>
-            </div>
-            <strong className={styles.agentHeadline}>{tool.agent.headline}<br />{tool.agent.subheadline}</strong>
-            <p>{tool.agent.description}</p>
-          </div>
-          <div className={styles.agentPortrait} aria-hidden="true">
-            <Image
-              src={tool.agent.image}
-              alt=""
-              fill
-              sizes="150px"
-            />
-          </div>
-        </aside>
       </div>
 
       <footer className={styles.sidebarFooter}>

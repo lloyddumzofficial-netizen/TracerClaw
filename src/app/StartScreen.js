@@ -24,7 +24,7 @@ import { safeJson } from "@/lib/safeJson";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
 import { deleteGarmentPairDraft, listGarmentPairDrafts, saveGarmentPairDraft } from "@/lib/garmentPairDrafts";
 
-import { ImageIcon as ImageIcon, MonitorIcon as Monitor, TrashIcon as Trash2, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, PrinterIcon, StarIcon, ShieldCheckIcon, MagicWandIcon } from "@phosphor-icons/react/ssr";
+import { ImageIcon as ImageIcon, MonitorIcon as Monitor, TrashIcon as Trash2, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, PrinterIcon, StarIcon, ShieldCheckIcon, MagicWandIcon } from "@/components/icons";
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 import "./home.css";
@@ -1322,6 +1322,12 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
             setInitialProjectCategory(null);
             setShowModal(true);
           }}
+          onStartFeature={category => {
+            if (requireDesktopTool()) return;
+            setInitialProjectCategory(category);
+            setShowModal(true);
+          }}
+          designRefined={designRefined}
           onUpload={() => { if (!requireDesktopTool()) fileInputRef.current?.click(); }}
           onDesignExtract={() => { if (!requireDesktopTool()) designFileInputRef.current?.click(); }}
           onTutorial={() => tutorialDialog.current?.showModal()}

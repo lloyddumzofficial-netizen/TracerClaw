@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleNotchIcon as Loader2, ArrowsOutSimpleIcon as Maximize2, MinusIcon as Minus, PlusIcon as Plus } from "@phosphor-icons/react/ssr";
+import { CircleNotchIcon as Loader2, ArrowsOutSimpleIcon as Maximize2, MinusIcon as Minus, PlusIcon as Plus } from "@/components/icons";
 import { normalizeColor } from "./PalettePreviewModal.utils";
 
 function getRenderedPaintColors(element) {

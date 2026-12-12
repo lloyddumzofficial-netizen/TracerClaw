@@ -1,5 +1,5 @@
 "use client";
-import { StackIcon as Layers3, CircleNotchIcon as Loader2 } from "@phosphor-icons/react/ssr";
+import { StackIcon as Layers3, CircleNotchIcon as Loader2 } from "@/components/icons";
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
 import LogoLoader from "@/components/ui/LogoLoader";
 import styles from "./designExtract.module.css";

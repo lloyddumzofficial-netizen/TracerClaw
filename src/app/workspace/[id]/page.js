@@ -12,7 +12,7 @@ import { createClient } from "@/utils/supabase/client";
 import { analytics } from "@/lib/analytics";
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
-import { ArrowUpRightIcon as ArrowUpRight, CheckCircleIcon as CheckCircle2, PaletteIcon as Palette, XIcon as X } from "@phosphor-icons/react/ssr";
+import { ArrowUpRightIcon as ArrowUpRight, CheckCircleIcon as CheckCircle2, PaletteIcon as Palette, XIcon as X } from "@/components/icons";
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 import { useTraceExecution } from "@/hooks/useTraceExecution";
@@ -39,7 +39,7 @@ import WorkspaceOpenError from "@/components/shared/WorkspaceOpenError";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { saveProjectToGoogleDrive } from "@/lib/integrations/clientApi";
-import { getWorkspaceTitle } from "@/lib/workspaceLabels";
+import { getWorkspaceLabel, getWorkspaceTitle } from "@/lib/workspaceLabels";
 import { computeNudgePlacement } from "@/lib/anchoredNudge";
 import "./garment-workspace.css";
 import pairStyles from "../../garment-pair/[id]/results.module.css";
@@ -469,7 +469,9 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   const hasProject = !!project;
   const hasSvg = !!project?.svg_url;
   const settingsRetracted = displayedTraceState !== "idle";
-  const workspaceTitle = pairedSide ? "Garment Extract · Front + Back" : getWorkspaceTitle(project?.trace_type);
+  const garmentWorkspace = isGarmentProject(project);
+  const workspaceTitle = pairedSide ? "Garment Extract · Front + Back"
+    : garmentWorkspace ? getWorkspaceLabel(project.trace_type) : getWorkspaceTitle(project?.trace_type);
   const workspaceCommandBar = project ? (
     <WorkspaceCommandBar
       activeTool={activeTool}
@@ -490,7 +492,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   return (
     <>
       <StudioShell
-        className={`garment-workspace-ui${pairedSide ? " garment-pair-workspace" : ""}`}
+        className={`garment-workspace-ui${garmentWorkspace ? " garment-extract" : ""}${pairedSide ? " garment-pair-workspace" : ""}`}
         title={workspaceTitle}
         credits={userCredits}
         onHome={() => router.push("/")}

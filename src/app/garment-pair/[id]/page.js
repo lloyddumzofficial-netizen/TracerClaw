@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CheckCircleIcon, ClockIcon, DownloadIcon, WarningCircleIcon } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon, ClockIcon, DownloadIcon, WarningCircleIcon } from "@/components/icons";
 import { createClient } from "@/utils/supabase/client";
 import StudioShell from "@/components/shared/StudioShell";
 import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";

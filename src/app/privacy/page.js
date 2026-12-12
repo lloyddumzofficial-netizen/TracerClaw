@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRightIcon } from "@phosphor-icons/react/ssr";
+import { ArrowUpRightIcon } from "@/components/icons";
 import PolicyPage, { PolicySection } from "@/components/shared/PolicyPage";
 
 const FAQ_ITEMS = [

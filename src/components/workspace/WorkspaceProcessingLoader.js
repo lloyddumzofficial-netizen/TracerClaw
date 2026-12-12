@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircleIcon as CheckCircle2 } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon as CheckCircle2 } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import { ArtworkProgressOverlay } from "@/features/design-extract/ExtractionProgress";
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";

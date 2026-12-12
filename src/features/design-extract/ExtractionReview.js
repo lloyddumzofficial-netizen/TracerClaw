@@ -1,6 +1,7 @@
 "use client";
+import ThemedSelect from "@/components/icons/ThemedSelect";
 import { useState } from "react";
-import { CheckCircleIcon as CheckCircle2, StackIcon as Layers3 } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon as CheckCircle2, StackIcon as Layers3 } from "@/components/icons";
 import useLayerPagination from "./useLayerPagination";
 import LayerPagination from "./LayerPagination";
 import styles from "./designExtract.module.css";
@@ -54,7 +55,7 @@ export default function ExtractionReview({ job, selectedId, busy, versions = {},
       </button>)}
     </div></div>
     <LayerPagination pagination={pagination} review />
-    {layers.filter(layer => layer.baseVariant && layer.id === selectedId).map(layer => <label key={layer.id} className={styles.versionChoice}>{layer.name}<select aria-label={`Version for ${layer.name}`} disabled={busy} value={versions[layer.id] || "enhanced"} onChange={event => onVersion(layer.id, event.target.value)}><option value="base">Base · {layer.baseVariant.width} × {layer.baseVariant.height} px</option><option value="enhanced">Enhanced · enlarged</option></select></label>)}
+    {layers.filter(layer => layer.baseVariant && layer.id === selectedId).map(layer => <label key={layer.id} className={styles.versionChoice}>{layer.name}<ThemedSelect aria-label={`Version for ${layer.name}`} disabled={busy} value={versions[layer.id] || "enhanced"} onChange={event => onVersion(layer.id, event.target.value)}><option value="base">Base · {layer.baseVariant.width} × {layer.baseVariant.height} px</option><option value="enhanced">Enhanced · enlarged</option></ThemedSelect></label>)}
     <div className={styles.reviewActions}>
       <button disabled={busy || grouping || !layers.length} onClick={onAccept}><CheckCircle2 size={14} />{replaceSavedLayers ? "Replace saved layers" : "Accept layers"}</button>
       <button disabled={busy} onClick={onDiscard}>Discard result</button>

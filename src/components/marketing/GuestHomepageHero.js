@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { PlayIcon as Play, StarIcon as Star } from "@phosphor-icons/react/ssr";
+import { PlayIcon as Play, StarIcon as Star } from "@/components/icons";
 import GuestDemoMonitor from "@/components/marketing/GuestDemoMonitor";
 import GuestPricingSection from "@/components/marketing/GuestPricingSection";
 import HomeTrustMarquee from "@/components/marketing/HomeTrustMarquee";

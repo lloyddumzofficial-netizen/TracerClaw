@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAppRouter } from "@/hooks/useAppRouter";
 import { createClient } from "@/utils/supabase/client";
-import { XIcon as X, TShirtIcon as Shirt, ScissorsIcon as Scissors, PenNibIcon as LogoIcon } from "@phosphor-icons/react/ssr";
+import { XIcon as X, TShirtIcon as Shirt, ScissorsIcon as Scissors, PenNibIcon as LogoIcon } from "@/components/icons";
 
 export default function GlobalMobileSync() {
   const router = useAppRouter();

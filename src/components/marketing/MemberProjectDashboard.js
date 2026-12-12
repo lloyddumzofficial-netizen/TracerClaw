@@ -39,9 +39,10 @@ import {
   UploadSimpleIcon,
   UserPlusIcon,
   XIcon,
-} from "@phosphor-icons/react/ssr";
+  solarIconsEnabled,
+} from "@/components/icons";
 import GoogleDriveMark from "../workspace/integrations/GoogleDriveMark";
-import DashboardVideoGuides from "./DashboardVideoGuides";
+import DashboardFeatures from "./DashboardFeatures";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
 import RecentProjects, { getExpiry, isProjectExpiringSoon } from "./RecentProjects";
 import styles from "./ProjectDashboard.module.css";
@@ -55,6 +56,7 @@ const WORKSPACE_FILTERS = [
   { id: "upscale", label: "Image Upscale", icon: ImageIcon },
 ];
 const FOLDER_LIFETIME = 3 * 24 * 60 * 60 * 1000;
+const SIDEBAR_FOLDER_LIMIT = 3;
 const folderDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export default function MemberProjectDashboard({
@@ -68,6 +70,8 @@ export default function MemberProjectDashboard({
   isUploading,
   uploadRecovery,
   onNewProject,
+  onStartFeature,
+  designRefined,
   onUpload,
   onDesignExtract,
   onTutorial,
@@ -119,6 +123,11 @@ export default function MemberProjectDashboard({
   const [folderError, setFolderError] = useState("");
   const [deletingFolder, setDeletingFolder] = useState(null);
   const activeFolder = folders.find(folder => folder.id === selectedFilter);
+  const sidebarFolders = folders.slice(0, SIDEBAR_FOLDER_LIMIT);
+  if (activeFolder && !sidebarFolders.includes(activeFolder)) {
+    sidebarFolders.unshift(activeFolder);
+    sidebarFolders.pop();
+  }
   const filter = selectedFilter.startsWith("folder:") && !activeFolder ? "" : selectedFilter;
 
   useEffect(() => {
@@ -326,38 +335,38 @@ export default function MemberProjectDashboard({
             <Image src="/new-logo/SVG/emblem.svg" alt="" width={26} height={17} unoptimized priority />
           </a>
           <a className={styles.railCurrent} href="#recent-projects" aria-label="Projects library" title="Projects">
-            <FoldersIcon size={21} weight="regular" aria-hidden="true" />
+            <FoldersIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" />
             <span>Projects</span>
           </a>
           <button type="button" aria-label="Focus project search" title="Search" onClick={() => searchInput.current.focus()}>
-            <MagnifyingGlassIcon size={21} weight="regular" aria-hidden="true" />
+            <MagnifyingGlassIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" />
             <span>Search</span>
           </button>
           <button type="button" aria-label="Tools, open workspace chooser" title="Choose a workspace" onClick={onNewProject} disabled={isUploading}>
-            <ToolboxIcon size={21} weight="regular" aria-hidden="true" />
+            <ToolboxIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" />
             <span>Tools</span>
           </button>
           <button type="button" aria-label="More" title="More" popoverTarget="dashboard-more" onClick={event => positionDashboardMenu(event, 200, 160, true)}>
-            <DotsThreeIcon size={21} weight="regular" aria-hidden="true" />
+            <DotsThreeIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" />
             <span>More</span>
           </button>
           <div id="dashboard-more" popover="auto" className={`${styles.supportPopover} ${styles.morePopover}`} data-home-native-scroll role="group" aria-labelledby="dashboard-more-title">
             <p id="dashboard-more-title">Follow DesaynClaw</p>
             <a href="https://www.facebook.com/profile.php?id=61564332563389" target="_blank" rel="noreferrer">
-              <FacebookLogoIcon size={17} aria-hidden="true" /> Facebook
+              {solarIconsEnabled ? <Image src="/social/facebook.svg" width={17} height={17} alt="" /> : <FacebookLogoIcon size={17} aria-hidden="true" />} Facebook
             </a>
             <a href="https://www.instagram.com/desaynclaw/" target="_blank" rel="noreferrer">
-              <InstagramLogoIcon size={17} aria-hidden="true" /> Instagram
+              {solarIconsEnabled ? <Image src="/social/instagram.svg" width={17} height={17} alt="" /> : <InstagramLogoIcon size={17} aria-hidden="true" />} Instagram
             </a>
             <a href="https://ph.linkedin.com/in/lloyd-dumz-a8a754370" target="_blank" rel="noreferrer">
-              <LinkedinLogoIcon size={17} aria-hidden="true" /> Founder on LinkedIn
+              {solarIconsEnabled ? <Image src="/social/linkedin.svg" width={17} height={17} alt="" /> : <LinkedinLogoIcon size={17} aria-hidden="true" />} Founder on LinkedIn
             </a>
           </div>
           <div className={styles.railFooter}>
-            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><CornersOutIcon size={21} weight="regular" aria-hidden="true" /><span>Upscale</span></button>
-            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={21} weight="regular" aria-hidden="true" /><span>Tutorial</span></button>
-            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={21} weight="regular" aria-hidden="true" /><span>Refer</span></button>}
-            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={21} weight="regular" aria-hidden="true" /><span>Log out</span></button>
+            <button type="button" onClick={onUpscale} aria-label="Open Image Upscale" title="Image Upscale"><CornersOutIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" /><span>Upscale</span></button>
+            <button type="button" onClick={onTutorial} aria-label="Tutorial" title="Tutorial · 5 min"><FilmStripIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" /><span>Tutorial</span></button>
+            {isReferralProgramEnabled && <button type="button" onClick={onReferral} aria-label="Refer & Earn" title="Refer & Earn"><UserPlusIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" /><span>Refer</span></button>}
+            <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"><SignOutIcon size={21} weight="regular" solarVariant="duotone" aria-hidden="true" /><span>Log out</span></button>
           </div>
         </div>
 
@@ -393,10 +402,10 @@ export default function MemberProjectDashboard({
             <nav className={styles.navigation} aria-label="Project navigation">
               <p className={styles.navLabel}>Projects</p>
               <button type="button" aria-pressed={!filter} onClick={() => setFilter("")}>
-                <FoldersIcon size={18} weight="light" aria-hidden="true" /> All projects
+                <FoldersIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> All projects
               </button>
               <button type="button" aria-pressed={filter === "expiring"} onClick={() => setFilter("expiring")}>
-                <TimerIcon size={18} weight="light" aria-hidden="true" /> Expiring soon
+                <TimerIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> Expiring soon
                 <span className={styles.navCount} aria-hidden="true">{expiringCount}</span>
               </button>
             </nav>
@@ -404,7 +413,7 @@ export default function MemberProjectDashboard({
               <p className={styles.navLabel}>Workspaces</p>
               {WORKSPACE_FILTERS.map(({ id, label, icon: Icon }) => (
                 <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                  <Icon size={18} weight="light" aria-hidden="true" /> {label}
+                  <Icon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> {label}
                 </button>
               ))}
             </nav>
@@ -427,7 +436,7 @@ export default function MemberProjectDashboard({
                 <button type="button" popoverTarget="create-project-folder" onClick={event => positionFolderPopover(event, 272, 150)}>Create folder</button>
               </div>
             )}
-            {folders.slice(0, 4).map(folder => {
+            {sidebarFolders.map(folder => {
               if (deletingFolder?.inline && deletingFolder.id === folder.id) return renderFolderDelete(folder);
               if (editingFolder?.inline && editingFolder.id === folder.id) return (
                 <form key={folder.id} className={`${styles.folderForm} ${styles.inlineFolderRename}`} onSubmit={event => renameFolder(event, folder.id)}
@@ -495,7 +504,11 @@ export default function MemberProjectDashboard({
             )}
           </nav>
           </div>
-          <DashboardVideoGuides />
+          <DashboardFeatures
+            includeDesign={designExtractEnabled && !designRefined}
+            disabled={isUploading}
+            onStart={category => category === "design_extract" ? onDesignExtract() : onStartFeature(category)}
+          />
         </div>
       </aside>
 
@@ -644,7 +657,7 @@ export default function MemberProjectDashboard({
         onClose={() => { setEditingFolder(null); setDeletingFolder(null); }}>
         <header className={styles.dialogHeader}>
           <h2 id="all-folders-title">All folders</h2>
-          <button type="button" className={styles.close} aria-label="Close folders" onClick={() => folderDialog.current.close()}>×</button>
+          <button type="button" className={styles.close} aria-label="Close folders" onClick={() => folderDialog.current.close()}>{solarIconsEnabled ? <XIcon size={16} /> : "×"}</button>
         </header>
         <p className={styles.trashNote}>Folders expire 3 days after creation. Projects keep their own expiry dates.</p>
         <div className={styles.folderList}>

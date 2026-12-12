@@ -1,7 +1,7 @@
 "use client";
 import { seedDesignPreview } from "@/features/design-extract/projectClient";
 
-import { StackIcon as Layers3 } from "@phosphor-icons/react/ssr";
+import { StackIcon as Layers3 } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import useDesignExtractAccess from "@/hooks/useDesignExtractAccess";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";

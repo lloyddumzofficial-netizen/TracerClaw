@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { ArrowUpRightIcon as ArrowUpRight, CheckIcon as Check, XIcon as X } from "@phosphor-icons/react/ssr";
+import { ArrowUpRightIcon as ArrowUpRight, CheckIcon as Check, XIcon as X } from "@/components/icons";
 import { safeJson } from "@/lib/safeJson";
 import styles from "./ClawRewardNotice.module.css";
 

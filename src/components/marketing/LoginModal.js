@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import LocalLoginArtwork, { preloadLoginArtwork } from "./LocalLoginArtwork";
-import { XIcon as X, ShieldCheckIcon as ShieldCheck, CircleNotchIcon as Loader2, EnvelopeIcon as Mail } from "@phosphor-icons/react/ssr";
+import { XIcon as X, ShieldCheckIcon as ShieldCheck, CircleNotchIcon as Loader2, EnvelopeIcon as Mail } from "@/components/icons";
 import { toast } from "@/components/ui/Toast";
 import { Turnstile } from '@marsidev/react-turnstile';
 import { analytics } from "@/lib/analytics";

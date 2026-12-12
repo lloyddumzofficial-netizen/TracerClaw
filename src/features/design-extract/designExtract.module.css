@@ -234,8 +234,8 @@
 .panel { box-sizing: border-box; background: #111315; border-color: #333333; padding: 0 18px; }
 .panelHeading { padding-top: 20px; }
 .panel .panelIntro { font-size: 11px; line-height: 1.65; color: #929591; }
-.extractionNote { border-bottom: 1px solid #1A1C1E; padding: 3px 0 16px; margin-bottom: 6px; }
-.extractionNote summary { cursor: var(--dc-cursor-pointer, pointer); color: #F4F4F1; font-size: 11px; line-height: 1.5; }
+.extractionNote { padding-top: 6px; max-height: 22cqh; overflow-y: auto; scrollbar-width: thin; }
+.extractionNote summary { cursor: var(--dc-cursor-pointer, pointer); color: #929591; font-size: 12px; line-height: 1.5; font-weight: 500; }
 .extractionNote p { font-size: 10.5px; line-height: 1.65; color: #929591; margin: 10px 0 0; }
 .emptyLayers { border: 0; align-items: flex-start; text-align: left; padding: 28px 0; gap: 10px; }
 .emptyLayers > svg { color: #929591; }
@@ -368,11 +368,12 @@
 .canvasHint { padding: 7px 10px; color: #929591; background: #111315; border-color: #333333; font-size: 10px; line-height: 1.5; }
 .panel { width: 320px; flex-basis: 320px; padding: 0 16px; background: #111315; scrollbar-width: thin; scrollbar-color: #333333 transparent; }
 .panelHeading { padding-top: 18px; }
-.panelHeading h2 { font-size: 13px; font-weight: 600; }
-.panelHeading > span { padding: 4px 7px; background: #111315; border-color: #333333; font-size: 10px; font-variant-numeric: tabular-nums; }
+.panelHeading h2 { font-size: 15px; font-weight: 650; }
+.panelHeading > span { padding: 4px 8px; background: #1A1C1E; border: 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.panelHeading small { font-size: inherit; font-weight: 500; }
 .panel .panelIntro { margin: 10px 0 12px; color: #929591; font-size: 11px; line-height: 1.6; }
-.extractionNote { padding-bottom: 14px; }
-.extractionNote summary { font-weight: 500; color: #929591; }
+.extractionNote summary[data-solar-disclosure] { display: flex; list-style: none; gap: 5px; }
+.extractionNote summary[data-solar-disclosure]::marker { content: ""; }
 .extractionNote summary:hover { color: #F4F4F1; }
 .layerList { gap: 4px; margin: 8px 0 16px; }
 .row, .activeRow { min-height: 58px; padding: 4px 5px; border: 1px solid #1A1C1E; border-radius: 7px; background: #08090A; box-sizing: border-box; }
@@ -425,15 +426,15 @@
 @media (prefers-reduced-motion: reduce) { .lockControl input::after { transition: none; } }
 @media (max-width: 800px) { .panel { width: 100%; flex-basis: auto; } }
 /* Layer discovery and review tools remain local to the editor. */
-.layerTools { display: grid; gap: 8px; padding: 10px 0; }
+.layerTools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 14px 0 12px; }
 .layerSearch { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 0 10px; border: 2px solid #333333; border-radius: 8px; background: #111315; color: #929591; }
-.layerSearch:focus-within { outline: 2px solid #F4F4F1; outline-offset: 2px; }
+.shell .panel .layerSearch:focus-within { border-color: #929591; background: #1A1C1E; }
 .layerSearch svg { flex-shrink: 0; }
-.layerSearch input { width: 100%; min-width: 0; padding: 8px 0; border: 0; outline: 0; color: #F4F4F1; background: transparent; font: inherit; font-size: 11px; }
+.layerSearch input { width: 100%; min-width: 0; padding: 7px 0; border: 0; outline: 0; color: #F4F4F1; background: transparent; font: inherit; font-size: 12px; }
+.shell .layerSearch input:not([type="checkbox"]):not([type="range"]) { background: transparent; }
 .layerSearch input::placeholder { color: #929591; }
-.layerFilterRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.layerFilterRow select { min-height: 30px; padding: 4px 24px 4px 8px; color-scheme: dark; color: #F4F4F1; background: #111315; border: 2px solid #333333; border-radius: 6px; font-family: inherit; font-size: 11px; }
-.layerFilterRow > span { color: #929591; font-size: 11px; font-variant-numeric: tabular-nums; }
+.layerTools select { min-width: 0; padding: 4px 8px; color-scheme: dark; color: #F4F4F1; background-color: #111315; border: 2px solid #333333; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 500; }
+.shell .layerTools select:is(:hover, :focus-visible) { border-color: #929591; }
 .noLayerMatches { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 24px 10px; color: #929591; }
 .noLayerMatches strong { color: #F4F4F1; font-size: 12px; font-weight: 500; }
 .noLayerMatches p { margin: 0; font-size: 11px; }
@@ -526,7 +527,7 @@
 .noLayerMatches strong { font-size: 11px; }
 .noLayerMatches button { min-height: 30px; }
 .panel .exports { margin-top: 0; }
-.panel .extractionNote[open] p { margin-top: 6px; font-size: 10px; line-height: 1.4; }
+.panel .extractionNote[open] p { margin-top: 6px; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .emptyLayers { flex: 1 1 auto; min-height: 0; padding: 16px 0; }
 .review { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: clip; padding: 12px 0; border-bottom: 0; }
 .reviewHeading, .reviewDescription, .reviewWarning, .reviewActions, .reviewFootnote { flex-shrink: 0; }
@@ -548,22 +549,24 @@
 .inspectorDock button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 6px 8px; color: #F4F4F1; background: #1A1C1E; border: 1px solid #333333; border-radius: 6px; font: inherit; font-size: 11px; line-height: 1.4; }
 .inspectorDock button:hover:not(:disabled) { color: #F4F4F1; }
 .inspectorHeading > button { min-height: 24px; width: 24px; padding: 3px; border: 0; background: transparent; }
-.inspectorTabs { display: flex; align-items: center; gap: 3px; padding-bottom: 10px; border-bottom: 1px solid #333333; }
-.inspectorTabs button { min-height: 27px; padding: 4px 8px; border: 0; font-size: 10px; background: transparent; color: #929591; }
-.inspectorTabs button[aria-pressed="true"] { background: #1A1C1E; color: #F4F4F1; }
-.inspectorTabs > span { margin-left: auto; font-size: 9px; color: #929591; }
+.inspectorHeading > span { margin-left: auto; color: #929591; font-size: 11px; }
+.inspectorTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 8px; background: #111315; }
+.inspectorTabs button { min-height: 30px; padding: 4px 8px; border: 0; font-size: 12px; font-weight: 600; }
 .inspectorDock .properties { gap: 11px; padding: 0; border: 0; }
-.inspectorDock .properties label { color: #929591; font-size: 11px; }
-.inspectorDock .properties input:not([type="checkbox"]) { width: 142px; }
+.inspectorDock .properties label { color: #F4F4F1; font-size: 11px; font-weight: 500; }
+.inspectorDock .properties input:not([type="checkbox"]) { width: 100%; font-size: 12px; }
 .inspectorDock .transformFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.inspectorDock .transformFields input:not([type="checkbox"]) { width: 100%; }
-.layerMetadata { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.layerMetadata .lockControl { flex-shrink: 0; gap: 6px; }
+.layerMetadata { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px; }
+.layerMetadata > :is(input, p) { grid-column: 1 / -1; }
+.inspectorDock .layerMetadata .lockControl { min-height: 20px; gap: 6px; color: #929591; }
+.layerMetadata .lockControl:has(:checked) { color: #F4F4F1; }
+.layerMetadata .lockControl input:checked { background: #F4F4F1; border-color: #F4F4F1; }
+.layerMetadata .lockControl input:checked::after { background: #111315; }
 .artworkVersion { display: grid; gap: 5px; color: #929591; font-size: 11px; }
 .artworkVersion select { width: 100%; min-width: 0; }
 .inspectorDock .buttons { gap: 5px; }
-.inspectorDock .buttons button { min-height: 30px; padding: 5px; font-size: 10px; }
-.inspectorQuality { margin: 0; color: #929591; font-size: 10px; line-height: 1.5; }
+.inspectorDock .buttons button { min-height: 32px; padding: 4px; font-size: 11px; font-weight: 500; }
+.inspectorQuality { margin: 0; color: #929591; font-size: 11px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .inspectorDock > footer { display: flex; padding-top: 10px; border-top: 1px solid #333333; }
 .inspectorDock > footer button { width: 100%; }
 .inspectorRefine { display: grid; gap: 8px; }
@@ -573,12 +576,10 @@
 @container (max-height: 650px) {
   .panelHeading { padding-top: 12px; }
   .panel .panelIntro { margin: 8px 0; font-size: 10px; }
-  .extractionNote { padding-bottom: 9px; margin-bottom: 3px; }
-  .extractionNote summary { font-size: 10px; }
+  .extractionNote { padding-top: 4px; }
   .layerTools { padding: 5px 0; gap: 6px; }
   .layerSearch { min-height: 30px; }
   .layerSearch input { padding: 6px 0; }
-  .layerFilterRow select { min-height: 27px; }
   .layerListViewport { --layer-row-height: 72px; }
   .row .layerSelect, .activeRow .layerSelect { min-height: 0; padding: 1px 3px; }
   .thumbnail { width: 50px; height: 56px; }
@@ -599,18 +600,18 @@
   .reviewFootnote { display: none; }
   .review .reviewActions > button { min-height: 31px; }
 }
-@container (max-height: 600px) {
+@container (max-height: 760px) {
   .inspectorDock { top: 10px; right: 10px; padding: 10px; gap: 8px; }
-  .inspectorTabs { padding-bottom: 7px; }
+  .inspectorTabs button { min-height: 26px; }
   .inspectorDock .properties { gap: 7px; }
   .inspectorDock .properties input:not([type="checkbox"]) { height: 29px; padding-block: 4px; }
   .inspectorDock .lockControl { min-height: 20px; }
   .inspectorDock .transformFields { gap: 6px; }
-  .inspectorDock .transformFields label { gap: 4px; font-size: 9px; }
+  .inspectorDock .transformFields label { gap: 4px; }
   .inspectorDock .buttons button { min-height: 27px; }
   .inspectorDock > footer { padding-top: 7px; }
   .inspectorDock > footer button { min-height: 28px; }
-  .inspectorDock .inspectorQuality { font-size: 9px; line-height: 1.35; }
+  .inspectorDock .inspectorQuality { font-size: 10px; line-height: 1.35; }
 }
 .toolbar .toolbarMeta { display: none; color: #929591; font-size: 10px; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (min-width: 1600px) { .toolbar .toolbarMeta { display: inline; margin-left: 8px; } }
@@ -657,11 +658,12 @@
 .shell .toolbar button {
   min-height: 36px; padding: 7px 10px; gap: 7px; font-size: 12px;
   border-color: transparent; background: transparent; color: #929591;
-  border-radius: 8px;
+  border-radius: 8px; font-weight: 600;
 }
 .shell .toolbar button:not(:disabled):hover { color: #F4F4F1; background: #F4F4F10B; }
-.shell .toolbar button svg { width: 16px; height: 16px; stroke-width: 1.7; }
-.shell .toolbar .iconAction, .shell .toolbar .zoomGroup button { width: 36px; padding: 8px; }
+.shell .toolbar button svg,
+.shell .toolbar .shortcutMenu > summary svg { width: 19px; height: 19px; stroke-width: 1.7; }
+.shell .toolbar .iconAction, .shell .toolbar .zoomGroup button { width: 36px; padding: 7px; }
 .shell .toolbar .primaryAction:not(:disabled) { background: #FFD700; color: #08090A; border-color: #FFD700; padding-inline: 13px; }
 .shell .toolbar .primaryAction:not(:disabled):hover { background: #FFD700; color: #08090A; }
 .shell .toolbar .extractLabel { font-size: 12px; color: inherit; font-weight: 600; }
@@ -676,14 +678,26 @@
 .shell .toolbar .zoomGroup span { min-width: 42px; font-size: 11px; color: #F4F4F1; }
 .shell .toolbar .actionGroup { padding-right: 6px; gap: 3px; border-color: #F4F4F112; }
 .shell .toolbar .viewSwitch { border: 0; padding: 0; gap: 2px; background: transparent; }
-.shell .toolbar .viewSwitch button { width: 36px; padding: 8px; }
+.shell .toolbar .viewSwitch button { width: 36px; padding: 7px; }
 .shell .toolbar .viewSwitch button[aria-pressed="true"] { background: #F4F4F112; color: #F4F4F1; border-color: transparent; box-shadow: inset 0 1px 0 #F4F4F108; }
 .shell .toolbar .controlGroup { padding-left: 6px; gap: 0; border-color: #F4F4F112; }
-.shell .toolbar .controlGroup button { width: 32px; min-height: 36px; padding: 7px; }
+.shell .toolbar .controlGroup button { width: 32px; min-height: 36px; padding: 5px; }
 .shell .toolbar .shortcutMenu > summary { width: 34px; height: 36px; border: 0; background: transparent; border-radius: 8px; color: #F4F4F1; }
 .shell .toolbar .shortcutMenu > summary:hover { background: #F4F4F10B; color: #F4F4F1; }
-@media (max-width: 1200px) {
-  .shell.shell:has(.toolbar) { --dock-height: 94px; }
+/* Let a second toolbar row use the dock height without covering the Layers footer. */
+@media (min-width: 801px) and (max-width: 1400px) {
+  .shell.shell :global(.studio-commandbar-shell[data-position="bottom"]) { align-items: center; padding: 0 330px 0 10px; }
+  .shell .toolbar { padding: 4px; gap: 3px; }
+  .shell .toolbar button { min-height: 32px; padding: 5px 7px; gap: 5px; }
+  .shell .toolbar .viewSwitch button, .shell .toolbar .iconAction, .shell .toolbar .zoomGroup button { width: 31px; padding: 4px; }
+  .shell .toolbar .controlGroup button { width: 28px; min-height: 32px; }
+  .shell .toolbar .quickExport { min-height: 32px; padding: 4px 7px; }
+  .shell .toolbar .shortcutMenu > summary { width: 30px; height: 30px; }
+}
+@media (min-width: 801px) and (max-width: 1279px) {
+  .shell:has(.layersDock[data-retracted="false"]) .toolbar { max-width: min(100%, 620px); }
+}
+@media (max-width: 800px) {
   .shell.shell :global(.studio-commandbar-shell[data-position="bottom"]) { padding: 8px 12px 36px; }
 }
 /* Recovery temporarily uses the sidebar's space; saved layers stay one click away. */
@@ -696,30 +710,43 @@
 .panel .issueToggle { flex-shrink: 0; min-height: 29px; margin: 6px 0; color: #F4F4F1; font-size: 10px; border-color: #333333; }
 
 /* Only accepted layers scroll; search, filters and export actions stay anchored. */
-.scrollableLayerList { --layer-row-height: 54px; --layer-row-gap: 5px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #333333 transparent; scrollbar-gutter: stable; margin-bottom: 10px; }
+.scrollableLayerList { --layer-row-height: 56px; --layer-row-gap: 2px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #333333 transparent; margin-bottom: 10px; }
+.scrollableLayerList .layerList { grid-auto-rows: minmax(var(--layer-row-height), auto); }
 .shell .scrollableLayerList .row,
-.shell .scrollableLayerList .activeRow { padding: 3px 5px 3px 6px; border-radius: 8px; }
-.shell .scrollableLayerList .row { background: #111315; border-color: transparent; }
-.shell .scrollableLayerList .row:hover { background: #1A1C1E; }
-.shell .scrollableLayerList .activeRow { background: #111315; border-color: #929591; }
-.scrollableLayerList .thumbnail { position:relative; width:38px; height:38px; box-sizing:border-box; border-radius:5px; overflow:hidden; }
-.scrollableLayerList .thumbnail img { width:32px; height:32px; object-fit:contain; }
+.shell .scrollableLayerList .activeRow {
+  height: auto;
+  padding: 4px 6px;
+  border-radius: 8px;
+  transition: background-color .15s, border-color .15s;
+}
+.shell .scrollableLayerList .row { background: transparent; border-color: transparent; }
+.shell .scrollableLayerList .row:hover,
+.shell .scrollableLayerList .row:focus-within { background: #1A1C1E; border-color: #333333; }
+.shell .scrollableLayerList .activeRow { background: #1A1C1E; border-color: #929591; }
+.shell .scrollableLayerList .layerSelect:hover { background: transparent; }
+.scrollableLayerList .thumbnail { position:relative; width:40px; height:40px; box-sizing:border-box; border-radius:5px; overflow:hidden; }
+.scrollableLayerList .thumbnail img { width:34px; height:34px; object-fit:contain; }
 .thumbnailProgress { position:absolute; inset:0; display:grid; place-items:center; background:rgb(17 19 21 / 82%); color:#F4F4F1; pointer-events:none; }
 .scrollableLayerList .layerSelect { min-height:0; gap:10px; padding:2px; }
 .scrollableLayerList .layerCopy { gap:2px; }
-.scrollableLayerList .layerCopy strong { font-weight: 600; }
+.scrollableLayerList .layerCopy strong { font-size: 13px; font-weight: 600; }
 .scrollableLayerList .layerCopy small { font-size: 11px; }
 .scrollableLayerList .visibility { border-radius: 6px; }
-.scrollableLayerList .visibility:hover { color: #F4F4F1; }
+.scrollableLayerList .visibility svg { width: 17px; height: 17px; }
+.scrollableLayerList .activeRow .visibility, .scrollableLayerList .visibility:hover { color: #F4F4F1; }
+.scrollableLayerList .visibility:hover { background: #333333; }
 .scrollableLayerList .visibility:focus-within { outline-offset: -2px; }
 .scrollableLayerList .layerSelect:focus-visible { outline-offset: -2px; }
 .scrollableLayerList:focus-visible { outline: 1px solid #929591; outline-offset: 2px; }
-.panel .exports button { min-height: 46px; padding: 12px 14px; font-size: 12px; gap: 9px; }
-.panel .exports button svg { width: 17px; height: 17px; }
+.panel .exports h3 { font-size: 13px; }
+.panel .exports button { justify-content: center; min-height: 42px; padding: 8px 12px; font-size: 13px; font-weight: 600; gap: 8px; background: #1A1C1E; }
+.shell .panel .exports button:first-of-type:hover:not(:disabled) { border-color: #929591; }
+.panel .exports button svg { width: 18px; height: 18px; }
 
 /* Design Extract uses shared brand surfaces and an explicit motion preference. */
 .shell.shell { --gw-bg: var(--dc-bg); --gw-panel: #1A1C1E; --gw-panel-raised: #111315; --gw-line: #333333; --gw-text: #F4F4F1; --gw-muted: #929591; }
 .shell button:focus-visible, .shell input:focus-visible, .shell select:focus-visible { outline: 2px solid #FFD700; outline-offset: 2px; }
+.shell .layerSearch input:focus-visible { outline: none; }
 .reducedMotion .spinner, .reducedMotion .artworkSweep, .reducedMotion .loadingTrack > span, .reducedMotion .openingSkeleton span { animation: none; }
 .reducedMotion .artworkSweep { opacity: 0; }
 .reducedMotion .loadingTrack > span { transform: none; width: 100%; opacity: .6; }
@@ -780,17 +807,17 @@
 .svgBadge { display:inline-flex; padding:2px 4px; border:2px solid #333333; border-radius:4px; color:#F4F4F1; background:#111315; font-size:9px; line-height:1; }
 .shell .inspectorDock .layerDownloads { gap:0; }
 .layerDownloads section { display:grid; gap:6px; }
-.upscaleDetails { margin:0 2px 4px; color:#929591; font-size:10px; line-height:1.4; }
-.layerDownloads section + section { border-top:1px solid #333333; margin-top:8px; padding-top:8px; }
-.layerDownloads h4 { margin:0 0 2px; color:#929591; font-size:11px; line-height:1.4; font-weight:600; }
-.finishAllowance { display:grid; align-content:start; gap:5px; min-height:40px; padding:3px 2px 7px; border-bottom:1px solid #333333; color:#929591; font-size:10px; line-height:1.4; }
+.upscaleDetails { display:block; color:#929591; font-size:11px; font-weight:400; line-height:1.4; }
+.layerDownloads section + section { margin-top:10px; }
+.layerDownloads h4 { margin:0; color:#F4F4F1; font-size:13px; line-height:1.4; font-weight:600; }
+.finishAllowance { display:grid; gap:5px; padding:2px 0 5px; color:#929591; font-size:11px; line-height:1.4; }
 .finishAllowance p { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 8px; margin:0; color:#F4F4F1; font-size:11px; font-weight:600; }
-.finishAllowance p > span { color:#929591; font-size:10px; font-weight:500; white-space:nowrap; }
+.finishAllowance p > span { font-weight:600; white-space:nowrap; }
 .finishAllowance > div { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
 .finishAllowance > div > span { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 5px; }
 .finishAllowance > div > span + span { border-inline-start:1px solid #333333; padding-inline-start:8px; }
 .finishAllowance strong { color:#F4F4F1; font-weight:500; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.inspectorDock .layerColorTrigger { justify-content: flex-start; padding-inline: 9px; }
+.inspectorDock .layerColorTrigger { justify-content: flex-start; padding-inline: 9px; gap: 8px; font-size: 12px; font-weight: 600; }
 .layerColorTrigger > svg:last-child { margin-inline-start: auto; color: #929591; }
 .layerColorHeading { flex: 1; }
 .layerColorEditor { display: grid; gap: 12px; min-width: 0; }
@@ -851,13 +878,23 @@
   background: var(--swatch);
 }
 .shell .inspectorDock .layerColorPalette > div button[aria-pressed="true"] { border-color: #F4F4F1; }
-.shell .inspectorDock .layerDownloads button { display:flex; justify-content:flex-start; align-items:center; gap:8px; min-height:34px; padding:6px 8px; border:2px solid #F4F4F1; border-radius:5px; background:#F4F4F1; color:#08090A; font-size:11px; font-weight:500; text-align:left; }
-.shell .inspectorDock .layerDownloads button:not(:disabled):hover { background:#F4F4F1; color:#08090A; }
+.shell .inspectorDock .layerDownloads button { display:flex; justify-content:flex-start; align-items:center; gap:8px; min-width:0; min-height:38px; padding:8px 9px; border:2px solid #333333; border-radius:6px; background:#111315; color:#F4F4F1; font-size:12px; font-weight:600; text-align:left; }
+.layerToolGroup { border:2px solid #333333; border-radius:8px; background:#111315; }
+.shell .inspectorDock .layerToolGroup button { border:0; }
+.shell .inspectorDock .layerToolGroup button:not(:only-child) { border-radius:0; }
+.shell .inspectorDock .layerToolGroup button:first-child { border-start-start-radius:6px; border-start-end-radius:6px; }
+.shell .inspectorDock .layerToolGroup button:last-child { border-end-start-radius:6px; border-end-end-radius:6px; }
+.shell .inspectorDock .layerToolGroup button + button { box-shadow: 0 -1px #333333; }
+.shell .inspectorDock .layerToolGroup button:focus-visible { outline-offset:-2px; }
+.shell .inspectorDock .layerDownloads button:not(:disabled):hover { background:#333333; border-color:#929591; }
+.shell .inspectorDock .layerDownloads button:disabled { color:#929591; }
 .layerDownloads button > svg { width:14px; height:14px; flex-shrink:0; }
 .layerActionContent { display:flex; flex:1; min-width:0; align-items:center; justify-content:flex-start; gap:8px; }
-.layerActionContent > svg { width:14px; height:14px; flex-shrink:0; }
-.layerActionContent > span { white-space:nowrap; }
-.layerDownloads button:has(> :global(.ui-new-badge-overlay)) { box-sizing: border-box; width: 100%; min-width: 0; margin-block-start: 4px; }
+.layerActionContent > svg { width:16px; height:16px; flex-shrink:0; }
+.layerActionContent > span:first-of-type { min-width:0; overflow-wrap:anywhere; }
+.featureBadge { display:inline-flex; align-items:center; flex-shrink:0; gap:5px; margin-inline-start:auto; }
+.featureCrown { display:inline-flex; color:#FFD700; }
+.newBadge { padding:2px 4px; border-radius:3px; background:#FFD700; color:#0B0B0B; font-size:9px; font-weight:650; line-height:1; }
 /* Artwork stays rectangular; controls retain their existing corner treatment. */
 .shell .element, .shell .element > img, .shell .reference img, .shell .artworkFrame { border-radius:0; }
 .workspaceNotice { position:fixed; left:20px; bottom:112px; z-index:200; display:flex; align-items:flex-start; gap:9px; width:min(320px,calc(100vw - 40px)); box-sizing:border-box; padding:10px 12px; border:2px solid #333333; border-radius:12px; background:#1A1C1E; color:#F4F4F1; box-shadow:0 4px 14px #08090A44; animation:noticeEnter .22s ease-out; transition:opacity .22s ease,transform .22s ease; }
@@ -873,8 +910,15 @@
 .shell.shell.reducedMotion .workspaceNotice { animation:none !important; transition:opacity .22s ease !important; }
 .reducedMotion .workspaceNotice[data-closing="true"] { transform:none; }
 @keyframes noticeEnter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
-.inspectorDock button, .inspectorDock .properties input:not([type="checkbox"]) { border-color: #333333; background: #1A1C1E; color: #F4F4F1; }
-.inspectorTabs button[aria-pressed="true"] { color: #F4F4F1; background: #111315; }
+.inspectorDock button, .inspectorDock .properties input:not([type="checkbox"]) { border-color: #333333; background: #111315; color: #F4F4F1; }
+.inspectorDock .inspectorHeading h3 { font-size:14px; }
+.inspectorDock .inspectorHeading > button,
+.inspectorDock .inspectorTabs button:not([aria-pressed="true"]) { background:transparent; color:#929591; }
+.inspectorDock .inspectorHeading > button:not(:disabled):hover,
+.inspectorDock .inspectorTabs button[aria-pressed="false"]:not(:disabled):hover { background:#1A1C1E; color:#F4F4F1; }
+.inspectorDock .inspectorTabs button[aria-pressed="true"] { color:#F4F4F1; background:#333333; }
+.shell .inspectorDock :is(.buttons button, .layerColorTrigger):hover:not(:disabled) { border-color:#929591; }
+.shell .inspectorDock .buttons button:last-child:hover:not(:disabled) { color:var(--dc-warning); border-color:var(--dc-warning); }
 .versionChoice { flex-shrink: 0; }
 
 /* Explicit workspace preference takes precedence over inherited OS defaults. */
@@ -885,7 +929,7 @@
 .shell.shell.reducedMotion .spinner, .shell.shell.reducedMotion .artworkSweep, .shell.shell.reducedMotion .loadingTrack > span, .shell.shell.reducedMotion .openingSkeleton span, .shell.shell .artworkProgress[data-paused="true"] .artworkSweep { animation: none !important; }
 .shell.shell .toolbar { background: #1A1C1E; border-color: #333333; }
 .shell.shell .toolbar .primaryAction:not(:disabled):hover { background: #FFD700; }
-.shell.shell .toolbar .viewSwitch button[aria-pressed="true"] { color: #F4F4F1; background: #111315; }
+.shell.shell .toolbar button[aria-pressed="true"] { color: #F4F4F1; background: #111315; border-color: #929591; }
 
 .comparisonDivider { position: absolute; top: 0; width: 1px; background: #FFD700; z-index: 40; pointer-events: none; }
 .shell.shell:has(> .error):has(.toolbar) { grid-template-rows: auto auto minmax(0, 1fr) var(--dock-height) auto; }
@@ -910,9 +954,10 @@
 .artworkFrame > .referencePreview { position: absolute; inset: 0; pointer-events: none; }
 
 /* Approved Obsidian / Carbon / Graphite surface hierarchy. */
-.shell .panel, .inspectorDock.inspectorDock, .selectionControls, .maskControls, .compareControl, .emptyBoard { background-color: #1A1C1E; color: #F4F4F1; }
+.shell .panel { background-color: #111315; }
+.inspectorDock.inspectorDock, .selectionControls, .maskControls, .compareControl, .emptyBoard { background-color: #1A1C1E; color: #F4F4F1; }
 .shell input:not([type="checkbox"]):not([type="range"]), .shell select { background-color: #111315; color: #F4F4F1; border-color: #333333; }
-.shell .toolbar .quickExport:not(:disabled), .panel .exports button:last-of-type:not(:disabled) { background: #F4F4F1; color: #08090A; border-color: #F4F4F1; }
+.shell .toolbar .quickExport:not(:disabled), .panel .exports button:last-of-type:not(:disabled) { background: #F4F4F1; color: #0B0B0B; border-color: #F4F4F1; }
 
 /* Stronger neutral edges without changing control dimensions or artwork. */
 .shell .inspectorDock,
@@ -968,7 +1013,7 @@
 .edgeCleanup summary { cursor: var(--dc-cursor-pointer, pointer); color: #F4F4F1; font-weight: 500; }
 .edgeCleanup select { background: #111315; color: #F4F4F1; border: 2px solid #333333; border-radius: 5px; padding: 6px; width: 100%; }
 
-.shell .inspectorDock { max-height:calc(100% - 32px); overflow-y:auto; }
+.shell .inspectorDock { max-height:calc(100% - var(--dock-height, 0px) - 20px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#929591 transparent; }
 .finishDialog {
  position:fixed;
  inset:0;
@@ -991,10 +1036,17 @@
 .finishDialog > div { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
 .finishDialog button { border:2px solid #333333; border-radius:6px; padding:8px 12px; background:#111315; color:#F4F4F1; font:inherit; font-size:12px; cursor:var(--dc-cursor-pointer, pointer); }
 .finishDialog button:last-child { border-color:#F4F4F1; background:#F4F4F1; color:#0B0B0B; }
-@container (max-height: 600px) {
- .shell .inspectorDock .layerDownloads button { min-height:26px; padding:4px 6px; font-size:10px; }
- .layerDownloads h4 { font-size:9px; margin-bottom:1px; line-height:1.2; }
- .layerDownloads section + section { margin-top:4px; padding-top:4px; }
+@container (max-height: 760px) {
+ .shell .inspectorDock .layerDownloads button { min-height:32px; padding:5px 8px; }
+ .layerDownloads section + section { margin-top:6px; }
+ .finishAllowance { gap:2px; padding:0; }
+}
+@container (max-height: 650px) {
+  .inspectorDock { gap: 6px; padding-block: 8px; }
+  .inspectorDock .properties { gap: 6px; }
+  .layerMetadata { row-gap: 3px; }
+  .inspectorDock .layerColorTrigger { min-height: 28px; padding-block: 3px; }
+  .inspectorDock .layerDownloads section { gap: 4px; }
 }
 
 /* Transparency belongs to the composition canvas, never to individual layers.

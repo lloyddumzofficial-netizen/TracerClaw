@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { XIcon as X } from "@phosphor-icons/react/ssr";
+import { XIcon as X } from "@/components/icons";
 import PaletteCanvas from "./PaletteCanvas";
 import PaletteColorMapPanel from "./PaletteColorMapPanel";
 import PaletteFooter from "./PaletteFooter";

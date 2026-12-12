@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAppRouter } from "@/hooks/useAppRouter";
 import { createBrowserClient } from "@supabase/ssr";
 import { toast } from "@/components/ui/Toast";
-import { CheckIcon as Check, ClockIcon as Clock, ArrowSquareOutIcon as ExternalLink, SignOutIcon as LogOut, ArrowsClockwiseIcon as RefreshCw } from "@phosphor-icons/react/ssr";
+import { CheckIcon as Check, ClockIcon as Clock, ArrowSquareOutIcon as ExternalLink, SignOutIcon as LogOut, ArrowsClockwiseIcon as RefreshCw, StarIcon, LightningIcon, solarIconsEnabled } from "@/components/icons";
 import { CREDIT_PLANS } from "@/lib/paymentPlans";
 import { safeJson } from "@/lib/safeJson";
 import { logger } from "@/lib/logger";
@@ -474,7 +474,13 @@ export default function AdminDashboard() {
                       <Clock size={12} /> {new Date(rev.created_at).toLocaleString()}
                     </div>
                     <div style={{ color: '#fbbf24', fontSize: '16px', letterSpacing: '2px' }}>
-                      {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}
+                      {solarIconsEnabled ? (
+                        <span role="img" aria-label={`${rev.rating} out of 5 stars`}>
+                          {Array.from({ length: 5 }, (_, index) => (
+                            <StarIcon key={index} size={16} solarVariant={index < rev.rating ? "duotone" : "linear"} />
+                          ))}
+                        </span>
+                      ) : <>{'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}</>}
                     </div>
                   </div>
                   
@@ -535,7 +541,7 @@ export default function AdminDashboard() {
         {/* Footer Text */}
         <div style={{ marginTop: '40px', color: '#555', fontSize: '12px', textAlign: 'center' }}>
           Auto-Tracer Admin Panel &copy; 2026 &nbsp;·&nbsp;
-          <span style={{ color: '#2a6', fontSize: '11px' }}>⚡ Live — Realtime notifications active</span>
+          <span style={{ color: '#2a6', fontSize: '11px' }}>{solarIconsEnabled ? <LightningIcon size={11} /> : "⚡"} Live — Realtime notifications active</span>
         </div>
 
         {/* Inline keyframes for pulsing dot + spinner */}

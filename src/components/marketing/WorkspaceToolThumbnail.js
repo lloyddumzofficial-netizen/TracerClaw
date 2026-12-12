@@ -1,5 +1,5 @@
 import styles from "./WorkspaceToolThumbnail.module.css";
-import { GridFourIcon, ImageBrokenIcon, PenNibIcon, StackIcon, TShirtIcon } from "@phosphor-icons/react/ssr";
+import { GridFourIcon, ImageBrokenIcon, PenNibIcon, StackIcon, TShirtIcon } from "@/components/icons";
 
 const toolIcons = {
   garment: TShirtIcon,

@@ -15,12 +15,7 @@ export const UPSCALE_TOOL = {
   processingLabel: "Enhancing image", loadingTitle: "Precision Upscale",
   loadingDetail: "Refining source detail at 4× resolution",
   completeLabel: "Upscale complete", downloadLabel: "Download Upscaled PNG",
-  agent: {
-    id: "06", name: "Luma", role: "Resolution Agent", specialty: "Edge fidelity / texture recovery",
-    image: "/tool-agent-cutouts/yellow-v2/06-upscale-agent.png",
-    headline: "More detail.", subheadline: "Same design.",
-    description: "Luma restores edges and texture while preserving your original composition.",
-  },
+  sample: { image: "/marketing/login-artwork/artwork-14.webp", alt: "Red and white jersey pattern sample" },
 };
 
 export const BG_REMOVER_TOOL = {
@@ -39,10 +34,5 @@ export const BG_REMOVER_TOOL = {
   processingLabel: "Removing background", loadingTitle: "Background Removal",
   loadingDetail: "Detecting the subject and refining transparent edges",
   completeLabel: "Background removed", downloadLabel: "Download Transparent PNG",
-  agent: {
-    id: "04", name: "Cora", role: "Cutout Agent", specialty: "Fine edges / transparent export",
-    image: "/tool-agent-cutouts/yellow-v2/04-bg-remover-agent.png",
-    headline: "Clean edges.", subheadline: "Pure cutouts.",
-    description: "Cora creates clean, transparent cutouts.",
-  },
+  sample: { image: "/favicon-feature.png", alt: "DesaynClaw emblem cutout sample" },
 };

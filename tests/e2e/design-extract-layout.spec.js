@@ -16,40 +16,60 @@ async function setup(page,count,review=false,status=null){
   const job = status ? {id:"state-job",status,kind:count ? "split" : "extract",layer_id:count ? "layer-0" : null,request_id:status==="submitting"?null:"existing-request",error:status==="failed"?"The provider could not complete this extraction. Your original artwork is unchanged.":null} : review ? {id:'layout-review',status:'ready',kind:'split',result:{layers:project.manifest.layers,warnings:['The AI output has a different aspect ratio from your source. Layers are centered without stretching. Check their alignment before accepting.']}} : null;
   if(status === "saving") job.result = { enhancement: { version: 1, items: [{status:"done"},{status:"done"},{status:"queued"},{status:"pending"}] } };
   if(review) project.manifest.layers=[];
-  let saves = 0, generations = 0;
+  let generations = 0;
   await page.route("**/api/design-extract/editor-tools", route => {
     if (route.request().method() === "PATCH") {
-      saves++; project = { ...project, revision: project.revision + 1, manifest: { ...project.manifest, layers: route.request().postDataJSON().layers } };
+      project = { ...project, revision: project.revision + 1, manifest: { ...project.manifest, layers: route.request().postDataJSON().layers } };
       return route.fulfill({ json: { project } });
     }
     if (route.request().method() === "POST") { generations++; return route.fulfill({ status: 400, json: { error: "No AI operations expected" } }); }
-    return route.fulfill({ json: { project, job } });
+    return route.fulfill({ json: { project, job, guidedCutouts: Boolean(count && !job) } });
   });
 
  return {get generations(){return generations}, setWarnings(warnings){job.result.warnings=warnings}};
 }
 for(const count of [4,32]) test('fixed Layers sidebar and canvas inspector fit '+count+' layers',async({page})=>{
- test.setTimeout(90000);const fixture=await setup(page,count);await page.setViewportSize({width:1440,height:1000});await page.goto('/design-extract/editor-tools');
+ test.setTimeout(90000);
+ const fixture = await setup(page, count);
+ await page.route("**/api/design-extract/editor-tools/finish?*", route => route.fulfill({
+   json: { allowance: { state: "locked", remaining: { upscale: count, svg: count } } },
+ }));
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto('/design-extract/editor-tools');
+ await page.getByRole("button", { name: "Close Design Extract guide" }).click();
  const sidebar=page.locator('aside').filter({has:page.getByRole('heading',{name:'Layers',exact:true})});
  const list=page.locator('[class*="layerListViewport"]').first();
  await expect(page.getByRole('textbox',{name:'Search layers',exact:true})).toBeVisible();
  await expect(page.locator('.studio-commandbar-shell[data-position="bottom"]')).toBeVisible();
  const barBounds=await page.locator('.studio-commandbar-shell').boundingBox();const canvasBounds=await page.getByRole('region',{name:'Design canvas',exact:true}).boundingBox();expect(barBounds.y).toBeGreaterThan(canvasBounds.y);expect(barBounds.y+barBounds.height).toBeLessThanOrEqual(canvasBounds.y+canvasBounds.height+1);const statusBounds=await page.locator(".studio-statusbar").boundingBox();expect(Math.abs(canvasBounds.y+canvasBounds.height-statusBounds.y)).toBeLessThanOrEqual(1);
  await expect(page.locator('.studio-projectbar')).toHaveCount(0);await expect(page.getByText('Artwork overview',{exact:true})).toHaveCount(0);
- for(const height of [1000,900,800,720,600]){
-  await page.setViewportSize({width:1440,height});await page.evaluate(()=>document.fonts.ready);
+ for(const [width,height] of [[1440,1000],[1440,900],[1440,800],[1440,720],[1366,768],[1280,720],[1024,700],[1440,600]]){
+  await page.setViewportSize({width,height});await page.evaluate(()=>document.fonts.ready);
   await expect.poll(()=>sidebar.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollHeight<=e.clientHeight+1&&[...e.querySelectorAll('button,input,select')].filter(b=>!b.closest('[data-layer-scroll]')).every(b=>{const v=b.getBoundingClientRect();return !v.height||v.top>=r.top-1&&v.bottom<=r.bottom+1})})).toBe(true);
   await expect(list.getByRole('button')).toHaveCount(count);
-  for(const button of await sidebar.locator('[class*="exports"] button').all())await expect(button).toBeInViewport({ratio:1});
+  const toolbar = page.getByRole("toolbar", { name: "Design editing tools" });
+  await expect.poll(() => toolbar.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  for (const name of ["Download all · ZIP", "Export layered PSD"]) {
+    const button = sidebar.getByRole("button", { name, exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await button.click({ trial: true });
+  }
   await list.getByRole('button').first().click();
   const inspector=page.locator('[data-design-inspector]');await expect(inspector).toBeVisible();
   await expect(sidebar.getByText('Layer properties',{exact:true})).toHaveCount(0);
   await expect.poll(()=>inspector.evaluate(e=>{const p=e.closest('[role="region"]').getBoundingClientRect(),r=e.getBoundingClientRect();return r.top>=p.top&&r.bottom<=p.bottom+1&&r.right<=p.right})).toBe(true);
-  await expect(inspector.getByRole('button',{name:'Download PNG',exact:true})).toBeInViewport({ratio:1});
+  const png = inspector.getByRole("button", { name: "Download PNG", exact: true });
+  await expect(inspector.getByText("Unlock both once 1 Claw", { exact: true })).toBeVisible();
+  if (height < 700) await png.scrollIntoViewIfNeeded();
+  await expect(png).toBeInViewport({ ratio: 1 });
+  await png.click({ trial: true });
+  const bounds = await inspector.boundingBox();
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual((await toolbar.boundingBox()).y);
   const before=await page.locator('[data-design-board]').evaluate(e=>getComputedStyle(e).transform);
   const box=await inspector.boundingBox();await page.mouse.move(box.x+20,box.y+10);await page.mouse.wheel(0,-250);await page.waitForTimeout(120);
   expect(await page.locator('[data-design-board]').evaluate(e=>getComputedStyle(e).transform)).toBe(before);
-  await inspector.getByRole('button',{name:'Refine layer',exact:true}).click();await expect(inspector.getByRole('button',{name:'Split further · AI',exact:true})).toBeInViewport({ratio:1});
+  await inspector.getByRole('button',{name:'Refine layer',exact:true}).click();
+  await expect(inspector.getByRole('button',{name:'Refine mask',exact:true})).toBeInViewport({ratio:1});
   await inspector.getByRole('button',{name:'Properties',exact:true}).click();
   if(height===900&&count===4)await page.screenshot({path:'output/design-extract-floating-inspector.png'});
  }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PlusIcon as Plus } from "@phosphor-icons/react/ssr";
+import { PlusIcon as Plus } from "@/components/icons";
 import styles from "./FAQSection.module.css";
 
 const FAQ_DATA = [

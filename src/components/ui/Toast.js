@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { CheckCircleIcon as CheckCircle, XCircleIcon as XCircle, InfoIcon as Info } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon as CheckCircle, XCircleIcon as XCircle, InfoIcon as Info } from "@/components/icons";
 
 let toastEmitter = null;
 

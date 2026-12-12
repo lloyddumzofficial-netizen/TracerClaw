@@ -52,19 +52,19 @@ test("garment loading percentage advances within real stages and never completes
   const settings = page.locator(".workspace-properties-panel");
   const verifySidebar = async height => {
     await page.setViewportSize({ width: 1440, height });
-    await expect(settings.locator(".pp-scroll-region")).toHaveCSS("overflow-y", "clip");
     await expect.poll(() => settings.evaluate(panel => {
       const region = panel.querySelector(".pp-scroll-region");
-      const { top, bottom } = region.getBoundingClientRect();
+      const { top, bottom, left, right } = region.getBoundingClientRect();
       const items = [...region.querySelectorAll("button, select, aside, dl")];
       const outside = items.filter(item => {
         const rect = item.getBoundingClientRect();
-        return !rect.height || rect.top < top - 1 || rect.bottom > bottom + 1;
+        return !rect.height || rect.top < top - 1 || rect.bottom > bottom + 1 ||
+          rect.left < left - 1 || rect.right > right + 1 || item.scrollWidth > item.clientWidth + 1;
       }).map(item => item.textContent.trim());
       return { overflow: Math.max(0, region.scrollHeight - region.clientHeight - 1), outside };
     }), { message: `Keep Complete Design controls fit at ${height}px` }).toEqual({ overflow: 0, outside: [] });
   };
-  for (const height of [920, 760, 680, 600]) await verifySidebar(height);
+  for (const height of [960, 920, 850, 768, 720, 680, 600]) await verifySidebar(height);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(page.getByRole("complementary", { name: "Before printing" })).toHaveCount(0);
   await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
@@ -126,6 +126,7 @@ test("garment loading percentage advances within real stages and never completes
     job: null, billing: { mode: "paid", priceVersion: "design-extract-v1", prices: { refine: 2 }, balance: 10 },
   } }));
   await page.getByRole("button", { name: "Refine design", exact: true }).click();
+  await page.getByRole("dialog", { name: "Open Design Extract?" }).getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/design-extract\/refined-handoff$/);
   await expect(page.getByRole("button", { name: "Refine design · 2 Claws", exact: true })).toBeEnabled();
 });

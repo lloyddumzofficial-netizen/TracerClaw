@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { CameraIcon as Camera, CheckCircleIcon as CheckCircle2, ImageIcon as ImageIcon } from "@phosphor-icons/react/ssr";
+import { CameraIcon as Camera, CheckCircleIcon as CheckCircle2, ImageIcon as ImageIcon } from "@/components/icons";
 import LogoLoader from "@/components/ui/LogoLoader";
 import { compressImageClientSide } from "@/utils/imageUtils";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRightIcon as ArrowUpRight, CookieIcon as Cookie, XIcon as X } from "@phosphor-icons/react/ssr";
+import { ArrowUpRightIcon as ArrowUpRight, CookieIcon as Cookie, XIcon as X } from "@/components/icons";
 import "./consent-surfaces.css";
 
 export default function CookieConsent() {

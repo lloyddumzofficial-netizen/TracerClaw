@@ -296,10 +296,24 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
   expect(callout.x + callout.width).toBeLessThan(panel.x);
   await page.getByRole("button", { name: "Dismiss message" }).click();
   await expect(alert).toHaveCount(0);
+  const tools = page.locator(".garment-stage-tools");
+  for (const width of [900, 1024, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 720 });
+    const zoom = await tools.getByRole("toolbar", { name: "Canvas zoom controls" }).boundingBox();
+    for (const name of ["Crop", "Compare", "Palette"]) {
+      const tool = tools.getByRole("button", { name, exact: true });
+      await expect(tool).toBeInViewport({ ratio: 1 });
+      const box = await tool.boundingBox();
+      expect(box.x + box.width, `${name} clears zoom at ${width}px`).toBeLessThan(zoom.x);
+    }
+    const title = await page.locator(".studio-title-wrap h1").boundingBox();
+    const actions = await page.locator(".studio-top-actions").boundingBox();
+    expect(title.x + title.width).toBeLessThan(actions.x);
+  }
   const settings = page.locator(".workspace-properties-panel .pp-scroll-region");
   for (const height of [1000, 760, 680, 600]) {
     await page.setViewportSize({ width: 1440, height });
-    await expect(settings).toHaveCSS("overflow-y", "clip");
+    await expect(settings.getByRole("complementary", { name: "Before printing" })).toBeInViewport({ ratio: 1 });
     await expect.poll(() => settings.evaluate(region => region.scrollHeight - region.clientHeight), {
       message: `Garment settings fit at ${height}px`,
     }).toBeLessThanOrEqual(1);

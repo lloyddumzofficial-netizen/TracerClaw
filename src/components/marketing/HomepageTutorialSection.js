@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ClockIcon as Clock3, PlayIcon as Play } from "@phosphor-icons/react/ssr";
+import { ClockIcon as Clock3, PlayIcon as Play } from "@/components/icons";
 
 const DEMO_VIDEO_URL =
   "https://pub-f2ce547db5ec43259557b815b0c02ae8.r2.dev/MARKETING%20VIDEO%202.mp4";

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
-import { CheckIcon as Check, ClockIcon as Clock3, CopyIcon as Copy, GiftIcon as Gift, LinkIcon as Link2, CircleNotchIcon as LoaderCircle, ShieldCheckIcon as ShieldCheck, UsersIcon as Users, XIcon as X } from "@phosphor-icons/react/ssr";
+import { CheckIcon as Check, ClockIcon as Clock3, CopyIcon as Copy, GiftIcon as Gift, LinkIcon as Link2, CircleNotchIcon as LoaderCircle, ShieldCheckIcon as ShieldCheck, UsersIcon as Users, XIcon as X } from "@/components/icons";
 import { safeJson } from "@/lib/safeJson";
 import { toast } from "@/components/ui/Toast";
 import styles from "./ReferralModal.module.css";

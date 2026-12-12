@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon } from "@phosphor-icons/react/ssr";
+import { ArrowUpRightIcon } from "@/components/icons";
 import Image from "next/image";
 import styles from "./WorkflowExamplesSection.module.css";
 

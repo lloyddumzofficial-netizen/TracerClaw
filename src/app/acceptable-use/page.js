@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppRouter } from "@/hooks/useAppRouter";
-import { ArrowLeftIcon as ArrowLeft, ShieldWarningIcon as ShieldAlert } from "@phosphor-icons/react/ssr";
+import { ArrowLeftIcon as ArrowLeft, ShieldWarningIcon as ShieldAlert } from "@/components/icons";
 
 export default function AcceptableUsePolicy() {
   const router = useAppRouter();

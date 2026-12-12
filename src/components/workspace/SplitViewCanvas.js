@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
-import { WarningCircleIcon as AlertCircle, SparkleIcon as Sparkles } from "@phosphor-icons/react/ssr";
+import { WarningCircleIcon as AlertCircle, SparkleIcon as Sparkles } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import WorkspaceLoadingIndicator from "@/components/shared/WorkspaceLoadingIndicator";
 import WorkspaceProcessingLoader from "./WorkspaceProcessingLoader";

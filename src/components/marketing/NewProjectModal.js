@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { TShirtIcon as Shirt, XIcon as X, CaretLeftIcon as ChevronLeft, ArrowRightIcon as ArrowRight, PenNibIcon as LogoIcon, GridFourIcon as PatternIcon } from "@phosphor-icons/react/ssr";
+import { TShirtIcon as Shirt, XIcon as X, CaretLeftIcon as ChevronLeft, ArrowRightIcon as ArrowRight, PenNibIcon as LogoIcon, GridFourIcon as PatternIcon, solarIconsEnabled } from "@/components/icons";
 import useDialogFocus from "@/hooks/useDialogFocus";
 import modalStyles from "./NewProjectModal.module.css";
 import WorkspaceToolThumbnail from "./WorkspaceToolThumbnail";
@@ -527,7 +527,7 @@ const NewProjectModal = memo(function NewProjectModal({
               <button className="ui-cancel btn-cancel" onClick={requestClose}>{showPairCrops && pairCrops?.front ? "Close draft" : "Cancel"}</button>
               <button type="button" className="btn-primary" onClick={showPairCrops ? generatePair : onSelectImage}
                 disabled={isUploading || (showPairCrops && (!pairCrops?.back || pairCropOpen || pairSubmitting))}>
-                {showPairCrops ? pairSubmitting ? "Starting extraction…" : "Generate both · 2 Claws" : isUploading ? "Uploading…" : "Select Image & Create →"}
+                {showPairCrops ? pairSubmitting ? "Starting extraction…" : "Generate both · 2 Claws" : isUploading ? "Uploading…" : solarIconsEnabled ? <>Select Image &amp; Create <ArrowRight size={13} aria-hidden="true" /></> : "Select Image & Create →"}
               </button>
             </div>
           </>

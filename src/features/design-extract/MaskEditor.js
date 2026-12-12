@@ -1,9 +1,11 @@
 "use client";
+import ThemedDisclosure from "@/components/icons/ThemedDisclosure";
+import ThemedSelect from "@/components/icons/ThemedSelect";
 import { useEffect, useRef, useState } from "react";
 import { maskAsset } from "@/lib/designExtractVariants";
 import { edgeCleanupSettings } from "@/lib/designEdgeCleanup";
 import { packMaskCoverage, unpackMaskCoverage, maskHistoryLimit } from './maskHistory';
-import { CircleNotchIcon as Loader2 } from "@phosphor-icons/react/ssr";
+import { CircleNotchIcon as Loader2 } from "@/components/icons";
 import styles from "./designExtract.module.css";
 
 export default function MaskEditor({ layer, view, camera, fetchAsset, onApply, onDiscard, busy }) {
@@ -121,10 +123,10 @@ export default function MaskEditor({ layer, view, camera, fetchAsset, onApply, o
       <label>Brush size · {size} px<input aria-label="Brush size" type="range" min="1" max="500" value={size} onChange={event => setSize(Number(event.target.value))} /></label>
       <label>Edge softness · {softness} px<input aria-label="Edge softness" type="range" min="0" max="20" step=".5" value={softness} onChange={event => setSoftness(Number(event.target.value))} /></label>
       <details className={styles.edgeCleanup} open={cleanupEnabled || undefined}>
-        <summary>Clean edges</summary>
+        <ThemedDisclosure>Clean edges</ThemedDisclosure>
         <small>Reduce edge halos and isolated pixels. Preview before applying.</small>
         <label>Defringe · {cleanup.defringe} px<input aria-label="Defringe" type="range" min="0" max="3" step="1" value={cleanup.defringe} disabled={busy} onChange={event => { setBefore(false); setCleanup(value => ({ ...value, defringe: Number(event.target.value) })); }} /></label>
-        <label>Remove specks<select aria-label="Remove specks" value={cleanup.specks} disabled={busy} onChange={event => { setBefore(false); setCleanup(value => ({ ...value, specks: Number(event.target.value) })); }}><option value="0">Off</option><option value="4">Up to 4 pixels</option><option value="16">Up to 16 pixels</option></select></label>
+        <label>Remove specks<ThemedSelect aria-label="Remove specks" value={cleanup.specks} disabled={busy} onChange={event => { setBefore(false); setCleanup(value => ({ ...value, specks: Number(event.target.value) })); }}><option value="0">Off</option><option value="4">Up to 4 pixels</option><option value="16">Up to 16 pixels</option></ThemedSelect></label>
         <div><button aria-pressed={before} disabled={!cleanupEnabled || busy} onClick={() => setBefore(true)}>Before</button><button aria-pressed={!before} disabled={!cleanupEnabled || busy} onClick={() => setBefore(false)}>After</button></div>
         {previewBusy && <small role="status"><Loader2 size={12} className={styles.spinner} /> Updating preview…</small>}
       </details>

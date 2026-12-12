@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState, useRef, useCallback, useEffect, useLayoutEffect } from "react";
-import { ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, CrosshairIcon as Crosshair, HandIcon as Hand, InfoIcon as Info, CircleNotchIcon as Loader2, CornersOutIcon as Maximize, MinusIcon as Minus, PlusIcon as Plus, ArrowCounterClockwiseIcon as RotateCcw, ScanIcon as ScanLine, XIcon as X, XCircleIcon as XCircle } from "@phosphor-icons/react/ssr";
+import { ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, CrosshairIcon as Crosshair, HandIcon as Hand, InfoIcon as Info, CircleNotchIcon as Loader2, CornersOutIcon as Maximize, MinusIcon as Minus, PlusIcon as Plus, ArrowCounterClockwiseIcon as RotateCcw, ScanIcon as ScanLine, XIcon as X, XCircleIcon as XCircle } from "@/components/icons";
 import { flushSync } from "react-dom";
 import { convertToPixelCrop } from "react-image-crop";
 import CropSelectionCanvas from "./CropSelectionCanvas";
@@ -550,7 +550,7 @@ const CropModal = memo(function CropModal({
         <div className="crop-workspace-header">
           <div className="crop-workspace-title">
             <div className="crop-tool-mark">
-              <Crosshair size={17} />
+              <Crosshair solarVariant="duotone" size={17} />
             </div>
             <div>
               <div className="crop-title-line">

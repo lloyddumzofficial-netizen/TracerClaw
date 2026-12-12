@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { ArrowRightIcon as ArrowRight, XIcon as X } from "@phosphor-icons/react/ssr";
+import { ArrowRightIcon as ArrowRight, XIcon as X } from "@/components/icons";
 import styles from "./OrbitAnnouncement.module.css";
 
 export default function OrbitAnnouncement({ onClose, onTools, onTutorial }) {

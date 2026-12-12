@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { XIcon, solarIconsEnabled } from "@/components/icons";
 import { toast } from "@/components/ui/Toast";
 import styles from "./WelcomeTrialNotice.module.css";
 
@@ -44,7 +45,7 @@ export default function WelcomeTrialNotice({ user, supabase, onBalanceChange, on
   const retryTime = trial.retry_at ? new Date(trial.retry_at) : null;
   return (
     <aside className={styles.notice} aria-label="Google welcome trial" role="status">
-      <button type="button" className={styles.close} aria-label="Dismiss trial notice" onClick={() => setDismissed(true)}>×</button>
+      <button type="button" className={styles.close} aria-label="Dismiss trial notice" onClick={() => setDismissed(true)}>{solarIconsEnabled ? <XIcon size={16} /> : "×"}</button>
       <strong>{pending ? 'Today’s trial allocation is full' : 'Check your Google welcome trial'}</strong>
       <p>{pending
         ? `You can check again ${retryTime ? `after ${retryTime.toLocaleString()}` : 'tomorrow'}. Your account and purchased Claws are ready to use.`

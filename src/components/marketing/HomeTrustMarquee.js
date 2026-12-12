@@ -1,4 +1,4 @@
-import { CodeIcon as Code2, MonitorIcon as Monitor, ShieldCheckIcon as ShieldCheck, TrashIcon as Trash2 } from "@phosphor-icons/react/ssr";
+import { CodeIcon as Code2, MonitorIcon as Monitor, ShieldCheckIcon as ShieldCheck, TrashIcon as Trash2 } from "@/components/icons";
 
 const trustItems = [
   { icon: ShieldCheck, label: "100% Private & Secure" },

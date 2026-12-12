@@ -1,6 +1,6 @@
 "use client";
 
-import { SidebarSimpleIcon as PanelRightOpen } from "@phosphor-icons/react/ssr";
+import { SidebarSimpleIcon as PanelRightOpen } from "@/components/icons";
 import styles from "./image-tool.module.css";
 
 export default function ImageToolSettingsToggle({ title, onOpen }) {

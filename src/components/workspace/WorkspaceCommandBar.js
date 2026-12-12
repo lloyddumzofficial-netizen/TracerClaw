@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { ColumnsIcon as Columns2, PaletteIcon as Palette, ScissorsIcon as Scissors } from "@phosphor-icons/react/ssr";
+import { ColumnsIcon as Columns2, PaletteIcon as Palette, ScissorsIcon as Scissors } from "@/components/icons";
 
 const WorkspaceCommandBar = memo(function WorkspaceCommandBar({
   activeTool,
@@ -27,10 +27,11 @@ const WorkspaceCommandBar = memo(function WorkspaceCommandBar({
           className={`workspace-command-btn is-accent ${activeTool === "crop" ? "is-active" : ""}`}
           onClick={() => openTool("crop", onOpenCrop)}
           disabled={!hasProject || isBusy || !onOpenCrop}
-          title="Crop pattern region"
+          aria-label="Crop"
+          title="Crop artwork"
         >
-          <Scissors size={13} />
-          Crop
+          <Scissors solarVariant="duotone" size={13} />
+          <span>Crop</span>
         </button>
         </div>
       </div>
@@ -42,19 +43,21 @@ const WorkspaceCommandBar = memo(function WorkspaceCommandBar({
           className="workspace-command-btn"
           onClick={onOpenCompare}
           disabled={!hasSvg}
+          aria-label="Compare"
           title="Compare before and after"
         >
-          <Columns2 size={13} />
-          Compare
+          <Columns2 solarVariant="duotone" size={13} />
+          <span>Compare</span>
         </button>
         <button
           className="workspace-command-btn"
           onClick={onOpenPalettePreview}
           disabled={!hasSvg}
+          aria-label="Palette"
           title="Open Palette Studio"
         >
-          <Palette size={13} />
-          Palette
+          <Palette solarVariant="duotone" size={13} />
+          <span>Palette</span>
         </button>
         </div>
       </div>

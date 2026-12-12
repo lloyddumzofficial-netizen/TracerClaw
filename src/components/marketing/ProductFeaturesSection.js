@@ -6,7 +6,7 @@ import {
   ScanIcon,
   ScissorsIcon,
   StackIcon,
-} from "@phosphor-icons/react/ssr";
+} from "@/components/icons";
 import styles from "./ProductFeaturesSection.module.css";
 
 export default function ProductFeaturesSection({ onNewProject, onUpscale, onBgRemover }) {

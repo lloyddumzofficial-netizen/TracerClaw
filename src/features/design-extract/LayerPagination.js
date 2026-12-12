@@ -1,4 +1,4 @@
-import { CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight } from "@phosphor-icons/react/ssr";
+import { CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight } from "@/components/icons";
 import styles from "./designExtract.module.css";
 export default function LayerPagination({ pagination, review = false }) {
   return <nav className={styles.layerPagination} aria-label={review ? "Review layer pages" : "Layer pages"}>

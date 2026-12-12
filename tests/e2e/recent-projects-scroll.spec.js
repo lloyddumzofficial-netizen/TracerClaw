@@ -355,75 +355,76 @@ test('a narrow desktop window can open the workspace chooser', async ({ page }) 
   await expect(page.getByRole('dialog', { name: 'Choose a workspace' })).toBeVisible();
 });
 
-test('the sidebar autoplays guides with reduced motion and data saver enabled', async ({ page }) => {
+test('feature spotlight respects reduced motion and lets users browse without video', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
   });
+  await page.clock.install();
   await page.reload();
-  await expect(page.locator('.recent-card').filter({ hasText: 'Artwork 0' })).toBeVisible();
-  const guides = page.getByRole('region', { name: 'Video guides' });
-  const video = guides.locator('video');
-  await expect(video).toHaveAttribute('poster', /sidebar\/modal-video-for-garment\.jpg/);
-  await expect(video).toHaveAttribute('src', /sidebar\/modal-video-for-garment\.mp4/);
-  await expect.poll(() => video.evaluate(player => player.currentTime)).toBeGreaterThan(0);
-  await expect(guides.getByRole('button', { name: 'Play guide' })).toHaveCount(0);
+  const spotlight = page.getByRole('region', { name: 'Feature spotlight' });
+  await expect(spotlight.getByText('Garment Extract')).toBeVisible();
+  await expect(spotlight.locator('video')).toHaveCount(0);
+  await page.clock.fastForward(4100);
+  await expect(spotlight.getByText('Logo Vectorizer')).toBeVisible();
+  await expect(spotlight.locator('[data-slide="in"]')).toHaveCSS('animation-name', 'none');
+  await spotlight.getByRole('button', { name: 'Previous feature' }).click();
+  await expect(spotlight.getByText('Garment Extract')).toBeVisible();
+  await spotlight.getByRole('button', { name: 'Next feature' }).click();
+  await spotlight.getByRole('button', { name: /Explore features/ }).click();
+  const gallery = page.getByRole('dialog', { name: 'Explore features' });
+  await expect(gallery.getByText('Design Extract')).toHaveCount(0);
+  await gallery.getByRole('button', { name: /Logo Vectorizer/ }).click();
+  await expect(gallery).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'New project details' })).toContainText('Logo Vectorizer');
 });
 
-test('a pending project list still allows the user to start a blocked video guide', async ({ page }) => {
-  const projects = '/rest/v1/projects';
+test('feature gallery works while projects are loading and shows all accessible artwork', async ({ page }) => {
   let releaseProjects;
   const pending = new Promise(resolve => { releaseProjects = resolve; });
-  await page.route(url => url.pathname === projects, async route => {
+  await page.route(url => url.pathname === '/rest/v1/projects', async route => {
     await pending;
     await route.fulfill({ json: [] });
   });
-  await page.addInitScript(() => {
-    const play = HTMLMediaElement.prototype.play;
-    let blockNextGuidePlay = true;
-    HTMLMediaElement.prototype.play = function () {
-      if (this.src.includes('/video_marketing/sidebar/') && blockNextGuidePlay) {
-        blockNextGuidePlay = false;
-        return Promise.reject(new DOMException('Autoplay is blocked', 'NotAllowedError'));
-      }
-      return play.call(this);
-    };
-  });
-
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: true } }));
   try {
     await page.reload();
     await expect(page.getByText('Loading projects…')).toBeVisible();
-    const guides = page.getByRole('region', { name: 'Video guides' });
-    await guides.getByRole('button', { name: 'Play guide' }).click();
-    await expect.poll(() => guides.locator('video').evaluate(player => player.currentTime)).toBeGreaterThan(0);
-    await expect(guides.getByRole('button', { name: 'Play guide' })).toHaveCount(0);
+    const open = page.getByRole('button', { name: /Explore features/ });
+    await open.click();
+    const gallery = page.getByRole('dialog', { name: 'Explore features' });
+    await expect(gallery.locator('img')).toHaveCount(4);
+    await gallery.locator('img').evaluateAll(images => Promise.all(images.map(image => image.decode())));
+    await page.keyboard.press('Escape');
+    await expect(open).toBeFocused();
   } finally {
     releaseProjects();
   }
 });
 
-test('sidebar fits on a laptop and advances video guides without player controls', async ({ page }) => {
+test('feature spotlight fits the sidebar and loops even under the pointer', async ({ page }) => {
   const sidebar = page.getByRole('complementary', { name: 'Dashboard navigation' });
-  const guides = sidebar.getByRole('region', { name: 'Video guides' });
-  const video = guides.locator('video');
-  for (const [width, height] of [[1920, 950], [1366, 680], [768, 440]]) {
+  const spotlight = sidebar.getByRole('region', { name: 'Feature spotlight' });
+  await page.clock.install();
+  await page.reload();
+  await expect(spotlight.getByText('Garment Extract')).toBeVisible();
+  await page.clock.fastForward(4100);
+  await expect(spotlight.getByText('Logo Vectorizer')).toBeVisible();
+  await expect(spotlight.locator('[data-slide="in"]')).toHaveCSS('animation-duration', '0.48s');
+  await spotlight.hover();
+  await page.clock.fastForward(4100);
+  await expect(spotlight.getByText('Pattern Rebuilder')).toBeVisible();
+  await spotlight.getByRole('button', { name: 'Next feature' }).focus();
+  await page.clock.fastForward(4100);
+  await expect(spotlight.getByText('Garment Extract')).toBeVisible();
+  for (const [width, height] of [[1920, 950], [1366, 850], [1280, 768], [1366, 680], [1024, 621], [768, 440]]) {
     await page.setViewportSize({ width, height });
-    await expect(guides).toBeInViewport({ ratio: 1 });
+    await expect(spotlight).toBeInViewport({ ratio: 1 });
     await expect(sidebar.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 });
-    const guideBox = await guides.boundingBox();
-    expect(height - (guideBox.y + guideBox.height)).toBeLessThanOrEqual(12);
+    const box = await spotlight.boundingBox();
+    expect(height - (box.y + box.height)).toBeLessThanOrEqual(12);
+    expect(await spotlight.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
-  await expect(video).toHaveJSProperty('controls', false);
-  await expect.poll(() => video.evaluate(player => player.currentTime)).toBeGreaterThan(0);
-  await expect(video).toHaveAttribute('src', /modal-video/);
-  await video.evaluate(player => { player.currentTime = player.duration - 0.2; });
-  await expect(video).toHaveAttribute('src', /garment-psd/);
-  await expect.poll(() => video.evaluate(player => player.currentTime)).toBeGreaterThan(0);
-  for (const source of [/garment-psd/, /orbit/]) {
-    await expect(video).toHaveAttribute('src', source);
-    await video.dispatchEvent('ended');
-  }
-  await expect(video).toHaveAttribute('src', /modal-video/);
 });
 
 test('All Projects scrolls without moving the dashboard behind it', async ({ page }) => {
@@ -628,21 +629,40 @@ test('project rename preserves edits on failure and allows retry', async ({ page
   });
   const card = page.locator('.recent-card').first();
   const trigger = card.getByRole('button', { name: 'Project actions' });
+  const thumbnail = card.locator('.recent-thumb');
+  const initialThumbnail = await thumbnail.boundingBox();
   await trigger.click();
   await card.getByRole('button', { name: 'Rename', exact: true }).click();
   const input = card.getByRole('textbox', { name: 'Project name' });
+  await expect(input).toBeFocused();
+  expect(await thumbnail.boundingBox()).toEqual(initialThumbnail);
   await input.fill('Renamed artwork');
   await card.getByRole('button', { name: 'Save' }).click();
   await expect(card.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   await input.press('Enter');
   releaseRequest();
   await expect(card.getByRole('alert')).toContainText('Could not rename');
+  expect(await thumbnail.boundingBox()).toEqual(initialThumbnail);
   await expect(input).toHaveValue('Renamed artwork');
   expect(attempts).toBe(1);
   await card.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(card.getByText('Renamed artwork', { exact: true })).toBeVisible();
   await expect(trigger).toBeFocused();
   expect(attempts).toBe(2);
+});
+
+test('project filters keep their size and position when selected', async ({ page }) => {
+  const buttons = page.getByRole('group', { name: 'Library filters' }).getByRole('button');
+  await page.evaluate(() => document.fonts.ready);
+  const bounds = () => Promise.all([0, 1, 2, 3].map(index => buttons.nth(index).boundingBox()));
+  const initial = await bounds();
+
+  for (const index of [1, 2, 3, 0]) {
+    const button = buttons.nth(index);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(await bounds()).toEqual(initial);
+  }
 });
 
 test('clearing a search keeps the active dashboard filter', async ({ page }) => {
@@ -775,6 +795,24 @@ test('dashboard migrates existing folders and removes expired ones', async ({ pa
   await expect(page.getByRole('dialog', { name: 'All folders' }).locator('time')).toHaveAttribute('datetime', /T/);
 });
 
+test('the sidebar caps folder rows and See all can open a folder outside the cap', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('desaynclaw:project-folders:projects-scroll-user', JSON.stringify(
+    Array.from({ length: 12 }, (_, index) => ({ id: `folder:${index}`, name: `Sample folder ${index + 1}`, projectIds: [] })),
+  )));
+  await page.reload();
+  const folders = page.getByRole('navigation', { name: 'Project folders' });
+  await expect(folders.getByRole('button', { name: /^Sample folder \d+$/ })).toHaveCount(3);
+  await folders.getByRole('button', { name: 'See all' }).click();
+  const allFolders = page.getByRole('dialog', { name: 'All folders' });
+  await expect(allFolders.getByRole('button', { name: /^Sample folder \d+$/ })).toHaveCount(12);
+  await allFolders.getByRole('button', { name: 'Sample folder 12', exact: true }).click();
+  await expect(folders.getByRole('button', { name: 'Sample folder 12', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(folders.getByRole('button', { name: /^Sample folder \d+$/ })).toHaveCount(3);
+  await page.setViewportSize({ width: 1366, height: 680 });
+  await expect(folders.getByRole('button', { name: /^Sample folder \d+$/ })).toHaveCount(2);
+  await expect(page.getByRole('region', { name: 'Feature spotlight' })).toBeInViewport({ ratio: 1 });
+});
+
 test('dashboard help opens above the question mark and closes with Escape', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'Help and support', exact: true });
   await trigger.click();
@@ -819,6 +857,12 @@ test('dashboard workspace menu opens the existing plans dialog', async ({ page }
     if (width === 1920) expect(modalBox.width).toBeCloseTo(1080);
     const body = modal.locator('.top-up-modal-body');
     expect(await body.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (width >= 1024) {
+      const actions = modal.locator('.top-up-plan-button');
+      const rows = await actions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
+      expect(Math.max(...rows) - Math.min(...rows)).toBeLessThanOrEqual(1);
+      await expect(actions.last()).toBeInViewport({ ratio: 1 });
+    }
     const cardBoxes = await modal.locator('.top-up-plan-card').evaluateAll(cards =>
       cards.map(card => card.getBoundingClientRect().toJSON()));
     for (const [index, card] of cardBoxes.entries()) {
@@ -845,6 +889,46 @@ test('dashboard workspace menu opens the existing plans dialog', async ({ page }
     const activityModalBox = await modal.boundingBox();
     expect(activityModalBox.width).toBeCloseTo(modalBox.width);
     expect(Math.abs(activityModalBox.height - modalBox.height)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('changing currency keeps the pricing modal fixed while loading and after conversion', async ({ page }) => {
+  let release;
+  let pending;
+  await page.route('**/api/pricing/local*', async route => {
+    const currency = new URL(route.request().url()).searchParams.get('currency') || 'PHP';
+    if (pending) await pending;
+    await route.fulfill({ json: {
+      country: 'PH', currency, displayCurrency: currency, baseCurrency: 'PHP',
+      rate: currency === 'IDR' ? 276.321 : 1, estimated: currency !== 'PHP',
+    } });
+  });
+  await page.getByRole('button', { name: /Workspace menu for/ }).click();
+  await page.getByRole('button', { name: 'Plans & pricing' }).click();
+  const modal = page.locator('.top-up-modal');
+  const select = modal.getByLabel('Display currency');
+  await expect(select).toBeEnabled();
+  await expect(modal.locator('.top-up-plan-card')).toHaveCount(4);
+  for (const [width, height] of [[1440, 900], [1024, 560], [390, 740]]) {
+    await page.setViewportSize({ width, height });
+    const bounds = await modal.boundingBox();
+    for (const currency of ['IDR', 'PHP']) {
+      pending = new Promise(resolve => { release = resolve; });
+      try {
+        await select.selectOption(currency);
+        await expect(select).toBeDisabled();
+        expect(await modal.boundingBox()).toEqual(bounds);
+      } finally {
+        release();
+      }
+      await expect(select).toBeEnabled();
+      await expect(select).toHaveValue(currency);
+      expect(await modal.boundingBox()).toEqual(bounds);
+      if (width >= 1024) {
+        const body = modal.locator('.top-up-modal-body');
+        expect(await body.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      }
+    }
   }
 });
 

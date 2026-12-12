@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import CropModal from "../workspace/CropModal";
-import { CheckCircleIcon, CloudArrowUpIcon, LockSimpleIcon, TShirtIcon } from "@phosphor-icons/react/ssr";
+import { CheckCircleIcon, CloudArrowUpIcon, LockSimpleIcon, TShirtIcon } from "@/components/icons";
 import styles from "./NewProjectModal.module.css";
 import dashboardStyles from "./MemberDashboard.module.css";
 
