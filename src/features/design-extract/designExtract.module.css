@@ -152,6 +152,7 @@
 }
 @keyframes svgTextSweep { from { background-position:150% 0; } to { background-position:-100% 0; } }
 .artworkProgress[data-compact="true"] .artworkProgressIcon { width: 26px; height: 26px; border-radius: 6px; }
+.artworkProgress[data-outline="true"] .artworkProgressFooter { font-size: clamp(9px, 2.6cqw, 12px); }
 .artworkProgress[data-compact="true"] .artworkProgressFooter { bottom: 5px; left: 4px; right: 4px; font-size: 8px; justify-content: center; }
 .artworkProgress[data-paused="true"] .artworkSweep { animation: none; opacity: .2; }
 .loadingTrack { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; overflow: hidden; background: #F4F4F114; }

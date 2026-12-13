@@ -46,3 +46,26 @@ it("pauses only the side with two moderation declines before claiming a retry", 
     vi.unstubAllEnvs();
   }
 });
+
+it("previews only the owner's paired assets without starting or retrying generation", async () => {
+  const owner = randomUUID();
+  const pair = { project_id: randomUUID(), front_project_id: randomUUID(), back_project_id: randomUUID(), front_retry_pending: true };
+  const sides = [{ garment_pair_role: "front", original_image_url: "https://example.test/front.png" }];
+  const assets = mockQuery({});
+  assets.in = vi.fn().mockResolvedValue({ data: sides });
+  mocks.getUser.mockResolvedValue({ data: { user: { id: owner } } });
+  mocks.from.mockReturnValueOnce(mockQuery({ data: { id: pair.project_id } }))
+    .mockReturnValueOnce(mockQuery({ data: pair })).mockReturnValueOnce(assets);
+  const { GET } = await import("@/app/api/garment-pair/route.js");
+  const { launchGarmentPair } = await import("@/server/garmentPairLauncher");
+  vi.clearAllMocks();
+  const response = await GET(new Request("http://localhost/api/garment-pair?scope=preview&id=" + pair.project_id, {
+    headers: { authorization: "Bearer test-token" },
+  }));
+  expect(await response.json()).toEqual({ sides });
+  expect(assets.eq).toHaveBeenCalledWith("user_id", owner);
+  expect(assets.in).toHaveBeenCalledWith("id", [pair.front_project_id, pair.back_project_id]);
+  expect(launchGarmentPair).not.toHaveBeenCalled();
+  expect(mocks.launchRetries).not.toHaveBeenCalled();
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});

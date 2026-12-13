@@ -5,6 +5,7 @@ import { useAppRouter } from "@/hooks/useAppRouter";
 import { createClient } from "@/utils/supabase/client";
 import { compressImageClientSide } from "@/utils/imageUtils";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
+import { projectNameFromFilename } from "@/lib/projectNaming";
 import { safeJson } from "@/lib/safeJson";
 import { analytics } from "@/lib/analytics";
 import { toast } from "@/components/ui/Toast";
@@ -67,7 +68,7 @@ export default function useBgRemoverUpload({ onRequireLogin } = {}) {
       const response = await fetch("/api/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ imageUrl, projectName: source.name.replace(/\.[^/.]+$/, ""), traceType: PURPOSE }),
+        body: JSON.stringify({ imageUrl, projectName: projectNameFromFilename(source.name), traceType: PURPOSE }),
       });
       const data = await safeJson(response, "Project creation failed");
       if (!response.ok || !data.projectId) throw new Error(data.details || data.error || "Project creation failed");

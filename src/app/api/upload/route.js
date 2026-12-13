@@ -67,7 +67,7 @@ export async function POST(request) {
     // Fix #4: Sanitize projectName — prevent XSS and oversized DB entries
     const safeName = ((projectName || 'Untitled Project').toString())
       .replace(/<[^>]*>/g, '')  // strip any HTML tags
-      .replace(/[^\w\s.\-()[\]]/g, '') // allow only safe printable chars
+      .replace(/[^\p{L}\p{N}\p{M}_\s.\-()[\]]/gu, '') // Keep letters and numbers across languages.
       .trim()
       .slice(0, 100) || 'Untitled Project';
 

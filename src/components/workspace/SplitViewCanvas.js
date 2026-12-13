@@ -14,7 +14,6 @@ import {
 } from "./workspaceCanvasNavigation";
 import WorkspaceZoomControls from "./WorkspaceZoomControls";
 
-const STAGE_LABELS = ["Artwork cleanup", "Detail pass", "Vector output"];
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 5;
@@ -165,9 +164,8 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 }) {
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isGarmentWorkspace = isGarmentProject(project);
-  const stageLabels = isPatternWorkspace
-    ? ["Pattern retrace", "Detail pass", "Vector output"]
-    : STAGE_LABELS;
+  const firstStage = isPatternWorkspace ? "Pattern Retrace" : project?.trace_type === "logo" ? "Logo Trace" : flatExtractLabel;
+  const stageLabels = [firstStage, "HD Upscale", "Vector SVG"];
   const [activeTab, setActiveTab] = useState("generated");
   const [zoomLevel, setZoomLevel] = useState(1);
   const [canvasViewport, setCanvasViewport] = useState({ width: 0, height: 0 });
@@ -689,7 +687,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       const stepMeta = traceState === "step1"
         ? isPatternWorkspace
           ? { label: "Pattern Retrace", detail: "Rebuilding the cropped flat artwork at maximum fidelity" }
-          : { label: flatExtractLabel, detail: "Separating the artwork from the source" }
+          : { label: firstStage, detail: "Separating the artwork from the source" }
         : traceState === "step2"
           ? { label: "HD Upscale", detail: "Refining contours and print definition" }
           : { label: "Vector SVG", detail: "Building clean, production-ready paths" };
@@ -702,7 +700,6 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
           detail={stepMeta.detail}
           stageIndex={layerState}
           stageLabels={stageLabels}
-          showEstimatedProgress
           scannerSize={isGarmentWorkspace ? scannerSize : undefined}
         />
       );
@@ -716,10 +713,10 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
         <div className="garment-crop-recovery" role="alert">
           <AlertCircle size={26} aria-hidden="true" />
           <strong>Review your crop</strong>
-          <p>The AI provider declined this image during its content check.</p>
+          <p>The AI provider’s content check stopped this generation. Select one garment panel or choose another image in the crop tool.</p>
           {settlement && <p>{settlement}</p>}
           <button type="button" onClick={onRecrop}>Crop again</button>
-          {failure.reference && <small>Reference {failure.reference}</small>}
+          {failure.reference && <small>Support reference: {failure.reference}</small>}
         </div>
       );
     }

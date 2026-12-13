@@ -71,6 +71,11 @@ test("crop reminder requires five seconds and appears again on every crop", asyn
   await page.mouse.click(5, 5);
   await page.keyboard.press("Tab");
   await expect(guide).toBeVisible();
+  const source = page.locator(".crop-source-image");
+  const stage = await page.locator(".crop-canvas-stage").boundingBox();
+  const preview = await source.boundingBox();
+  expect(preview.x + preview.width / 2).toBeCloseTo(stage.x + stage.width / 2, 0);
+  expect(preview.y + preview.height / 2).toBeCloseTo(stage.y + stage.height / 2, 0);
   await page.screenshot({ path: "test-results/crop-intro-guide-desktop.png" });
   await page.waitForTimeout(3500);
   await expect(close).toBeDisabled();
@@ -78,6 +83,10 @@ test("crop reminder requires five seconds and appears again on every crop", asyn
   await expect(proceed).toBeEnabled({ timeout: 10000 });
   await proceed.click();
   await expect(guide).toHaveCount(0);
+  const active = await source.boundingBox();
+  for (const key of ["x", "y", "width", "height"]) {
+    expect(active[key]).toBeCloseTo(preview[key], 0);
+  }
   await drawCrop(page);
   await page.getByRole("button", { name: "Close crop modal", exact: true }).click();
   await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
@@ -250,6 +259,32 @@ for (const mode of ["standard", "logo", "pattern"]) {
     await expect(page.locator(".crop-zoom-controls strong")).toHaveText(`${Math.round(resetSource.width / sourceWidth * 100)}%`);
   });
 }
+
+test("toolbar zoom keeps Space pan available and artwork reachable at the edge", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setupCrop(page);
+  const modal = page.locator(".crop-workspace-modal");
+  const stage = modal.locator(".crop-canvas-stage");
+  const image = modal.getByAltText("Crop source", { exact: true });
+  const frame = await stage.boundingBox();
+  await modal.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await page.keyboard.down("Space");
+  await expect(stage).toHaveAttribute("data-tool", "hand");
+  const y = frame.y + frame.height / 2;
+  await page.mouse.move(frame.x + 10, y);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width - 5, y, { steps: 6 });
+  const edge = await image.boundingBox();
+  expect(frame.x + frame.width - edge.x).toBeCloseTo(48, 0);
+  await page.mouse.move(frame.x + frame.width - 25, y);
+  expect((await image.boundingBox()).x).toBeCloseTo(edge.x - 20, 0);
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  await expect(stage).toHaveAttribute("data-tool", "crop");
+  await page.keyboard.press("0");
+  const fitted = await image.boundingBox();
+  expect(fitted.x + fitted.width / 2).toBeCloseTo(frame.x + frame.width / 2, 0);
+});
 
 test("applying a crop after zoom exports the selected source pixels with the existing upload contract", async ({ page }) => {
   await setupCrop(page);

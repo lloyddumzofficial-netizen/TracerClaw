@@ -10,6 +10,7 @@ import { useAppRouter } from "@/hooks/useAppRouter";
 import { useProjectOpeningReady } from "@/hooks/useProjectOpening";
 import { analytics } from "@/lib/analytics";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
+import { projectNameFromFilename } from "@/lib/projectNaming";
 import { safeJson } from "@/lib/safeJson";
 import { UPSCALE_FACTOR, UPSCALE_LIMIT_MESSAGE, getUpscalePlan } from "@/lib/standaloneUpscale";
 import { readUpscaleAttempt, saveUpscaleAttempt, resolveUpscaleAttempt, restoreUpscaleProject } from "@/lib/upscaleAttempt";
@@ -226,7 +227,7 @@ function UpscaleStudio() {
     setSelectedUrl(null);
     setUpscaledImage(null);
     setUpscaleError(null);
-    setActiveProjectName(file.name);
+    setActiveProjectName(projectNameFromFilename(file.name));
     setUpscaleProfile(current => current || "photo");
     if (requestedProjectId) router.replace("/upscale", { scroll: false });
     upscaleAttemptRef.current = null;

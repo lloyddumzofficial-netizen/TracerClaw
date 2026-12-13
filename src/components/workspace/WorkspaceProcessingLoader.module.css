@@ -6,6 +6,7 @@
 }
 
 .scanner {
+  container-type: size;
   position: absolute;
   inset: 0;
   display: grid;
@@ -15,6 +16,7 @@
 
 .scannerFrame {
   position: relative;
+  isolation: isolate;
   container-type: inline-size;
   overflow: hidden;
   background: #111315;
@@ -22,24 +24,37 @@
 
 .scannerFrame > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
-.percentage {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.timeline {
+  position: absolute;
+  z-index: 1;
+  bottom: 14px;
+  width: min(400px, calc(100% - 24px));
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 2px solid #333333;
+  background: #111315;
+  color: #F4F4F1;
+  font-size: 12px;
+  pointer-events: none;
 }
-
-.percentage small {
-  color: #929591;
-  font-size: 9px;
-  font-weight: 500;
+.timer, .timeline ol, .timeline li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
-
-.determinate > i {
-  animation: none !important;
-  transform: none !important;
-  transition: width 900ms linear;
+.timer span { color: #929591; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.timeline ol { list-style: none; padding: 9px 0 0; margin: 9px 0 0; border-top: 1px solid #333333; }
+.timeline li { font-size: 11px; font-weight: 600; color: #929591; }
+.timeline li[data-done="true"], .timeline li[aria-current] { color: #F4F4F1; }
+.timeline i { width: 8px; height: 8px; border: 2px solid currentColor; border-radius: 50%; }
+.timeline li[aria-current] i { background: #FFD700; border-color: #FFD700; }
+@container (max-width: 360px) or (max-height: 380px) {
+  .timeline { bottom: 5px; font-size: 11px; padding: 6px 9px; }
+  .timeline ol { display: none; }
+}
+@container (max-width: 245px) {
+  .timer span { display: none; }
 }
 
 .indeterminate > i {
@@ -74,7 +89,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .determinate > i { transition: none; }
   .indeterminate > i {
     animation: none !important;
     transform: none;

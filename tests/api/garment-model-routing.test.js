@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonRequest, mockQuery } from "../helpers/routeTestUtils.js";
+import { buildFlatTraceRequest } from "@/lib/flatTraceRequest";
+import { getTraceRequestDiagnostics } from "@/server/traceRequestDiagnostics";
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(), from: vi.fn(), subscribe: vi.fn(), claim: vi.fn(), refund: vi.fn(), metadata: vi.fn(),
@@ -126,8 +128,11 @@ describe("workspace model dispatch", () => {
     expect(body.error).not.toContain("has been refunded");
   });
   it("settles a previously declined attempt without submitting it again", async () => {
-    const errorCode = `AI_CONTENT_BLOCKED:${"a".repeat(64)}`;
+    const request = buildFlatTraceRequest({ traceType: "mockup", sourceUrl: "https://storage.example/source.png", metadata: { width: 800, height: 1200 } });
+    const { requestFingerprint } = getTraceRequestDiagnostics({ ...request, sourceBuffer: mocks.source() });
+    const errorCode = `AI_CONTENT_BLOCKED:${requestFingerprint}`;
     const attempts = mockQuery({ data: { error_code: errorCode, provider_request_id: "fal-pending-refund" } });
+    attempts.limit.mockResolvedValue({ data: [{ status: "processing", error_code: errorCode, updated_at: new Date().toISOString() }] });
     const project = mockQuery({ data: { user_id: "user-1", trace_type: "mockup", original_image_url: "https://storage.example/source.png" } });
     mocks.from.mockImplementation(table => table === "generation_attempts" ? attempts : project);
     mocks.claim.mockResolvedValue({ mode: "idempotent", status: "already_claimed", attempt_status: "processing", attempt_id: "attempt-1" });
@@ -139,7 +144,25 @@ describe("workspace model dispatch", () => {
     expect(mocks.subscribe).not.toHaveBeenCalled();
     expect(mocks.refund).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId: "attempt-1", errorCode }));
   });
-  it("pauses a repeated moderation rejection before charging and permits a changed crop", async () => {
+  it.each(["refunded", "failed"])("does not report an old rejection against a new crop while settling the old attempt (%s)", async status => {
+    const errorCode = `AI_CONTENT_BLOCKED:${"a".repeat(64)}`;
+    const attempts = mockQuery({ data: { error_code: errorCode, provider_request_id: "fal-pending-refund" } });
+    const project = mockQuery({ data: { user_id: "user-1", trace_type: "mockup", original_image_url: "https://storage.example/new-crop.png" } });
+    mocks.from.mockImplementation(table => table === "generation_attempts" ? attempts : project);
+    mocks.claim.mockResolvedValue({ mode: "idempotent", status: "already_claimed", attempt_status: "processing", attempt_id: "attempt-1" });
+    mocks.refund.mockResolvedValue({ status });
+    const { POST } = await import("@/app/api/trace/route.js");
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, requestKey: "resume-refund-attempt" }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "PREVIOUS_CROP_DECLINED", charged: false, refunded: status === "refunded", refundPending: status !== "refunded",
+      error: expect.stringContaining("Your new crop has not been submitted"),
+    });
+    expect(project.update).not.toHaveBeenCalled();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+    expect(mocks.refund).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId: "attempt-1", errorCode }));
+  });
+  it("blocks an identical retry after the first decline before charging and permits a changed crop", async () => {
     const project = mockQuery({ data: { id: "project-1", user_id: "user-1", trace_type: "mockup", original_image_url: "https://storage.example/source.png" } });
     const attempts = mockQuery({ data: null });
     attempts.limit.mockResolvedValue({ data: [] });
@@ -154,19 +177,18 @@ describe("workspace model dispatch", () => {
     expect(attempts.update).toHaveBeenCalledWith(expect.objectContaining({ error_code: errorCode, provider_request_id: "fal-ref-1" }));
     const blocked = { status: "refunded", error_code: errorCode, provider_request_id: "fal-ref-1", updated_at: new Date().toISOString() };
     attempts.limit.mockResolvedValue({ data: [blocked] });
-    expect((await run("second-moderation-attempt")).status).toBe(422);
-    attempts.limit.mockResolvedValue({ data: [blocked, blocked] });
-
-    const paused = await run("third-moderation-attempt");
+    const paused = await run("second-moderation-attempt");
+    expect(attempts.limit).toHaveBeenLastCalledWith(1);
     expect(paused.status).toBe(429);
-    expect(await paused.json()).toMatchObject({ code: "GARMENT_MODERATION_PAUSED", charged: false, reference: "fal-ref-1" });
-    expect(mocks.claim).toHaveBeenCalledTimes(2);
-    expect(mocks.subscribe).toHaveBeenCalledTimes(2);
-    expect(mocks.refund).toHaveBeenCalledTimes(2);
+    expect(await paused.json()).toMatchObject({ code: "GARMENT_MODERATION_PAUSED", charged: false, reference: "fal-ref-1",
+      retryAt: Date.parse(blocked.updated_at) + 600_000, retryable: false });
+    expect(mocks.claim).toHaveBeenCalledOnce();
+    expect(mocks.subscribe).toHaveBeenCalledOnce();
+    expect(mocks.refund).toHaveBeenCalledOnce();
 
     mocks.source.mockReturnValue(Buffer.from("changed crop bytes"));
     expect((await run("changed-source-attempt")).status).toBe(422);
-    expect(mocks.subscribe).toHaveBeenCalledTimes(3);
+    expect(mocks.subscribe).toHaveBeenCalledTimes(2);
     expect(mocks.refund.mock.lastCall[0].errorCode).not.toBe(errorCode);
   });
   it.each([

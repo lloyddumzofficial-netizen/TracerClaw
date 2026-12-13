@@ -103,7 +103,8 @@ export default function GarmentPairCrops({ crops, onCropOpenChange, onCropsReady
     {front && !back && <button type="button" onClick={resetCrops} className="ui-cancel">Reset crops</button>}
     {source && createPortal(
       <CropModal show localSource={source} garmentSide={side} onClose={closeCrop} onLocalCrop={blob => {
-        onCropsReady(front ? { front, back: blob } : { front: blob });
+        if (front) onCropsReady({ front, back: blob });
+        else onCropsReady({ front: blob }, file.name);
       }} />,
       document.body,
     )}

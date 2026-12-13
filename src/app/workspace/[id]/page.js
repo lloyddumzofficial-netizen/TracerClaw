@@ -557,6 +557,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           userCredits={userCredits}
           consoleRef={consoleRef}
           onExecuteTrace={onExecuteTrace}
+          reviewCrop={canRecropAfterDecline}
           onDownloadSvg={handleDownloadSvg}
           onDownloadPsd={isGarmentProject(project) ? handleDownloadPsd : undefined}
           onSaveToDrive={handleSaveToDrive}

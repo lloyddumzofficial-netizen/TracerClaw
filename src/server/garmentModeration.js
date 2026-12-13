@@ -19,11 +19,14 @@ export async function getGarmentModerationPause({ userId, projectId, operation, 
     .select("status,error_code,provider_request_id,updated_at")
     .eq("user_id", userId).eq("project_id", projectId).eq("operation", operation);
   try {
+    // A single trace records the exact source, prompt and settings fingerprint.
+    // Paired attempts only record a generic code and keep their existing threshold.
+    const threshold = operation === "trace" && isGarmentTraceModeration(errorCode) ? 1 : 2;
     const { data, error } = await attempts().gte("updated_at", new Date(now - RETRY_WINDOW_MS).toISOString())
-      .order("created_at", { ascending: false }).limit(2);
+      .order("created_at", { ascending: false }).limit(threshold);
     if (error) throw error;
     // A successful or different request breaks the sequence of declines.
-    if (data?.length !== 2 || data.some(attempt => attempt.error_code !== errorCode ||
+    if (data?.length !== threshold || data.some(attempt => attempt.error_code !== errorCode ||
       !["refunded", "processing"].includes(attempt.status))) return null;
 
     // Let the billing RPC replay an existing request without a new charge.
@@ -48,7 +51,7 @@ export async function getGarmentModerationPause({ userId, projectId, operation, 
 
 export function garmentModerationPauseResponse({ retryAt, reference }) {
   return {
-    error: "The AI provider's automated content check declined this request twice. Retries with this image are paused for a few minutes. No Claws were charged for this retry. Use a different source image or contact support for a review."
+    error: "The AI provider's automated content check declined this request. Retries with this image are paused for a few minutes. No Claws were charged for this retry. Use a different source image or contact support for a review."
       + (reference ? ` Reference: ${reference}.` : ""),
     code: GARMENT_MODERATION_PAUSED,
     retryable: false,

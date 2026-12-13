@@ -21,6 +21,17 @@ describe("trace provider failure diagnostics", () => {
     expect(getTraceProviderFailure({ body: { detail: [{ type: "enum", categories: [] }] } }).contentBlocked).toBe(false);
   });
 
+  it("retains only recognized field names and image indexes when fal identifies checked inputs", () => {
+    const failure = getTraceProviderFailure({ body: { detail: [
+      { type: "content_policy_violation", loc: ["body", "image_urls", 0], input: "PRIVATE_URL" },
+      { type: "content_policy_violation", loc: ["body", "prompt"] },
+      { type: "content_policy_violation", loc: ["body", "PRIVATE_FIELD"] },
+      { type: "enum", loc: ["body", "system_prompt"] },
+    ] } });
+    expect(failure.checkedFields).toEqual(["image_urls[0]", "prompt"]);
+    expect(JSON.stringify(failure)).not.toContain("PRIVATE");
+  });
+
   it("reads an explicit content check failure from a completed queue status", () => {
     expect(getTraceProviderFailure({ status: "COMPLETED", error_type: "content_policy_violation", request_id: "queue-id" }))
       .toMatchObject({ contentBlocked: true, requestId: "queue-id" });

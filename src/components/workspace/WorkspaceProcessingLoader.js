@@ -4,7 +4,6 @@ import { CheckCircleIcon as CheckCircle2 } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import { ArtworkProgressOverlay } from "@/features/design-extract/ExtractionProgress";
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
-import { estimateProcessingProgress } from "@/lib/processingProgress";
 import styles from "./WorkspaceProcessingLoader.module.css";
 
 export default function WorkspaceProcessingLoader({
@@ -14,12 +13,11 @@ export default function WorkspaceProcessingLoader({
   stageIndex = 0,
   stageCount = 3,
   stageLabels = [],
-  showEstimatedProgress = false,
   className = "",
   scannerSize,
 }) {
   const elapsed = useElapsedTime(true, stageIndex);
-  const estimatedProgress = estimateProcessingProgress(elapsed, stageIndex);
+  const stage = "Stage " + (stageIndex + 1) + " of " + stageCount;
 
   if (scannerSize) {
     return (
@@ -27,6 +25,20 @@ export default function WorkspaceProcessingLoader({
         <div className={styles.scannerFrame} style={scannerSize}>
           {previewUrl && <img src={previewUrl} alt="" referrerPolicy="no-referrer" decoding="async" />}
           <ArtworkProgressOverlay title={`${label}…`} detail={detail} elapsed={elapsed} label={`${label} progress`} outline filledMark />
+        </div>
+        <div className={styles.timeline}>
+          <div className={styles.timer}>
+            <strong role="status">{stage} · {label}</strong>
+            <span>{formatElapsedTime(elapsed)} elapsed</span>
+          </div>
+          <ol aria-label="Trace progress">
+            {stageLabels.map((name, index) => (
+              <li key={name} data-done={index < stageIndex} aria-current={index === stageIndex ? "step" : undefined}>
+                {index < stageIndex ? <CheckCircle2 size={15} aria-label="Completed" /> : <i aria-hidden="true" />}
+                {name}
+              </li>
+            ))}
+          </ol>
         </div>
       </div>
     );
@@ -67,23 +79,16 @@ export default function WorkspaceProcessingLoader({
             {label}
           </span>
           <strong>
-            {showEstimatedProgress
-              ? <span className={styles.percentage} aria-hidden="true">{estimatedProgress}%<small>est.</small></span>
-              : <span className={styles.elapsed} aria-hidden="true">{formatElapsedTime(elapsed)} elapsed</span>}
-            <em>Stage {stageIndex + 1} of {stageCount}</em>
+            <span className={styles.elapsed} aria-hidden="true">{formatElapsedTime(elapsed)} elapsed</span>
+            <em>{stage}</em>
           </strong>
         </div>
-        <div
-          className={`processing-progress-track ${showEstimatedProgress ? styles.determinate : styles.indeterminate}`}
-          role="progressbar"
-          {...(showEstimatedProgress ? { "aria-valuenow": estimatedProgress, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuetext": `${estimatedProgress}% estimated; waiting for ${label} to finish` } : {})}
-          aria-label={`${label}: ${detail}`}
-        >
-          <i style={showEstimatedProgress ? { width: `${estimatedProgress}%` } : undefined} />
+        <div className={`processing-progress-track ${styles.indeterminate}`} role="progressbar" aria-label={label}>
+          <i />
         </div>
         <p>{detail}</p>
         {elapsed >= 45 && <p className={styles.slowNotice}>Taking longer than usual. Your source is still available.</p>}
-          <div className={`processing-layer-stack ${styles.stageStack}`}>
+        <div className={`processing-layer-stack ${styles.stageStack}`}>
           {stageLabels.map((stageLabel, index) => {
             const state = index < stageIndex ? "is-done" : index === stageIndex ? "is-active" : "is-pending";
             return (

@@ -249,7 +249,7 @@ test("garment pair opens the shared crop dialog before showing a preview", async
     return animation?.effect.getKeyframes().map(frame => frame.clipPath);
   });
   expect(reducedFrames).toEqual(["inset(0px 65% 0px 0px)", "inset(0px)"]);
-  const file = { name: "front.png", mimeType: "image/png", buffer: png };
+  const file = { name: "DAVRAA_2026_FINAL.png", mimeType: "image/png", buffer: png };
   await setup.locator('input[type="file"]').setInputFiles(file);
   await expect(setup.getByAltText("Front torso crop", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Continue to crop", exact: true }).click({ timeout: 15000 });
@@ -269,10 +269,11 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await expect(setup.getByAltText("Front torso crop", { exact: true })).toHaveCount(0);
   await expect(setup.getByRole("button", { name: "Browse file for back" })).toBeVisible();
   await expect(setup.getByText("Draft saved on this device.")).toBeVisible();
+  await expect(setup.getByRole("textbox", { name: "Project Name" })).toHaveValue("DAVRAA 2026 Final");
   await setup.getByRole("button", { name: "Close draft" }).click();
   await page.reload();
   const draftCard = page.locator(".recent-card").filter({ hasText: "Draft" });
-  await draftCard.getByRole("button", { name: /Draft.*Untitled Design/ }).click();
+  await draftCard.getByRole("button", { name: /Draft.*DAVRAA 2026 Final/ }).click();
   await expect(setup.getByRole("button", { name: "Browse file for back" })).toBeVisible();
   const backImage = await page.evaluateHandle(bytes => {
     const transfer = new DataTransfer();
@@ -309,10 +310,11 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await page.route("**/api/garment-pair**", route => {
     if (route.request().method() === "POST") {
       submissions++;
-      const { id, front, back, mode } = route.request().postDataJSON();
+      const { id, front, back, mode, name } = route.request().postDataJSON();
       expect(front).toMatch(/garment-front\.jpg$/);
       expect(back).toMatch(/garment-back\.jpg$/);
       expect(mode).toBe("mockup_erase");
+      expect(name).toBe("DAVRAA 2026 Final");
       return route.fulfill({ json: { id }, status: 202 });
     }
     const poll = statusPolls++;
@@ -348,7 +350,7 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await expect(setup.getByText("Draft saved on this device.")).toBeVisible();
   await setup.getByRole("button", { name: "Close draft" }).click();
   await page.reload();
-  await draftCard.getByRole("button", { name: /Draft.*Untitled Design/ }).click();
+  await draftCard.getByRole("button", { name: /Draft.*DAVRAA 2026 Final/ }).click();
   await expect(setup.getByAltText("Front torso crop", { exact: true })).toBeVisible();
   await expect(setup.getByAltText("Back torso crop", { exact: true })).toBeVisible();
   expect(submissions).toBe(0);
@@ -752,8 +754,9 @@ test("Design Refined resumes the batch and makes every option available without 
   await intro.getByRole("button", { name: "Got it" }).click();
   await page.getByRole("toolbar").getByRole("button", { name: "Refine design · 2 Claws", exact: true }).click();
   await expect(page.getByRole("progressbar", { name: "Waiting for AI" })).toBeVisible();
+  await expect(page.getByLabel("Design refinement progress").getByText(/elapsed/)).toBeVisible();
   await page.reload();
-  await intro.getByRole("button", { name: "Got it" }).click();
+  await expect(intro).toBeHidden();
   const canvas = page.getByRole("region", { name: "Design canvas" });
   await expect(canvas.getByRole("button", { name: /^Select Option [123]$/ })).toHaveCount(3);
   await canvas.getByRole("button", { name: "Select Option 2", exact: true }).click();

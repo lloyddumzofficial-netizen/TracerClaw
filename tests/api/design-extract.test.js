@@ -960,9 +960,13 @@ describe("durable operations", () => {
     const jpg = await sharp(randomFillSync(Buffer.alloc(3000*3000*3)), {raw:{width:3000,height:3000,channels:3}}).jpeg({quality:88}).toBuffer();
     expect(jpg.length).toBeLessThan(20*1024*1024);
     mocks.fetch.mockResolvedValueOnce({buffer:jpg});
-    mocks.from.mockReturnValue(query(project));
+    const projects = query(project);
+    mocks.from.mockReturnValue(projects);
     mocks.upload.mockResolvedValue("r2-private://design-extract/users/admin-1/design-extract/project-1/source.png");
-    await createProject(project.user_id, project.source_url);
+    await createProject(project.user_id, project.source_url, undefined, false, undefined, "Team Jersey");
+    expect(projects.insert).toHaveBeenCalledWith(expect.objectContaining({
+      manifest: expect.objectContaining({ name: "Team Jersey" }),
+    }));
     const normalized = mocks.upload.mock.calls[0][0];
     expect(normalized.length).toBeGreaterThan(20*1024*1024);
     expect(normalized.length).toBeLessThanOrEqual(100*1024*1024);

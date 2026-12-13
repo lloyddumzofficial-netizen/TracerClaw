@@ -74,16 +74,16 @@ async function findReadyDesign(userId, id) {
 export async function linkedGarmentDesign(userId, sourceProjectId) {
   return findReadyDesign(userId, designProjectId("garment-design-extract", userId, sourceProjectId));
 }
-export async function createProject(userId, sourceUrl, sourceProjectId, refinement = false, requestId) {
+export async function createProject(userId, sourceUrl, sourceProjectId, refinement = false, requestId, projectName) {
   const stableId = sourceProjectId ? designProjectId("garment-design-extract", userId, sourceProjectId)
     : requestId ? designProjectId("design-extract-upload", userId, requestId.toLowerCase()) : null;
   if (stableId) {
     const existing = await findReadyDesign(userId, stableId);
     if (existing) return existing;
   }
-  return withDesignImageWork(() => createProjectImage(userId, sourceUrl, sourceProjectId, refinement, stableId));
+  return withDesignImageWork(() => createProjectImage(userId, sourceUrl, sourceProjectId, refinement, stableId, projectName));
 }
-async function createProjectImage(userId, sourceUrl, sourceProjectId, refinement, stableId) {
+async function createProjectImage(userId, sourceUrl, sourceProjectId, refinement, stableId, projectName) {
   if (sourceProjectId) {
     const existing = await linkedGarmentDesign(userId, sourceProjectId);
     if (existing) return existing;
@@ -105,6 +105,7 @@ async function createProjectImage(userId, sourceUrl, sourceProjectId, refinement
   if (normalized.data.length > DESIGN_ASSET_MAX_BYTES) fail("The normalized artwork exceeds safe processing limits.", 413);
   // Record the prefix first so interrupted uploads are still covered by TTL cleanup.
   const manifest = emptyManifest(normalized.info.width, normalized.info.height);
+  if (projectName) manifest.name = projectName;
   if (refinement) manifest.workspaceMode = "refine";
   const inserted = await db.from("design_extract_projects").insert({ ...project, source_url: sourceUrl, manifest });
   if (stableId && inserted.error?.code === "23505") {

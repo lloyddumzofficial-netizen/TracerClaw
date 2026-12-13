@@ -175,6 +175,9 @@ test('dashboard upload retries after a cooldown and reuses the uploaded file and
   await page.locator('input[type=file][accept="image/*"]').setInputFiles('public/favicon-feature.png');
   const picker = page.getByRole('dialog').filter({ hasText: 'Logo Vectorizer' });
   await picker.getByText('Logo Vectorizer', { exact: true }).click();
+  const projectName = picker.getByRole('textbox', { name: 'Project Name' });
+  await expect(projectName).toHaveValue('Favicon Feature');
+  await projectName.fill('Club Emblem');
   await picker.getByRole('button', { name: /Select Image & Create/ }).click();
   await expect(page.getByRole('button', { name: /Try again in/ })).toBeDisabled();
   expect(signRequests).toBe(1);
@@ -186,6 +189,7 @@ test('dashboard upload retries after a cooldown and reuses the uploaded file and
   expect(storageWrites).toBe(1);
   expect(creations).toHaveLength(2);
   expect(creations[0].requestId).toBeTruthy();
+  expect(creations[0].projectName).toBe('Club Emblem');
   expect(creations[1]).toEqual(creations[0]);
 });
 
@@ -300,7 +304,7 @@ test('Design Extract keeps a large selected file through cooldown and project cr
   expect(signRequests).toBe(2);
   expect(uploads).toBe(1);
   expect(creations).toHaveLength(2);
-  expect(creations[0]).toEqual({ imageUrl: source, requestId: expect.any(String) });
+  expect(creations[0]).toEqual({ imageUrl: source, requestId: expect.any(String), projectName: 'Large Artwork' });
   expect(creations[1]).toEqual(creations[0]);
 });
 
@@ -1068,4 +1072,203 @@ test('garment Retry requests only the selected refunded side', async ({ page }) 
   await retry.click();
   await expect(retry).toBeHidden();
   expect(retried).toBe(true);
+});
+
+test('project preview opens by Space or menu and preserves the current library', async ({ page }) => {
+  await page.route('**/rest/v1/projects*', route => route.fulfill({ json: [{
+    id: 'jersey', name: 'Team Jersey', trace_type: 'mockup', created_at: new Date().toISOString(),
+    original_image_url: 'https://example.test/crop.png', generated_image_url: 'https://example.test/result.png',
+    svg_url: 'https://example.test/output.svg',
+  }] }));
+  await page.route('**/api/proxy?*', route => route.fulfill({ path: 'public/favicon-feature.png', contentType: 'image/png' }));
+  await page.reload();
+  const card = page.locator('.recent-card').filter({ hasText: 'Team Jersey' }).first();
+  await card.hover();
+  await page.keyboard.press('Space');
+  const preview = page.getByRole('dialog', { name: 'Project preview' });
+  await expect(preview).toBeVisible();
+  await expect(preview.getByText(/×.*px/)).toBeVisible();
+  await preview.getByRole('button', { name: 'Extract', exact: true }).click();
+  await expect(preview.getByRole('img', { name: 'Extract' })).toHaveAttribute('src', /result.png/);
+  await expect(preview.getByText(/SVG · PSD/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  await page.getByRole('button', { name: 'View all projects' }).click();
+  const all = page.getByRole('dialog', { name: 'All Projects' });
+  await all.getByRole('button', { name: 'Project actions' }).click();
+  await all.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(preview).toBeVisible();
+  await preview.getByRole('button', { name: 'Close preview' }).click();
+  await expect(all).toBeVisible();
+});
+
+test('expiry review only backs up chosen outputs and retries the failed item', async ({ page }) => {
+  const projects = [1,2,3,4].map(i => ({
+    id: 'team-'+i, name: 'Team '+i, trace_type: 'mockup', created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now()+i*3600000).toISOString(), generated_image_url: i===4 ? 'REFUNDED' : 'https://example.test/result.png',
+  }));
+  await page.route('**/rest/v1/projects*', route => route.fulfill({ json: projects }));
+  await page.route('**/api/integrations/status', route => route.fulfill({ json: { googleDrive: { connected: true } } }));
+  const sent = [];
+  await page.route('**/api/integrations/google-drive/export', route => {
+    sent.push(route.request().postDataJSON().projectId);
+    return sent.length === 2 ? route.fulfill({ status: 503, json: {error:'Service busy'} }) : route.fulfill({ json: { success: true } });
+  });
+  await page.reload();
+  await page.getByRole('button',{name:'Review projects'}).click();
+  const dialog = page.getByRole('dialog',{ name: 'Expiring projects' });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(3);
+  await dialog.getByRole('checkbox').last().uncheck();
+  expect(sent).toEqual([]);
+  await dialog.getByRole('button',{name:'Save 2 to Drive'}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Service busy');
+  await dialog.getByRole('button',{name:'Save 1 to Drive'}).click();
+  await expect(dialog.getByText('2 saved to Drive')).toBeVisible();
+  expect(sent).toEqual(['team-1','team-2','team-2']);
+});
+
+test('project preview supports saved Design Extract layers and both garment sides', async ({ page }) => {
+  const created_at = new Date().toISOString();
+  const pair = { id: 'paired', name: 'Kit', trace_type: 'mockup', garment_pair_role: 'pair', created_at };
+  const design = { id: 'layers', name: 'Artwork layers', trace_type: 'design_extract', created_at };
+  const image = { path: 'public/favicon-feature.png', contentType: 'image/png' };
+  await page.route('**/rest/v1/projects*', route => route.fulfill({ json: [pair] }));
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: true } }));
+  await page.route('**/api/design-extract?offset=0', route => route.fulfill({ json: { projects: [design] } }));
+  await page.route('**/api/design-extract/layers', route => route.fulfill({ json: { project: {
+    ...design, source_url: 'https://example.test/original.png',
+    manifest: { layers: [{ name: 'Badge', url: 'https://example.test/layer.png', width: 215, height: 410 }] },
+  } } }));
+  await page.route('https://example.test/**', route => route.fulfill(image));
+  await page.route('**/api/proxy?*', route => route.fulfill(image));
+  await page.route('**/api/garment-pair**', route => {
+    expect(route.request().method()).toBe('GET');
+    expect(route.request().url()).toContain('scope=preview&id=paired');
+    return route.fulfill({ json: { sides: ['back', 'front'].map(side => ({
+      garment_pair_role: side, original_image_url: 'https://example.test/' + side + '.png',
+    })) } });
+  });
+  await page.reload();
+  const preview = page.getByRole('dialog', { name: 'Project preview' });
+  await page.locator('.recent-card').filter({ hasText: 'Artwork layers' }).getByLabel('Preview project').click();
+  await preview.getByRole('button', { name: 'Badge' }).press('Space');
+  await expect(preview.getByText('215 × 410 px')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('.recent-card').filter({ hasText: 'Kit' }).getByLabel('Preview project').click();
+  await expect(preview.getByRole('img', { name: 'Front · Original' })).toBeVisible();
+  await preview.getByRole('button', { name: 'Back · Original' }).click();
+  await expect(preview.getByRole('img', { name: 'Back · Original' })).toHaveAttribute('src', /back.png/);
+});
+
+test('expiry reminder limits the review window and can stop after the current Drive save', async ({ page }) => {
+  const projects = Array.from({ length: 10 }, (_, i) => ({
+    id: 'item-' + i, name: 'Item ' + i, trace_type: 'pattern', created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + (i === 9 ? 25 : i + 1) * 3600000).toISOString(),
+    svg_url: 'https://example.test/pattern.svg',
+  }));
+  await page.route('**/rest/v1/projects*', route => route.fulfill({ json: projects }));
+  await page.route('**/api/integrations/status', route => route.fulfill({ json: { googleDrive: { connected: true } } }));
+  const sent = [];
+  let finish;
+  const hold = new Promise(resolve => { finish = resolve; });
+  await page.route('**/api/integrations/google-drive/export', async route => {
+    sent.push(route.request().postDataJSON().projectId);
+    await hold;
+    await route.fulfill({ json: { success: true } });
+  });
+  await page.reload();
+  const review = page.getByRole('button', { name: 'Review projects' });
+  await review.click();
+  const dialog = page.getByRole('dialog', { name: 'Expiring projects' });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(9);
+  await expect(dialog.getByRole('checkbox').last()).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Save 8 to Drive' }).click();
+  await dialog.getByRole('button', { name: 'Stop after current' }).click();
+  finish();
+  await expect(dialog.getByText('1 saved to Drive')).toBeVisible();
+  expect(sent).toEqual(['item-0']);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Dismiss expiry reminder' }).click();
+  await expect(review).toHaveCount(0);
+  await page.getByRole('button', { name: 'Expiring soon', exact: true }).last().click();
+  await review.click();
+  await expect(dialog.getByText('Item 9', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Item 0', { exact: true })).toHaveCount(0);
+});
+
+test('expiry review skips current Drive backups and respects the retry window', async ({ page }) => {
+  const project = {
+    trace_type: 'mockup', name: 'Export', created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 3600000).toISOString(), generated_image_url: 'https://example.test/output.png',
+    google_drive_folder_url: 'https://drive.google.com/drive/folders/example',
+    google_drive_exported_at: new Date(Date.now() - 60000).toISOString(), google_drive_export_signature: 'gdrive:v2:example',
+  };
+  await page.route('**/rest/v1/projects*', route => route.fulfill({ json: [
+    { ...project, id: 'saved' }, { ...project, id: 'edited', updated_at: new Date().toISOString() },
+  ] }));
+  await page.route('**/api/integrations/status', route => route.fulfill({ json: { googleDrive: { connected: true } } }));
+  await page.route('**/api/integrations/google-drive/export', route => {
+    expect(route.request().postDataJSON().projectId).toBe('edited');
+    return route.fulfill({ status: 429, headers: { 'Retry-After': '2' }, json: { error: 'Rate limit' } });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Review projects' }).click();
+  const save = page.getByRole('button', { name: 'Save 1 to Drive' });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(page.getByText(/Drive save limit reached/)).toBeVisible();
+  await expect(save).toBeEnabled();
+});
+
+test('project preview browses many layers on desktop and mobile without moving the modal', async ({ page }) => {
+  const design = {
+    id: 'layer-browser', name: 'Tropical tournament jersey with a very long project name',
+    trace_type: 'design_extract', created_at: new Date().toISOString(),
+  };
+  const layers = Array.from({ length: 32 }, (_, i) => ({
+    name: 'Graphic ' + (i + 1), url: 'https://example.test/graphic-' + (i + 1) + '.png',
+    width: 600 + i, height: 720,
+  }));
+  const requested = new Set();
+  await page.route('**/rest/v1/projects*', route => route.fulfill({ json: [] }));
+  await page.route('**/api/design-extract?scope=access', route => route.fulfill({ json: { enabled: true } }));
+  await page.route('**/api/design-extract?offset=0', route => route.fulfill({ json: { projects: [design] } }));
+  await page.route('**/api/design-extract/layer-browser', route => route.fulfill({ json: { project: {
+    ...design, source_url: 'https://example.test/source.png', manifest: { layers },
+  } } }));
+  await page.route('https://example.test/**', route => {
+    requested.add(route.request().url());
+    return route.fulfill({ path: 'public/favicon-feature.png', contentType: 'image/png' });
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Preview project' }).click();
+  const modal = page.getByRole('dialog', { name: 'Project preview' });
+  const files = modal.getByRole('group', { name: 'Preview files' });
+  await expect(modal.getByRole('combobox')).toHaveCount(0);
+  await expect(files.getByRole('button')).toHaveCount(33);
+  await expect.poll(() => requested.has(layers[0].url)).toBe(true);
+  expect(requested.has(layers[31].url)).toBe(false);
+  const original = files.getByRole('button', { name: 'Original', exact: true });
+  const last = files.getByRole('button', { name: 'Graphic 32', exact: true });
+  const first = files.getByRole('button', { name: 'Graphic 1', exact: true });
+  const next = modal.getByRole('button', { name: 'Next file' });
+  for (const [width, height] of [[1366, 768], [1024, 600], [390, 800], [320, 568], [640, 360]]) {
+    await page.setViewportSize({ width, height });
+    await expect(modal.getByRole('button', { name: 'Open workspace' })).toBeInViewport({ ratio: 1 });
+    expect(await modal.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const before = await modal.boundingBox();
+    await next.click();
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await first.press('End');
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    await expect(modal.getByRole('img', { name: 'Graphic 32' })).toHaveAttribute('src', layers[31].url);
+    await expect(next).toBeDisabled();
+    await last.press('Home');
+    await expect(original).toBeFocused();
+    await expect(original).toHaveAttribute('aria-pressed', 'true');
+    expect(await modal.boundingBox()).toEqual(before);
+  }
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
 });

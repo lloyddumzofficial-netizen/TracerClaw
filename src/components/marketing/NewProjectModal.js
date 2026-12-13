@@ -1,15 +1,17 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TShirtIcon as Shirt, XIcon as X, CaretLeftIcon as ChevronLeft, ArrowRightIcon as ArrowRight, PenNibIcon as LogoIcon, GridFourIcon as PatternIcon, solarIconsEnabled } from "@/components/icons";
 import useDialogFocus from "@/hooks/useDialogFocus";
 import modalStyles from "./NewProjectModal.module.css";
 import WorkspaceToolThumbnail from "./WorkspaceToolThumbnail";
+import WorkspaceChooserIcon from "./WorkspaceChooserIcon";
 import GarmentPairCrops from "./GarmentPairCrops";
 import { createClient } from "@/utils/supabase/client";
 import { uploadDesignFile } from "@/features/design-extract/upload";
 import { useAppRouter } from "@/hooks/useAppRouter";
+import { DEFAULT_PROJECT_NAME, projectNameFromFilename } from "@/lib/projectNaming";
 
 function activateOnKeyboard(event, activate) {
   if (event.key === "Enter" || event.key === " ") {
@@ -75,6 +77,7 @@ function TraceOptionCard({ value, current, onChange, title, description, badge, 
 
 /* ─── Category card (step 1) ────────────────────────────────── */
 function CategoryCard({ onClick, artwork, title, description, badge }) {
+  const descriptionId = useId();
   return (
     <div
       className={`${modalStyles.categoryCard} ${modalStyles.keyboardOption}`}
@@ -83,13 +86,16 @@ function CategoryCard({ onClick, artwork, title, description, badge }) {
       role="button"
       tabIndex={0}
       aria-label={title}
+      aria-describedby={descriptionId}
       onKeyDown={event => activateOnKeyboard(event, onClick)}
     >
       {badge && <span className={`${modalStyles.featureBadge} ${modalStyles.badge}`}>{badge}</span>}
-      <WorkspaceToolThumbnail tool={artwork} className={modalStyles.artwork} />
+      <WorkspaceToolThumbnail tool={artwork} className={modalStyles.artwork}>
+        {solarIconsEnabled && <WorkspaceChooserIcon tool={artwork} />}
+      </WorkspaceToolThumbnail>
       <div className={modalStyles.cardCopy}>
         <h3 className={modalStyles.cardTitle}>{title}</h3>
-        <p className={modalStyles.cardDescription}>{description}</p>
+        <p id={descriptionId} className={modalStyles.cardDescription}>{description}</p>
       </div>
       <span className={modalStyles.cardAction} aria-hidden="true">
         Open workspace <ArrowRight size={13} />
@@ -101,7 +107,8 @@ function CategoryCard({ onClick, artwork, title, description, badge }) {
 /* ─── Main Modal ─────────────────────────────────────────────── */
 const NewProjectModal = memo(function NewProjectModal({
   show,
-  projectName,
+  projectName: enteredName,
+  suggestedName,
   setProjectName,
   traceType,
   setTraceType,
@@ -122,6 +129,7 @@ const NewProjectModal = memo(function NewProjectModal({
   const [garmentSides, setGarmentSides] = useState("single");
   const [pairCropOpen, setPairCropOpen] = useState(false);
   const [pairCrops, setPairCrops] = useState(null);
+  const [frontFilename, setFrontFilename] = useState("");
   const [pairSubmitting, setPairSubmitting] = useState(false);
   const [pairError, setPairError] = useState("");
   const [draftStatus, setDraftStatus] = useState("");
@@ -129,7 +137,12 @@ const NewProjectModal = memo(function NewProjectModal({
   const submitting = useRef(false);
   const router = useAppRouter();
   const showPairCrops = step === "details" && category === "garment" && garmentSides === "pair";
+  const autoName = showPairCrops && pairCrops?.front && frontFilename
+    ? projectNameFromFilename(frontFilename)
+    : suggestedName;
+  const projectName = enteredName?.trim() || autoName || DEFAULT_PROJECT_NAME;
   const [mounted, setMounted] = useState(false);
+  const projectNameId = useId();
   const dialogRef = useRef(null);
   const draftIdentity = useRef(null);
 
@@ -195,6 +208,7 @@ const NewProjectModal = memo(function NewProjectModal({
   const handleBack = () => {
     if (submitting.current) return;
     setPairCrops(null);
+    setFrontFilename("");
     draftIdentity.current = null;
     pairRequest.current = null;
     setGarmentSides("single");
@@ -205,6 +219,7 @@ const NewProjectModal = memo(function NewProjectModal({
   const handleClose = () => {
     if (submitting.current) return;
     setPairCrops(null);
+    setFrontFilename("");
     draftIdentity.current = null;
     pairRequest.current = null;
     setPairError("");
@@ -219,12 +234,13 @@ const NewProjectModal = memo(function NewProjectModal({
     if (!submitting.current && !pairCropOpen) handleClose();
   }
 
-  function updateCrops(crops) {
+  function updateCrops(crops, filename) {
     if (!crops && draftIdentity.current) {
       onRemovePairDraft?.(draftIdentity.current.id).catch(() => setPairError("Could not remove the saved draft."));
       draftIdentity.current = null;
       pairRequest.current = null;
     }
+    if (!crops || filename) setFrontFilename(filename || "");
     setPairCrops(crops);
   }
 
@@ -350,26 +366,35 @@ const NewProjectModal = memo(function NewProjectModal({
                 onClick={() => handleCategorySelect("garment")}
                 artwork="garment"
                 title="Garment Extract"
-                description="Turn a jersey or shirt mockup into flat artwork. Upscale the result or export it as an editable SVG for print prep."
+                description="Turn a shirt or jersey mockup into flat artwork. Keep the full design or remove names, numbers, and logos to reuse the pattern."
               />
-              {designExtractEnabled && <CategoryCard onClick={() => { onSelectDesignExtract?.(); handleClose(); }} artwork="design_extract" title={designRefined ? "Design Refined" : "Design Extract"} description={designRefined ? "Clean up flat artwork and compare three refined versions with the original before choosing what to export." : "Separate flat artwork into reusable graphics and a background. Rearrange the layers on the canvas and export them as a layered PSD."} />}
+              {designExtractEnabled && (
+                <CategoryCard
+                  onClick={() => { onSelectDesignExtract?.(); handleClose(); }}
+                  artwork="design_extract"
+                  title={designRefined ? "Design Refined" : "Design Extract"}
+                  description={designRefined
+                    ? "Sharpen edges and clean up details in your artwork. Compare three versions with the original and export your favorite."
+                    : "Separate logos and graphics from a single image. Move or resize each one, then export a layered Photoshop file (PSD)."}
+                />
+              )}
               <CategoryCard
                 onClick={() => handleCategorySelect("logo")}
                 artwork="logo"
                 title="Logo Vectorizer"
-                description="Convert logos and wordmarks into accurate editable vectors."
+                description="Convert a logo to SVG so it stays sharp on a shirt or a full-size banner."
               />
               <CategoryCard
                 onClick={() => handleCategorySelect("pattern")}
                 artwork="pattern"
                 title="Pattern Rebuilder"
-                description="Reconstruct flat patterns as clean, editable SVG files."
+                description="Rebuild a flat pattern as an editable SVG you can recolor for any team."
               />
               <CategoryCard
                 onClick={() => handleCategorySelect("bg_remover")}
                 artwork="bg_remover"
                 title="Background Remover"
-                description="Create clean transparent cutouts for products and graphics."
+                description="Cut out a product or logo and save it as a transparent PNG."
                 badge="AI"
               />
             </div>
@@ -419,16 +444,18 @@ const NewProjectModal = memo(function NewProjectModal({
             <div className={showPairCrops ? modalStyles.pairLayout : undefined}>
             <div className={showPairCrops ? modalStyles.pairSettings : undefined}>
             <div className="form-group" style={{ marginBottom: 18 }}>
-              <label style={{
+              <label htmlFor={projectNameId} style={{
                 display: "block", marginBottom: 8, color: "#555",
                 fontSize: "10.5px", textTransform: "uppercase", letterSpacing: "1px", fontWeight: 700,
               }}>
                 Project Name
               </label>
               <input
+                id={projectNameId}
                 type="text"
                 disabled={pairSubmitting}
-                value={projectName}
+                value={enteredName ?? autoName ?? ""}
+                maxLength={100}
                 onChange={(e) => setProjectName(e.target.value)}
                 className="modal-input"
                 placeholder="e.g. Guardians Jersey 2025"

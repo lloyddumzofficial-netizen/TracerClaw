@@ -1,0 +1,14 @@
+/* These treatments target only the local 24-unit Solar artwork. */
+.shirt [opacity], .tiles [opacity] { opacity: .83; }
+.nib [opacity], .gallery [opacity] { opacity: 1; }
+.nib path:last-child { fill: #333333; }
+
+.layers path {
+  opacity: 1;
+  stroke: #F4F4F1;
+  stroke-width: .65;
+}
+.layers path:nth-child(2) { fill: #FFD700; stroke-width: 1; }
+.layers path:last-child { transform: translateY(-.4px); }
+
+.gallery path:first-child { display: none; }

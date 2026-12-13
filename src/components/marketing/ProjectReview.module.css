@@ -1,0 +1,56 @@
+.backup {
+  width: min(640px, calc(100vw - 28px));
+  padding: 0;
+  border-radius: 12px;
+  color: var(--foreground);
+}
+.backup > header, .backup > footer {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px;
+  gap: 12px;
+}
+.backup > footer { border-top: 1px solid var(--divider); flex-wrap: wrap; }
+.backup :is(header,footer) > div { flex: 1; min-width: 0; }
+.backup strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.backup small { display: block; color: var(--secondary-text); font-size: 12px; margin-top: 2px; }
+.backup li button, .reminder button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--secondary-text);
+  border: 0;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.backup li button { background: var(--control); color: var(--foreground); }
+.backup > footer :is(button,a) { font-size: 13px; white-space: nowrap; text-decoration: none; }
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 12px;
+  margin: 0 0 12px;
+  background: var(--surface);
+  border: 2px solid var(--divider);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.reminder > svg, .backup > header > svg, .backup p { color: var(--dc-warning); flex: none; }
+.reminder > span { flex: 1; }
+.reminder button:first-of-type { background: var(--control); color: var(--foreground); font-weight: 650; }
+.backup ul { margin: 0; list-style: none; padding: 0 18px; overflow-y: auto; max-height: 49dvh; }
+.backup li, .backup label { display: flex; align-items: center; gap: 10px; }
+.backup li { padding: 11px 0; border-top: 1px solid var(--divider); }
+.backup label { flex: 1; min-width: 0; }
+.backup input { accent-color: var(--yellow); width: 16px; height: 16px; flex: none; }
+.backup p { padding-inline: 18px; font-size: 13px; }
+.backup li button { max-width: 40%; }
+@media (max-width: 480px) {
+  .reminder { font-size: 12px; gap: 3px; }
+  .reminder button { padding: 5px; }
+  .backup > footer :is(button,a) { width: 100%; }
+}

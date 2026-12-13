@@ -54,6 +54,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
   onOpenCompare,
   onOpenPalettePreview,
   onOpenCrop,
+  reviewCrop = false,
   onOpenTopUp,
   onClose,
   closeButtonRef,
@@ -552,6 +553,10 @@ const PropertiesPanel = memo(function PropertiesPanel({
             fallback={<button type="button" className="pp-trace-btn" disabled><CheckCircle2 size={15} />{traceButtonLabel}</button>}
             onRequestOpen={(anchor, confirm) => setActionMessage({ anchor, confirm })}
           />
+        ) : reviewCrop ? (
+          <button className="pp-trace-btn" type="button" onClick={onOpenCrop} disabled={isBusy}>
+            Review crop
+          </button>
         ) : <button
           className="pp-trace-btn"
           onClick={() => {
@@ -570,7 +575,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           {traceButtonLabel}
         </button>}
 
-        {noCredits && !hasSvg && <p role="status" style={{ margin: "6px 0", color: "#929591", fontSize: 11, lineHeight: 1.4 }}>
+        {noCredits && !hasSvg && !reviewCrop && <p role="status" style={{ margin: "6px 0", color: "#929591", fontSize: 11, lineHeight: 1.4 }}>
           Requires {creditCost} Claw{creditCost === 1 ? "" : "s"}. Your balance: {userCredits} Claw{userCredits === 1 ? "" : "s"}.
         </p>}
 

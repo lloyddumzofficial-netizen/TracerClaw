@@ -25,15 +25,17 @@ export async function integrationFetch(url, options = {}) {
   if (!response.ok) {
     const error = new Error(data.error || "Request failed");
     error.code = data.code || null;
+    if (response.status === 429) error.retryAfter = Number(response.headers.get("Retry-After")) || 60;
     error.actionUrl = data.actionUrl || null;
     throw error;
   }
   return data;
 }
 
-export function saveProjectToGoogleDrive(projectId) {
+export function saveProjectToGoogleDrive(projectId, signal) {
   return integrationFetch("/api/integrations/google-drive/export", {
     method: "POST",
+    signal,
     body: JSON.stringify({ projectId }),
   });
 }

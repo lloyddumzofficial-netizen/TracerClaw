@@ -29,7 +29,7 @@ export function ArtworkProgressOverlay({ title, detail, elapsed, label, paused =
       <h2 className={styles.generatingText} role="status" aria-live="polite">{title}</h2>
       {!compact && <p>{detail}</p>}
     </div>
-    {!outline && <footer className={styles.artworkProgressFooter}>
+    {!filledMark && <footer className={styles.artworkProgressFooter}>
       <span>{paused ? "Request preserved" : `${formatElapsedTime(elapsed)} elapsed`}</span>
       {!compact && <span>Original preserved</span>}
     </footer>}

@@ -16,26 +16,20 @@ import {
   FoldersIcon,
   FolderSimpleIcon,
   FilmStripIcon,
-  SquaresFourIcon,
-  ImageIcon,
   InstagramLogoIcon,
   LinkedinLogoIcon,
   MagnifyingGlassIcon,
   MegaphoneSimpleIcon,
-  BezierCurveIcon,
   PencilSimpleIcon,
   PackageIcon,
   PlayCircleIcon,
   PlusIcon,
   QuestionIcon,
-  SelectionSlashIcon,
   ShieldCheckIcon,
   SignOutIcon,
   StackIcon,
-  StackSimpleIcon,
   ToolboxIcon,
   TrashIcon,
-  TShirtIcon,
   UploadSimpleIcon,
   UserPlusIcon,
   XIcon,
@@ -44,17 +38,9 @@ import {
 import GoogleDriveMark from "../workspace/integrations/GoogleDriveMark";
 import DashboardFeatures from "./DashboardFeatures";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
-import RecentProjects, { getExpiry, isProjectExpiringSoon } from "./RecentProjects";
+import RecentProjects, { getExpiry, isProjectExpiringSoon, WORKSPACE_FILTERS } from "./RecentProjects";
 import styles from "./ProjectDashboard.module.css";
 
-const WORKSPACE_FILTERS = [
-  { id: "mockup", label: "Garment Extract", icon: TShirtIcon },
-  { id: "design_extract", label: "Design Extract", icon: StackSimpleIcon },
-  { id: "logo", label: "Logo Vectorizer", icon: BezierCurveIcon },
-  { id: "pattern", label: "Pattern Rebuilder", icon: SquaresFourIcon },
-  { id: "bg_remover", label: "Background Remover", icon: SelectionSlashIcon },
-  { id: "upscale", label: "Image Upscale", icon: ImageIcon },
-];
 const FOLDER_LIFETIME = 3 * 24 * 60 * 60 * 1000;
 const SIDEBAR_FOLDER_LIMIT = 3;
 const folderDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -535,7 +521,7 @@ export default function MemberProjectDashboard({
         <header className={styles.header}>
           <h1>Projects</h1>
           <p className="recent-privacy-note">
-            <ShieldCheckIcon size={15} aria-hidden="true" />
+            <ShieldCheckIcon size={16} solarVariant="duotone" aria-hidden="true" />
             <span>Private projects · Auto-delete after 3 days <Link href="/privacy">Privacy policy</Link></span>
           </p>
           {!announcementDismissed && (
@@ -569,7 +555,7 @@ export default function MemberProjectDashboard({
         <div className={styles.toolbar}>
           <div className={`${styles.actions} hero-action-bar`}>
             <button className={styles.primary} type="button" onClick={onNewProject} disabled={isUploading}>
-              <PlusIcon size={17} aria-hidden="true" /> New Project
+              <PlusIcon size={18} weight="bold" aria-hidden="true" /> New Project
             </button>
             <div
               {...uploadDropZone}
@@ -578,11 +564,11 @@ export default function MemberProjectDashboard({
               aria-label="Upload files"
             >
               <button className={styles.secondary} type="button" onClick={onUpload} disabled={isUploading} title="Browse or drop an image">
-                <UploadSimpleIcon size={18} aria-hidden="true" /> Upload image
+                <UploadSimpleIcon size={18} solarVariant="duotone" aria-hidden="true" /> Upload image
               </button>
             </div>
             <button className={styles.secondary} type="button" onClick={onDesignExtract} disabled={isUploading || !designExtractEnabled}>
-              <StackIcon size={18} aria-hidden="true" /> Design Extract
+              <StackIcon size={18} solarVariant="duotone" aria-hidden="true" /> Design Extract
             </button>
           </div>
           <div className={styles.search}>
@@ -624,6 +610,7 @@ export default function MemberProjectDashboard({
           </form>
         <RecentProjects
           {...projectManager}
+          driveStatus={driveStatus}
           returnPosition={initialPosition}
           onRestorePosition={onRestorePosition}
           scrollContainer={projectScroll}

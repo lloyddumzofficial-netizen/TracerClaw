@@ -9,7 +9,7 @@ const toolIcons = {
   design_extract: StackIcon,
 };
 
-export default function WorkspaceToolThumbnail({ tool, className = "" }) {
+export default function WorkspaceToolThumbnail({ tool, className = "", children }) {
   const Icon = toolIcons[tool];
   if (!Icon) return null;
   return (
@@ -18,7 +18,7 @@ export default function WorkspaceToolThumbnail({ tool, className = "" }) {
       data-tool-thumbnail={tool}
       aria-hidden="true"
     >
-      <Icon size={78} weight="duotone" />
+      {children || <Icon size={78} weight="duotone" />}
     </div>
   );
 }

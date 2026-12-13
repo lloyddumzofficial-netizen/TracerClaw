@@ -3,18 +3,25 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  BezierCurveIcon,
   CaretDownIcon,
   CheckIcon,
   ClockIcon,
   CornersOutIcon,
   DotsThreeVerticalIcon,
+  EyeIcon,
   FoldersIcon,
   GridFourIcon,
+  ImageIcon,
   ListBulletsIcon,
   LinkSimpleIcon,
   MagnifyingGlassIcon,
   PencilSimpleIcon,
+  SelectionSlashIcon,
+  SquaresFourIcon,
+  StackSimpleIcon,
   StarIcon,
+  TShirtIcon,
   TrashIcon,
   UploadSimpleIcon,
   XIcon,
@@ -22,17 +29,21 @@ import {
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
 import { designRequest } from "@/features/design-extract/projectClient";
 import styles from "./ProjectDashboard.module.css";
+import ProjectPreview from "./ProjectPreview";
+import ExpirationProtection from "./ExpirationProtection";
 
-const PROJECT_TOOLS = {
-  garment_pair: "Garment Extract · Front + Back",
-  design_extract: "Design Extract",
-  design_refined: "Design Refined",
-  logo: "Logo Vectorizer",
-  mockup: "Garment Extract",
-  pattern: "Pattern Rebuilder",
-  bg_remover: "Background Remover",
-  upscale: "Image Upscale",
-};
+// The library and sidebar share the same names and symbols.
+export const WORKSPACE_FILTERS = [
+  { id: "mockup", label: "Garment Extract", icon: TShirtIcon },
+  { id: "design_extract", label: "Design Extract", icon: StackSimpleIcon },
+  { id: "logo", label: "Logo Vectorizer", icon: BezierCurveIcon },
+  { id: "pattern", label: "Pattern Rebuilder", icon: SquaresFourIcon },
+  { id: "bg_remover", label: "Background Remover", icon: SelectionSlashIcon },
+  { id: "upscale", label: "Image Upscale", icon: ImageIcon },
+];
+const PROJECT_TOOLS = new Map(WORKSPACE_FILTERS.map(tool => [tool.id, tool]));
+PROJECT_TOOLS.set("garment_pair", { label: "Garment Extract · Front + Back", icon: TShirtIcon });
+PROJECT_TOOLS.set("design_refined", { label: "Design Refined", icon: StackSimpleIcon });
 
 const LIBRARY_FILTERS = [
   { id: "", label: "All", icon: FoldersIcon },
@@ -61,10 +72,10 @@ export function isProjectExpiringSoon(project, now) {
   return remaining > 0 && remaining <= 2 * DAY_MS;
 }
 
-function getToolLabel(project) {
-  if (project.garment_pair_role === "pair" || project.pairDraft) return PROJECT_TOOLS.garment_pair;
-  if (project.workspaceMode === "refine") return PROJECT_TOOLS.design_refined;
-  return PROJECT_TOOLS[project.trace_type];
+function getProjectTool(project) {
+  if (project.garment_pair_role === "pair" || project.pairDraft) return PROJECT_TOOLS.get("garment_pair");
+  if (project.workspaceMode === "refine") return PROJECT_TOOLS.get("design_refined");
+  return PROJECT_TOOLS.get(project.trace_type);
 }
 
 function isCropDraft(project) {
@@ -93,12 +104,14 @@ function ProjectExpiry({ project, now }) {
   tomorrow.setDate(tomorrow.getDate() + 1);
   const dayAfter = new Date(today);
   dayAfter.setDate(dayAfter.getDate() + 2);
-  const label = expiresAt >= now && expiresAt < dayAfter
-    ? expiresAt < tomorrow ? "Expires today" : "Expires tomorrow"
+  const expiresToday = expiresAt >= now && expiresAt < tomorrow;
+  const label = expiresToday ? "Expires today"
+    : expiresAt >= tomorrow && expiresAt < dayAfter ? "Expires tomorrow"
     : `Expires ${expiryDate.format(expiresAt)}`;
 
   return (
     <time className={`recent-project-expiry ${styles.expiry}`} dateTime={new Date(expiresAt).toISOString()}
+      data-today={expiresToday}
       title={`Expires ${expiryDetails.format(expiresAt)} (local time)`}>
       <ClockIcon size={13} aria-hidden="true" /> {label}
     </time>
@@ -213,6 +226,7 @@ function ProjectThumbnail({ project, publicArtworkBase }) {
 }
 
 export default function RecentProjects({
+  driveStatus,
   isLoadingProjects,
   projectListErrors = [],
   onRetryProjects,
@@ -251,6 +265,8 @@ export default function RecentProjects({
   onConfirmDelete,
 }) {
   const [view, setView] = useState(returnPosition?.view ?? "grid");
+  const [previewId, setPreviewId] = useState(null);
+  const preview = previewId && recentProjects.find(item => item.id === previewId);
   const [expanded, setExpanded] = useState(Boolean(returnPosition?.inDialog));
   const restoredPosition = useRef(false);
   const [menuPosition, setMenuPosition] = useState(null);
@@ -263,6 +279,25 @@ export default function RecentProjects({
   const editOrigin = useRef(null);
   const dialogSearch = useRef(null);
   const undoButton = useRef(null);
+
+  useEffect(() => {
+    function previewOnSpace(event) {
+      if (event.code !== "Space" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const scope = expanded ? projectsDialog.current : library.current;
+      if (!scope || document.querySelector("dialog[open]:not(#all-projects-dialog)")) return;
+      if (CSS.supports("selector(:popover-open)") && document.querySelector(":popover-open")) return;
+      const target = event.target;
+      const card = target === document.body || target === scope || target === scrollContainer.current
+        ? scope.querySelector("article:hover")
+        : target.classList?.contains(styles.openCard) ? target.closest("article") : null;
+      const previewButton = card?.querySelector("[data-preview-trigger]");
+      if (!previewButton || !scope.contains(card)) return;
+      event.preventDefault();
+      if (!event.repeat) previewButton.click();
+    }
+    document.addEventListener("keydown", previewOnSpace);
+    return () => document.removeEventListener("keydown", previewOnSpace);
+  }, [expanded, scrollContainer]);
 
   const focusProjectControl = useCallback((id, inDialog, selector) => {
     const scope = inDialog ? projectsDialog.current : library.current;
@@ -304,7 +339,7 @@ export default function RecentProjects({
   const loading = isLoadingProjects && recentProjects.length === 0 && !knownEmpty;
   const term = searchQuery.trim().toLowerCase();
   const allMatches = recentProjects.filter(project =>
-    `${project.name || "Untitled Design"} ${getToolLabel(project) || ""}`.toLowerCase().includes(term));
+    `${project.name || "Untitled Design"} ${getProjectTool(project)?.label || ""}`.toLowerCase().includes(term));
   const filtered = allMatches.filter(project => activeFolder
     ? activeFolder.projectIds.includes(project.id)
     : filter === "favorites" ? favoriteIds.includes(project.id) : matchesFilter(project, filter, now));
@@ -338,8 +373,13 @@ export default function RecentProjects({
 
   function openProject(project, inDialog) {
     const dialogScroll = inDialog ? projectsDialog.current.scrollTop : 0;
-    onNavigate(project, getToolLabel(project) || "Project", { view, inDialog, dialogScroll });
+    onNavigate(project, getProjectTool(project)?.label || "Project", { view, inDialog, dialogScroll });
     if (projectsDialog.current?.open) projectsDialog.current.close();
+  }
+
+  function showPreview(project) {
+    setOpenMenuId(null);
+    setPreviewId(project.id);
   }
 
   function toggleProjectMenu(event, projectId) {
@@ -436,14 +476,16 @@ export default function RecentProjects({
         {projects.map(project => {
           const name = project.name || "Untitled Design";
           const nameId = `dashboard-${inDialog ? "all" : "recent"}-${project.id}-name`;
-          const label = getToolLabel(project);
+          const tool = getProjectTool(project);
           const isActiveLayer = expanded === inDialog;
           const editing = isActiveLayer && editingId === project.id;
           const menuOpen = isActiveLayer && openMenuId === project.id;
           const artwork = (
             <span className={`recent-thumb ${styles.thumbnail}`} data-fit={project.trace_type === "logo" ? "contain" : undefined}>
               <ProjectThumbnail project={project} publicArtworkBase={publicArtworkBase} />
-              {isCropDraft(project) && <span className={styles.draftBadge}>Draft</span>}
+              {isCropDraft(project) && (
+                <span className={styles.draftBadge}><PencilSimpleIcon size={12} aria-hidden="true" />Draft</span>
+              )}
             </span>
           );
 
@@ -452,7 +494,12 @@ export default function RecentProjects({
               <span className={styles.projectName}>
                 <strong id={nameId} className="recent-name" title={name}>{name}</strong>
               </span>
-              {label && <span className={`recent-tool-label ${styles.projectTool}`} title={label}>{label}</span>}
+              {tool && (
+                <span className={`recent-tool-label ${styles.projectTool}`} title={tool.label}>
+                  <tool.icon size={14} solarVariant="duotone" aria-hidden="true" />
+                  <span>{tool.label}</span>
+                </span>
+              )}
               {Number.isFinite(Date.parse(project.created_at)) && (
                 <time className={`recent-project-created ${styles.created}`} dateTime={project.created_at}>
                   Date created: {createdDate.format(new Date(project.created_at))}
@@ -493,10 +540,14 @@ export default function RecentProjects({
                 </div>
               ) : (
                 <>
-                  <button className={styles.openCard} type="button" onClick={() => openProject(project, inDialog)} onMouseEnter={() => onPrefetch?.(project)} onFocus={() => onPrefetch?.(project)}>
+                  <button className={styles.openCard} type="button" aria-keyshortcuts={filter !== "trash" ? "Space" : undefined} onClick={() => openProject(project, inDialog)} onMouseEnter={() => onPrefetch?.(project)} onFocus={() => onPrefetch?.(project)}>
                     {artwork}
                     {details}
                   </button>
+                  {filter !== "trash" && <button type="button" className={styles.previewTrigger} data-preview-trigger
+                    aria-label="Preview project" aria-describedby={nameId} title="Preview project (Space)" onClick={() => showPreview(project)}>
+                    <EyeIcon size={17} />
+                  </button>}
                   {filter !== "trash" && (
                     <button className={`${styles.menuTrigger} ${styles.favoriteTrigger}`} type="button" aria-label="Favorite project" aria-describedby={nameId}
                       aria-pressed={favoriteIds.includes(project.id)} onClick={() => onToggleFavorite(project.id)}>
@@ -520,6 +571,10 @@ export default function RecentProjects({
                     {menuOpen && <div className={styles.menu} style={menuPosition} data-home-native-scroll
                       ref={revealProjectMenu}>
                       <div className={styles.projectMenuHeader}>
+                        {filter !== "trash" && <button className={styles.menuPreview} type="button"
+                          aria-label="Preview" title="Preview project" onClick={() => showPreview(project)}>
+                          <EyeIcon size={17} />
+                        </button>}
                         <strong>{name}</strong>
                         {Number.isFinite(Date.parse(project.created_at)) && (
                           <time dateTime={project.created_at}>Created {createdDate.format(new Date(project.created_at))}</time>
@@ -596,7 +651,7 @@ export default function RecentProjects({
           <div className={styles.libraryFilters} role="group" aria-label="Library filters">
             {LIBRARY_FILTERS.map(({ id, label, icon: Icon }) => (
               <button key={id} type="button" aria-pressed={filter === id} onClick={() => onFilter(id)}>
-                <Icon size={15} aria-hidden="true" /> {label}
+                <Icon size={16} solarVariant={filter === id ? "duotone" : "linear"} aria-hidden="true" /> {label}
               </button>
             ))}
           </div>
@@ -617,10 +672,10 @@ export default function RecentProjects({
           </button>
           <div className={styles.viewSwitch} role="group" aria-label="Project view">
             <button type="button" aria-pressed={view === "grid"} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}>
-              <GridFourIcon size={16} aria-hidden="true" />
+              <GridFourIcon size={17} solarVariant={view === "grid" ? "duotone" : "linear"} aria-hidden="true" />
             </button>
             <button type="button" aria-pressed={view === "list"} aria-label="List view" title="List view" onClick={() => setView("list")}>
-              <ListBulletsIcon size={16} aria-hidden="true" />
+              <ListBulletsIcon size={17} solarVariant={view === "list" ? "duotone" : "linear"} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -642,6 +697,10 @@ export default function RecentProjects({
         </div>
       )}
       <div ref={scrollContainer} className={styles.projectScroll} data-home-native-scroll data-project-scroll>
+        <ExpirationProtection drive={driveStatus} now={now} filter={filter} onOpen={project => openProject(project, false)}
+          projects={filtered.filter(item => isProjectExpiringSoon(item, now)).map(item => ({
+            ...item, deadline: getExpiry(item), tool: getProjectTool(item)?.label || "Project",
+          }))} />
         {loading ? (
           <div className={`recent-grid ${styles.projects}`} data-view={view} aria-hidden="true">
             {Array.from({ length: SKELETON_COUNT }, (_, index) => (
@@ -682,6 +741,13 @@ export default function RecentProjects({
         {expanded && renderTrashUndo()}
         {expanded && renderProjects(allMatches, true)}
       </dialog>
+      {preview && <ProjectPreview key={preview.id} project={preview} tool={getProjectTool(preview)}
+        expiry={Number.isFinite(getExpiry(preview)) ? expiryDetails.format(getExpiry(preview)) : null}
+        onClose={() => {
+          setPreviewId(null);
+          requestAnimationFrame(() => focusProjectControl(preview.id, expanded, `.${styles.openCard}`));
+        }}
+        onOpen={() => { setPreviewId(null); openProject(preview, expanded); }} />}
     </section>
   );
 }

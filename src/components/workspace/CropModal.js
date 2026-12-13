@@ -1,7 +1,12 @@
 "use client";
 
 import { memo, useState, useRef, useCallback, useEffect, useLayoutEffect } from "react";
-import { ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, CrosshairIcon as Crosshair, HandIcon as Hand, InfoIcon as Info, CircleNotchIcon as Loader2, CornersOutIcon as Maximize, MinusIcon as Minus, PlusIcon as Plus, ArrowCounterClockwiseIcon as RotateCcw, ScanIcon as ScanLine, XIcon as X, XCircleIcon as XCircle } from "@/components/icons";
+import {
+  ArrowRightIcon as ArrowRight, CheckCircleIcon as CheckCircle2, CrosshairIcon as Crosshair,
+  HandIcon as Hand, CropIcon, ImageIcon, QuestionIcon, CircleNotchIcon as Loader2,
+  CornersOutIcon as Maximize, MinusIcon as Minus, PlusIcon as Plus,
+  ArrowCounterClockwiseIcon as RotateCcw, XIcon as X, XCircleIcon as XCircle,
+} from "@/components/icons";
 import { flushSync } from "react-dom";
 import { convertToPixelCrop } from "react-image-crop";
 import CropSelectionCanvas from "./CropSelectionCanvas";
@@ -10,7 +15,7 @@ import CropGuideIntro from "./CropGuideIntro";
 import logoGuideStyles from "./LogoCropGuide.module.css";
 import viewportStyles from "./CropViewport.module.css";
 import "react-image-crop/dist/ReactCrop.css";
-import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
+import { formatUploadLimit, resolveImageUploadLimit, validateImageUploadRequest } from "@/lib/uploadLimits";
 import { safeJson } from "@/lib/safeJson";
 import useDialogFocus from "@/hooks/useDialogFocus";
 
@@ -76,46 +81,21 @@ function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-function CropGuidePhoto({ title, body, description, tips, tone, imageSrc, videoSrc, imageAlt, boxClassName }) {
-  const Icon = tone === "good" ? CheckCircle2 : XCircle;
+// The scroll plane has one viewport of padding on each side. Keep a
+// grabbable part of the image in view, even when it is smaller than 48px.
+function panLimit(imageLength, viewportLength) {
+  return Math.min(48, imageLength / 2, viewportLength / 2);
+}
 
+function CropGuidePhoto({ title, tips, videoSrc, imageAlt }) {
   return (
-    <div className={`crop-guide-card ${tone === "good" ? "is-good" : "is-bad"}`}>
-      <div className="crop-guide-label">
-        <Icon size={14} />
-        {title}
-      </div>
-      {body && <p>{body}</p>}
-      <div className="crop-guide-photo-frame">
-        {videoSrc ? (
-          <video autoPlay loop muted playsInline preload="metadata" aria-label={imageAlt}>
-            <source src={videoSrc} type="video/mp4" />
-          </video>
-        ) : (
-          <img src={imageSrc} alt={imageAlt} loading="lazy" />
-        )}
-        {description && (
-          <div className="crop-guide-description">{description}</div>
-        )}
-        {tips && (
-          <div className="crop-guide-tips-overlay">
-            <p className="crop-guide-tip-item">{tips}</p>
-          </div>
-        )}
-        {boxClassName && (
-          <div className={`crop-guide-demo-box ${boxClassName}`}>
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
-        )}
-      </div>
-    </div>
+    <figure className={viewportStyles.example}>
+      <video autoPlay loop muted playsInline preload="metadata" aria-label={imageAlt} src={videoSrc} />
+      <figcaption>
+        <strong>{title}</strong>
+        <p>{tips}</p>
+      </figcaption>
+    </figure>
   );
 }
 
@@ -138,6 +118,9 @@ const CropModal = memo(function CropModal({
   const [cropResetVersion, setCropResetVersion] = useState(0);
   const [completedCrop, setCompletedCrop] = useState(null);
   const [cropError, setCropError] = useState("");
+  const filePicker = useRef(null);
+  const [replacementUrl, setReplacementUrl] = useState(null);
+  const [checkingImage, setCheckingImage] = useState(false);
   const [saving, setIsSaving] = useState(false);
   const [cropConfirmation, setCropConfirmation] = useState(null);
   const [showCropCheck, setShowCropCheck] = useState(false);
@@ -165,6 +148,7 @@ const CropModal = memo(function CropModal({
     if (!isSaving) onClose();
   });
   const [cropTool, setCropTool] = useState("crop");
+  const [guideOpen, setGuideOpen] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const imgRef = useRef(null);
   const stageRef = useRef(null);
@@ -173,7 +157,6 @@ const CropModal = memo(function CropModal({
   const zoomTarget = useRef(DEFAULT_CROP_ZOOM);
   const zoomMotion = useRef(null);
   const animationFrame = useRef(null);
-  const initialView = useRef(null);
   const selectionDragging = useRef(false);
   const pendingAnchor = useRef(null);
   const panGesture = useRef(null);
@@ -188,10 +171,45 @@ const CropModal = memo(function CropModal({
   }, []);
   useEffect(() => () => stopZoom(), [stopZoom]);
 
+  // A replacement is local to this recovery dialog until Save crop succeeds.
+  useLayoutEffect(() => {
+    setReplacementUrl(null);
+    setCheckingImage(false);
+  }, [show, project?.id]);
+  useEffect(() => () => {
+    if (replacementUrl) URL.revokeObjectURL(replacementUrl);
+  }, [replacementUrl]);
+
+  const chooseReplacement = async event => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = "";
+    const validation = validateImageUploadRequest({ contentType: file.type, fileSize: file.size, purpose: "standard" });
+    if (!validation.ok) {
+      setCropError(validation.error);
+      return;
+    }
+    // Check the file before discarding the user's current selection.
+    const url = URL.createObjectURL(file);
+    setCheckingImage(true);
+    try {
+      const preview = new Image();
+      preview.src = url;
+      await preview.decode();
+      if (filePicker.current === input) setReplacementUrl(url);
+      else URL.revokeObjectURL(url);
+    } catch {
+      URL.revokeObjectURL(url);
+      if (filePicker.current === input) setCropError("Could not read this image. Choose a valid PNG, JPG or WebP file.");
+    } finally {
+      if (filePicker.current === input) setCheckingImage(false);
+    }
+  };
+
   useLayoutEffect(() => {
     if (show) {
       stopZoom();
-      initialView.current = null;
       selectionDragging.current = false;
       setCropZoom(DEFAULT_CROP_ZOOM);
       zoomRef.current = DEFAULT_CROP_ZOOM;
@@ -199,6 +217,7 @@ const CropModal = memo(function CropModal({
       pendingAnchor.current = null;
       panGesture.current = null;
       setCropTool("crop");
+      setGuideOpen(false);
       setSpaceHeld(false);
       setCropResetVersion(version => version + 1);
       setCompletedCrop(null);
@@ -206,7 +225,7 @@ const CropModal = memo(function CropModal({
       setImageSize(null);
       setShowCropGuideIntro(!cropRecovery);
     }
-  }, [show, cropRecovery, stopZoom]);
+  }, [show, cropRecovery, replacementUrl, stopZoom]);
 
   const handleResetSelection = useCallback(() => {
     setCropResetVersion(version => version + 1);
@@ -235,15 +254,15 @@ const CropModal = memo(function CropModal({
   }, []);
 
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage || !show) return;
 
     const updateStageSize = () => {
-      setStageSize({
-        width: stage.clientWidth,
-        height: stage.clientHeight,
-      });
+      const width = stage.clientWidth;
+      const height = stage.clientHeight;
+      setStageSize(previous => previous.width === width && previous.height === height
+        ? previous : { width, height });
     };
 
     updateStageSize();
@@ -255,8 +274,8 @@ const CropModal = memo(function CropModal({
   const fitScale = imageSize && stageSize.width && stageSize.height
     ? Math.min(
         1,
-        Math.max(0.05, (stageSize.width - CROP_STAGE_PADDING * 2) / imageSize.width),
-        Math.max(0.05, (stageSize.height - CROP_STAGE_PADDING * 2) / imageSize.height)
+        Math.max(1, stageSize.width - CROP_STAGE_PADDING * 2) / imageSize.width,
+        Math.max(1, stageSize.height - CROP_STAGE_PADDING * 2) / imageSize.height
       )
     : 1;
 
@@ -278,8 +297,10 @@ const CropModal = memo(function CropModal({
     const rect = image.getBoundingClientRect();
     const left = stage.scrollLeft + rect.left + rect.width * anchor.x - anchor.clientX;
     const top = stage.scrollTop + rect.top + rect.height * anchor.y - anchor.clientY;
-    stage.scrollLeft = left;
-    stage.scrollTop = top;
+    const marginX = panLimit(rect.width, stage.clientWidth);
+    const marginY = panLimit(rect.height, stage.clientHeight);
+    stage.scrollLeft = clamp(left, marginX, stage.scrollWidth - stage.clientWidth - marginX);
+    stage.scrollTop = clamp(top, marginY, stage.scrollHeight - stage.clientHeight - marginY);
     const remainderX = stage.scrollLeft - left;
     const remainderY = stage.scrollTop - top;
     surface.style.translate = `${Math.abs(remainderX) <= 1 ? remainderX : 0}px ${Math.abs(remainderY) <= 1 ? remainderY : 0}px`;
@@ -287,15 +308,19 @@ const CropModal = memo(function CropModal({
 
   const setZoomKeepingPoint = useCallback((nextZoom, anchorPoint, focusPoint) => {
     const stage = stageRef.current, image = imgRef.current;
-    if (!stage || !image || !imageSize) return;
+    if (!stage || !image || !imageSize || panGesture.current || selectionDragging.current) return;
     let requested = typeof nextZoom === "function" ? nextZoom(zoomTarget.current) : nextZoom;
     // Reversing the wheel should reverse immediately, not finish the previous
     // animation's destination before responding to the new direction.
     if (typeof nextZoom === "function" && (requested - zoomTarget.current) * (zoomTarget.current - zoomRef.current) < 0) requested = nextZoom(zoomRef.current);
     const target = clamp(requested, MIN_CROP_ZOOM, maxZoom);
     const frame = stage.getBoundingClientRect(), rect = image.getBoundingClientRect();
-    const clientX = anchorPoint?.clientX ?? frame.left + stage.clientWidth / 2;
-    const clientY = anchorPoint?.clientY ?? frame.top + stage.clientHeight / 2;
+    const centerX = frame.left + stage.clientWidth / 2;
+    const centerY = frame.top + stage.clientHeight / 2;
+    // When the artwork is panned off center, zoom buttons should still
+    // zoom into the visible artwork. Wheel gestures follow the pointer.
+    const clientX = anchorPoint?.clientX ?? (focusPoint ? centerX : clamp(centerX, rect.left, rect.right));
+    const clientY = anchorPoint?.clientY ?? (focusPoint ? centerY : clamp(centerY, rect.top, rect.bottom));
     const x = focusPoint?.x ?? (clientX - rect.left) / rect.width;
     const y = focusPoint?.y ?? (clientY - rect.top) / rect.height;
     const motion = { x, y, clientX: rect.left + x * rect.width, clientY: rect.top + y * rect.height, targetX: clientX, targetY: clientY };
@@ -339,10 +364,7 @@ const CropModal = memo(function CropModal({
   }, [maxZoom, imageSize, applyAnchor]);
 
   useLayoutEffect(() => {
-    if (!show || !imageSize || !stageSize.width || !stageSize.height) return;
-    const key = `${imageSize.width}:${imageSize.height}:${stageSize.width}:${stageSize.height}:${showCropGuideIntro}`;
-    if (initialView.current === key) return;
-    initialView.current = key;
+    if (!show || showCropGuideIntro || !imageSize || !stageSize.width || !stageSize.height) return;
     stopZoom();
     const stage = stageRef.current;
     const rect = stage.getBoundingClientRect();
@@ -385,7 +407,8 @@ const CropModal = memo(function CropModal({
   useEffect(() => {
     if (!show) return;
     const onKeyDown = event => {
-      if (event.target.closest?.('input, textarea, select, button, [contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey || showCropGuideIntro || isSaving || selectionDragging.current) return;
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"]') || event.ctrlKey || event.metaKey || event.altKey || showCropGuideIntro || isSaving || selectionDragging.current) return;
+      if (event.code === "Space" && event.target.closest?.("button")) return;
       if (event.code === "Space") { event.preventDefault(); setSpaceHeld(true); }
       if (event.key.toLowerCase() === "h") setCropTool("hand");
       if (event.key.toLowerCase() === "c") setCropTool("crop");
@@ -395,7 +418,7 @@ const CropModal = memo(function CropModal({
       if (event.key === "1") { event.preventDefault(); setZoomKeepingCenter(1 / fitScale); }
     };
     const release = () => { setSpaceHeld(false); panGesture.current = null; stageRef.current?.removeAttribute("data-panning"); };
-    const onKeyUp = event => { if (event.code === "Space") release(); };
+    const onKeyUp = event => { if (event.code === "Space") setSpaceHeld(false); };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", release);
@@ -404,22 +427,31 @@ const CropModal = memo(function CropModal({
 
   const handlePanStart = event => {
     if (event.button === 0 || event.button === 1) stopZoom();
-    if (isSaving || !(event.button === 1 || (event.button === 0 && isPanTool))) return;
+    if (isSaving || !imageSize || panGesture.current || selectionDragging.current || !(event.button === 1 || (event.button === 0 && isPanTool))) return;
     event.preventDefault();
     event.stopPropagation();
     const stage = stageRef.current;
     stage.focus({ preventScroll: true });
     stage.setPointerCapture(event.pointerId);
     stage.dataset.panning = "true";
-    panGesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+    const rect = imgRef.current.getBoundingClientRect();
+    panGesture.current = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      left: stage.scrollLeft, top: stage.scrollTop,
+      limitX: panLimit(rect.width, stage.clientWidth), limitY: panLimit(rect.height, stage.clientHeight),
+      maxLeft: stage.scrollWidth - stage.clientWidth, maxTop: stage.scrollHeight - stage.clientHeight,
+    };
   };
   const handlePanMove = event => {
     const pan = panGesture.current;
     if (!pan || event.pointerId !== pan.id) return;
     event.preventDefault();
     event.stopPropagation();
-    stageRef.current.scrollLeft = pan.left - (event.clientX - pan.x);
-    stageRef.current.scrollTop = pan.top - (event.clientY - pan.y);
+    const left = clamp(pan.left + pan.x - event.clientX, pan.limitX, pan.maxLeft - pan.limitX);
+    const top = clamp(pan.top + pan.y - event.clientY, pan.limitY, pan.maxTop - pan.limitY);
+    stageRef.current.scrollTo(left, top);
+    // Reverse immediately after reaching an edge.
+    Object.assign(pan, { left, top, x: event.clientX, y: event.clientY });
   };
   const handlePanEnd = event => {
     const stage = stageRef.current;
@@ -433,7 +465,7 @@ const CropModal = memo(function CropModal({
     if (isSaving) return;
 
     if (!completedCrop || !imgRef.current || !completedCrop.width || !completedCrop.height) {
-      if (!project?.generated_image_url) {
+      if (cropRecovery || !project?.generated_image_url) {
         setCropError("Please draw a crop area first! You must choose either the front or the back.");
         return;
       }
@@ -523,14 +555,14 @@ const CropModal = memo(function CropModal({
     } finally {
       setIsSaving(false);
     }
-  }, [completedCrop, isSaving, project, supabase, onClose, onCropApplied, onLoginRequired, stopZoom, localSource, onLocalCrop, garmentSide]);
+  }, [completedCrop, isSaving, cropRecovery, project, supabase, onClose, onCropApplied, onLoginRequired, stopZoom, localSource, onLocalCrop, garmentSide]);
 
   if (!show || (!project && !localSource)) return null;
 
   const cropSizeLabel = completedCrop?.width && completedCrop?.height && imageSize
     ? `${Math.round((completedCrop.width / 100) * imageSize.width)} x ${Math.round((completedCrop.height / 100) * imageSize.height)} px`
     : "No selection";
-  const sourceMetaLabel = imageSize ? `JPG · ${imageSize.width} x ${imageSize.height}px` : "Loading image";
+  const sourceMetaLabel = imageSize ? `${imageSize.width} x ${imageSize.height} px` : "Loading image";
   const isLogoMode = project?.trace_type === 'logo';
   const isPatternMode = project?.trace_type === 'pattern';
   const cropTitle = garmentSide ? `Crop ${garmentSide.toLowerCase()} torso` : "Crop artwork";
@@ -546,57 +578,53 @@ const CropModal = memo(function CropModal({
       {showCropGuideIntro && <CropGuideIntro mode={isLogoMode ? "logo" : isPatternMode ? "pattern" : "garment"} onContinue={() => setShowCropGuideIntro(false)} />}
       <div ref={localDialogRef} role={usesDialogFocus ? "dialog" : undefined} aria-modal={usesDialogFocus ? true : undefined}
         aria-label={usesDialogFocus ? cropTitle : undefined} tabIndex={usesDialogFocus ? -1 : undefined}
-        inert={showCropGuideIntro} className={`crop-workspace-modal ${isPatternMode ? "is-pattern-workspace" : isLogoMode ? `is-logo-workspace ${logoGuideStyles.workspace}` : "is-garment-workspace"}`}>
-        <div className="crop-workspace-header">
-          <div className="crop-workspace-title">
-            <div className="crop-tool-mark">
-              <Crosshair solarVariant="duotone" size={17} />
-            </div>
-            <div>
-              <div className="crop-title-line">
-                <h3>{cropTitle}</h3>
-                <span>{cropSubtitle}</span>
-              </div>
-            </div>
+        inert={showCropGuideIntro} className={`crop-workspace-modal ${viewportStyles.modal} ${isPatternMode ? "is-pattern-workspace" : isLogoMode ? `is-logo-workspace ${logoGuideStyles.workspace}` : "is-garment-workspace"}`}>
+        <header className={viewportStyles.header}>
+          <CropIcon size={21} aria-hidden="true" />
+          <div className={viewportStyles.title}>
+            <h3>{cropTitle}</h3>
+            <span>{cropSubtitle}</span>
           </div>
-          <button className="crop-close-btn" onClick={onClose} aria-label="Close crop modal" disabled={isSaving}>
-            <X size={16} />
+          <div className={`crop-source-meta ${viewportStyles.source}`}>
+            <ImageIcon size={16} aria-hidden="true" />
+            <span>{sourceMetaLabel}</span>
+          </div>
+          <button type="button" className={viewportStyles.guideToggle} onClick={() => setGuideOpen(open => !open)} aria-expanded={guideOpen}>
+            <QuestionIcon size={16} /> Guide
           </button>
-        </div>
+          <button type="button" onClick={onClose} aria-label="Close crop modal" disabled={isSaving}>
+            <X size={18} />
+          </button>
+        </header>
 
-        <div className="crop-workspace-body">
+        <div className={`crop-workspace-body ${viewportStyles.body}`} data-guide-open={guideOpen}>
           <div className="crop-canvas-panel">
-            <div className={`crop-canvas-toolbar ${viewportStyles.toolbar}`}>
-              <div className="crop-source-meta">
-                <ScanLine size={14} />
-                <div>
-                  <strong>{garmentSide ? `${garmentSide} source image` : "Source Image"}</strong>
-                  <span>{sourceMetaLabel}</span>
-                </div>
+            <div className={viewportStyles.toolbar} onClick={event => {
+              if (event.detail && event.target.closest("button")) stageRef.current?.focus({ preventScroll: true });
+            }}>
+              <div className={viewportStyles.tools} role="group" aria-label="Crop canvas tools">
+                <button type="button" onClick={() => setCropTool("crop")} aria-label="Crop tool" disabled={isSaving} aria-pressed={!isPanTool} title="Crop (C)"><CropIcon size={16} /> Crop</button>
+                <button type="button" onClick={() => setCropTool("hand")} aria-label="Pan tool" disabled={isSaving} aria-pressed={isPanTool} title="Hand (H) · Hold Space to pan"><Hand size={16} /> Pan</button>
               </div>
-              <div className="crop-toolbar-right">
+              <div className={`crop-toolbar-right ${viewportStyles.selection}`}>
                 <span>{cropSizeLabel}</span>
-                <div className={viewportStyles.tools} role="group" aria-label="Crop canvas tools">
-                  <button type="button" onClick={() => setCropTool("crop")} aria-label="Crop tool" disabled={isSaving} aria-pressed={cropTool === "crop"} title="Crop (C)"><Crosshair size={15} /></button>
-                  <button type="button" onClick={() => setCropTool("hand")} aria-label="Pan tool" disabled={isSaving} aria-pressed={cropTool === "hand"} title="Hand (H) · Hold Space to pan"><Hand size={15} /></button>
-                </div>
-                <div className={`crop-zoom-controls ${viewportStyles.controls}`} role="group" aria-label="Crop zoom controls">
-                  <button type="button" onClick={handleResetSelection} disabled={isSaving} aria-label="Reset selection" title="Clear crop selection">
-                    <RotateCcw size={12} />
-                  </button>
-                  <button type="button" onClick={() => setZoomKeepingCenter(z => z / CROP_ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)" disabled={isSaving || !imageSize || cropZoom <= MIN_CROP_ZOOM}>
-                    <Minus size={12} />
-                  </button>
-                  <button type="button" className={viewportStyles.percentage} onClick={() => setZoomKeepingCenter(1 / fitScale)} disabled={isSaving || !imageSize} aria-label="Actual size, 100 percent" title="Actual pixels (1)"><strong>{Math.round(fitScale * cropZoom * 100)}%</strong></button>
-                  <button type="button" onClick={() => setZoomKeepingCenter(z => z * CROP_ZOOM_FACTOR)} aria-label="Zoom in" title="Zoom in (+)" disabled={isSaving || !imageSize || cropZoom >= maxZoom}>
-                    <Plus size={12} />
-                  </button>
-                  <button type="button" onClick={focusSelection} aria-label="Zoom to selection" title="Zoom to crop selection" disabled={!completedCrop?.width || isSaving}><Crosshair size={14} /></button>
-                  <button type="button" className={viewportStyles.fit} onClick={fitImage} disabled={isSaving || !imageSize} aria-label="Fit image" title="Fit image (0)">
-                    <Maximize size={12} />
-                    <span>Fit</span>
-                  </button>
-                </div>
+                <button type="button" onClick={handleResetSelection} disabled={isSaving || !completedCrop?.width} aria-label="Reset selection" title="Clear crop selection">
+                  <RotateCcw size={15} />
+                </button>
+              </div>
+              <div className={`crop-zoom-controls ${viewportStyles.controls}`} role="group" aria-label="Crop zoom controls">
+                <button type="button" onClick={() => setZoomKeepingCenter(z => z / CROP_ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)" disabled={isSaving || !imageSize || cropZoom <= MIN_CROP_ZOOM}>
+                  <Minus size={16} />
+                </button>
+                <button type="button" className={viewportStyles.percentage} onClick={() => setZoomKeepingCenter(1 / fitScale)} disabled={isSaving || !imageSize} aria-label="Actual size, 100 percent" title="Actual pixels (1)"><strong>{Math.round(fitScale * cropZoom * 100)}%</strong></button>
+                <button type="button" onClick={() => setZoomKeepingCenter(z => z * CROP_ZOOM_FACTOR)} aria-label="Zoom in" title="Zoom in (+)" disabled={isSaving || !imageSize || cropZoom >= maxZoom}>
+                  <Plus size={16} />
+                </button>
+                <button type="button" onClick={focusSelection} aria-label="Zoom to selection" title="Zoom to crop selection" disabled={!completedCrop?.width || isSaving}><Crosshair size={16} /></button>
+                <button type="button" className={viewportStyles.fit} onClick={fitImage} disabled={isSaving || !imageSize} aria-label="Fit image" title="Fit image (0)">
+                  <Maximize size={16} />
+                  <span>Fit</span>
+                </button>
               </div>
             </div>
             <div className={`crop-canvas-stage ${viewportStyles.stage} ${isSaving ? "is-saving" : ""}`} ref={stageRef}
@@ -605,16 +633,26 @@ const CropModal = memo(function CropModal({
               onPointerDownCapture={handlePanStart} onPointerMoveCapture={handlePanMove}
               onPointerUpCapture={handlePanEnd} onPointerCancel={handlePanEnd} onLostPointerCapture={handlePanEnd}
               onAuxClick={event => { if (event.button === 1) event.preventDefault(); }}>
-              <div className={viewportStyles.scrollPlane} style={{ width: (displayWidth || 1) + surfaceOffsetX * 2, height: (displayHeight || 1) + surfaceOffsetY * 2 }}>
+              {/* Keep the guide preview centered without relying on scroll offsets in an inert dialog. */}
+              <div className={viewportStyles.scrollPlane} style={showCropGuideIntro ? undefined : {
+                width: (displayWidth || 1) + surfaceOffsetX * 2,
+                height: (displayHeight || 1) + surfaceOffsetY * 2,
+              }}>
               <div
                 ref={surfaceRef}
                 className={`crop-zoom-surface ${viewportStyles.imageSurface}`}
-                style={{ width: displayWidth || 1, height: displayHeight || 1, left: surfaceOffsetX, top: surfaceOffsetY }}
+                style={{
+                  width: displayWidth || 1, height: displayHeight || 1,
+                  left: showCropGuideIntro ? undefined : surfaceOffsetX,
+                  top: showCropGuideIntro ? undefined : surfaceOffsetY,
+                }}
               >
                 <CropSelectionCanvas
+                  key={replacementUrl || "original"}
                   imageRef={imgRef}
-                  sourceUrl={localSource || `/api/proxy?url=${encodeURIComponent(project.original_image_url)}`}
-                  onImageError={localSource ? () => setCropError("This image could not be read. Close the crop modal and choose another file.") : undefined}
+                  sourceUrl={replacementUrl || localSource || `/api/proxy?url=${encodeURIComponent(project.original_image_url)}`}
+                  onImageError={cropRecovery ? () => setCropError("Could not load this image. Choose another image to continue.")
+                    : localSource ? () => setCropError("This image could not be read. Close the crop modal and choose another file.") : undefined}
                   displayWidth={displayWidth}
                   displayHeight={displayHeight}
                   imageReady={Boolean(imageSize)}
@@ -629,9 +667,9 @@ const CropModal = memo(function CropModal({
           </div>
 
           <aside className={`crop-guide-panel ${isLogoMode ? logoGuideStyles.panel : !isPatternMode ? "is-garment-guide" : ""}`}>
-            <div className="crop-guide-header">
-              <span>Guide</span>
-              <strong>{isLogoMode ? "Logo Mode" : isPatternMode ? "Pattern Workspace" : "Garment Mode"}</strong>
+            <div className={viewportStyles.guideHeader}>
+              <strong>Crop guide</strong>
+              <span>{isLogoMode ? "Logo" : isPatternMode ? "Pattern" : "Garment"}</span>
             </div>
             {isPatternMode ? (
               <>
@@ -664,16 +702,14 @@ const CropModal = memo(function CropModal({
                   tone="good"
                   videoSrc="/crop-guide-jersey-front.mp4"
                   imageAlt="Basketball sando front crop sample video"
-                  description="Printable area only. Crop tightly around the front body panel — exclude the armhole openings on both sides, the collar, and all background."
-                  tips="Sando has no sleeves, but the armhole cutouts are not printable. Crop only the solid front panel between both armholes, from just below the collar down to the hem."
+                  tips="Frame the solid panel between the armholes, from below the collar to the hem."
                 />
                 <CropGuidePhoto
                   title="T-shirt front"
                   tone="good"
                   videoSrc="/crop-guide-tshirt.mp4"
                   imageAlt="T-shirt front crop sample video"
-                  description="Printable area only. Crop the front body panel — do not include the sleeves, collar, or any background."
-                  tips="Stop your crop at the sleeve seams on both sides. The sleeves are not part of the printable area. Only the flat front panel between the seams should be selected."
+                  tips="Follow the sleeve seams. Keep the collar, sleeves and background outside the crop."
                 />
               </>
             )}
@@ -681,30 +717,40 @@ const CropModal = memo(function CropModal({
         </div>
 
         {cropError && (
-          <div className="crop-error-message">
+          <div className="crop-error-message" role="alert">
             {cropError}
           </div>
         )}
-        <div className="crop-workspace-actions">
-          <div className="crop-tip-block">
-            <Info size={17} />
-            <div>
-              <span>Scroll to zoom · Space + drag to pan · 0 to fit · 1 for actual size</span>
+        <footer className={viewportStyles.actions}>
+          {cropRecovery ? (
+            <div style={{ marginRight: "auto" }}>
+              <input ref={filePicker} type="file" hidden accept="image/png,image/jpeg,image/webp"
+                aria-label="Replacement artwork" onChange={chooseReplacement} disabled={isSaving || checkingImage} />
+              <button type="button" className={viewportStyles.secondary} disabled={isSaving || checkingImage}
+                onClick={() => filePicker.current?.click()}>
+                <ImageIcon size={15} aria-hidden="true" />
+                {checkingImage ? "Checking image…" : "Choose another image"}
+              </button>
             </div>
-          </div>
+          ) : <div className={viewportStyles.shortcuts}>
+            <span>Scroll to zoom</span>
+            <span><kbd>Space</kbd> + drag to pan</span>
+            <span><kbd>0</kbd> Fit</span>
+            <span><kbd>1</kbd> Actual size</span>
+          </div>}
           {project?.generated_image_url && (
-            <button className="ui-cancel btn-secondary crop-secondary-action" onClick={onClose} disabled={isSaving}>Cancel</button>
+            <button className={viewportStyles.secondary} onClick={onClose} disabled={isSaving}>Cancel</button>
           )}
           <button
             type="button"
-            className="crop-secondary-action crop-reset-action"
+            className={viewportStyles.secondary}
             disabled={isSaving}
             onClick={() => { handleResetSelection(); setZoomKeepingPoint(DEFAULT_CROP_ZOOM, null, { x: .5, y: .5 }); }}
           >
             <RotateCcw size={13} />
             Reset
           </button>
-          <button className="btn-primary crop-primary-action" onClick={handleApply} disabled={isSaving}>
+          <button className={viewportStyles.primary} onClick={handleApply} disabled={isSaving || checkingImage}>
             {isSaving ? (
               <>
                 <Loader2 size={14} className="crop-saving-spinner" />
@@ -717,7 +763,7 @@ const CropModal = memo(function CropModal({
               </>
             )}
           </button>
-        </div>
+        </footer>
         {localSource && garmentSide && isSaving && (
         <div className={viewportStyles.cropConfirmation} role="status">
           {showCropCheck

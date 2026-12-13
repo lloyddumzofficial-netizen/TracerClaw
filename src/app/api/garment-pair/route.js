@@ -89,6 +89,13 @@ export async function GET(request) {
     const pair = await getPair(owner, id, Boolean(sideId));
     if (!pair) return json({ error: "Paired project not found." }, 404);
     if (sideId) return json({ pairId: pair.project_id }, 200);
+    // Dashboard previews only read existing files. Opening one must never start a workflow.
+    if (params.get("scope") === "preview") {
+      const sides = checked(await db.from("projects")
+        .select("garment_pair_role,original_image_url,generated_image_url,upscaled_image_url,svg_url,zip_url")
+        .eq("user_id", owner).in("id", [pair.front_project_id, pair.back_project_id]));
+      return json({ sides }, 200);
+    }
     if (!pair.workflow_run_id && !localRuntimeUnsupported) await launchGarmentPair(pair);
     if (!localRuntimeUnsupported && (pair.front_retry_pending || pair.back_retry_pending)) {
       try { await launchGarmentPairRetries(pair); }

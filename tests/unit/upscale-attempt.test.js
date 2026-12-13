@@ -37,15 +37,16 @@ describe("logical upscale attempts", () => {
     expect(() => saveUpscaleAttempt("user-1", attempt())).not.toThrow();
   });
 
-  it("retries an uncertain POST with exactly the same source, key and profile", async () => {
+  it("retries an uncertain POST with exactly the same source, key, profile and project name", async () => {
     const fetch = vi.fn().mockRejectedValueOnce(new TypeError("Connection lost"))
       .mockResolvedValueOnce(Response.json({ success: true, projectId: "project-1", requestId: "job-1" }));
     vi.stubGlobal("fetch", fetch);
-    const value = attempt();
+    const value = { ...attempt(), name: "Club Emblem" };
     const poll = vi.fn(async () => "https://storage.test/result.png");
     const options = { attempt: value, token: "test", poll, onUpdate: vi.fn() };
     await expect(resolveUpscaleAttempt(options)).rejects.toThrow("Connection lost");
     expect(await resolveUpscaleAttempt(options)).toContain("result.png");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ projectName: "Club Emblem" });
     expect(fetch.mock.calls[0][1].body).toBe(fetch.mock.calls[1][1].body);
     expect(poll).toHaveBeenCalledWith({ projectId: "project-1", requestId: "job-1", token: "test" });
   });

@@ -12,7 +12,7 @@ function isTraceTimeoutError(error) {
 }
 
 function isExpectedTraceError(error) {
-  return [AI_CONTENT_BLOCKED, GARMENT_MODERATION_PAUSED, "AI_PROVIDER_UNAVAILABLE", "INVALID_SOURCE_IMAGE"].includes(error?.code)
+  return [AI_CONTENT_BLOCKED, GARMENT_MODERATION_PAUSED, "PREVIOUS_CROP_DECLINED", "AI_PROVIDER_UNAVAILABLE", "INVALID_SOURCE_IMAGE"].includes(error?.code)
     || /temporarily unavailable|session expired|too many requests|INSUFFICIENT_CREDITS|billing verification failed/i.test(error?.message || "");
 }
 

@@ -58,6 +58,7 @@ export async function POST(request) {
 
     const body = await request.json();
     const { imageUrl, idempotencyKey, profile = "photo" } = body;
+    const projectName = typeof body.projectName === "string" ? body.projectName.trim().slice(0, 100).trimEnd() : "";
     const upscaleSettings = getUpscaleSettings(profile);
     if (!upscaleSettings) return NextResponse.json({ error: "Invalid upscale profile" }, { status: 400 });
 
@@ -167,9 +168,10 @@ export async function POST(request) {
 
     // A brief DB failure after provider submission must not trigger a second
     // submission/refund while the paid job is running.
+    const projectUpdate = { ai_prompt: buildUpscaleJobMarker(queuedRequestId), ...(projectName && { name: projectName }) };
     for (let attempt = 0; attempt < 3; attempt++) {
       const { error: markerErr } = await adminSupabase.from('projects')
-        .update({ ai_prompt: buildUpscaleJobMarker(queuedRequestId) })
+        .update(projectUpdate)
         .eq('id', projectId).eq('user_id', userId).eq('client_request_id', requestKey);
       if (!markerErr) break;
       if (attempt === 2) throw new Error("Failed to save upscale request.");

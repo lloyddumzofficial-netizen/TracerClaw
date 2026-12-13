@@ -4,7 +4,7 @@ import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 const source = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><path fill="#404a52" d="M0 0h600v800H0z"/><path fill="#ddd" d="M0 500L600 200v160L0 660z"/></svg>';
 
-test("garment loading percentage advances within real stages and never completes on a timer", async ({ page }) => {
+test("garment progress waits for actual stage results and shows elapsed time", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
@@ -68,32 +68,27 @@ test("garment loading percentage advances within real stages and never completes
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(page.getByRole("complementary", { name: "Before printing" })).toHaveCount(0);
   await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
-  const header = page.locator(".processing-layer-header");
+  const steps = page.getByRole("list", { name: "Trace progress" });
+  const active = steps.locator('[aria-current="step"]');
   const bar = page.getByRole("progressbar");
-  await expect(header).toContainText("Stage 1 of 3");
-  await expect(bar).toHaveAttribute("aria-valuenow", "2");
+  await expect(active).toHaveText("Flat Extract");
+  await expect(bar).not.toHaveAttribute("aria-valuenow");
   await page.clock.fastForward(15000);
-  await expect(bar).toHaveAttribute("aria-valuenow", "20");
-  await expect(header).toContainText("20%");
-  await expect(header).not.toContainText("elapsed");
-  await expect(bar).toHaveAttribute("aria-valuetext", /estimated/);
-  expect(await bar.evaluate(element => Math.round(element.firstElementChild.getBoundingClientRect().width / element.clientWidth * 100))).toBe(20);
-  await page.locator(".processing-layer-panel").screenshot({ path: "scratch/workspace-percentage-restored.png" });
+  await expect(page.getByText("0:15 elapsed")).toBeVisible();
   await page.clock.fastForward(300000);
-  await expect(bar).toHaveAttribute("aria-valuenow", "33");
+  await expect(active).toHaveText("Flat Extract");
   releases[0]();
-  await expect(header).toContainText("Stage 2 of 3");
-  await expect(bar).toHaveAttribute("aria-valuenow", "34");
-  await page.clock.fastForward(300000);
-  await expect(bar).toHaveAttribute("aria-valuenow", "66");
+  await expect(active).toHaveText("HD Upscale");
+  await expect(steps.locator('[data-done="true"]')).toHaveCount(1);
   releases[1]();
-  await expect(header).toContainText("Stage 3 of 3");
+  await expect(active).toHaveText("Vector SVG");
+  await expect(steps.locator('[data-done="true"]')).toHaveCount(2);
   const vectorTab = page.getByRole("button", { name: "3. VECTOR SVG", exact: true });
   const hdTab = page.getByRole("button", { name: "2. HD UPSCALE", exact: true });
   await expect(vectorTab).toHaveAttribute("aria-pressed", "true");
-  await expect(bar).toHaveAttribute("aria-valuenow", "67");
+  await expect(bar).not.toHaveAttribute("aria-valuenow");
   await page.clock.fastForward(300000);
-  await expect(bar).toHaveAttribute("aria-valuenow", "95");
+  await expect(active).toHaveText("Vector SVG");
   releases[2]();
   await expect(bar).toHaveCount(0);
   await expect(hdTab).toHaveAttribute("aria-pressed", "true");
@@ -102,7 +97,9 @@ test("garment loading percentage advances within real stages and never completes
   await vectorTab.click();
   await expect(vectorTab).toHaveAttribute("aria-pressed", "true");
   await hdTab.click();
-  await expect(page.getByText("Reference · Flat extract · HD upscale · Vector SVG", { exact: true })).toBeVisible();
+  for (const name of ["Export as SVG", "Export as PSD", "Download all (ZIP)"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
+  }
   const checklist = page.getByRole("complementary", { name: "Before printing" });
   await expect(beforeTracing).toHaveCount(0);
   await expect(checklist).toBeInViewport({ ratio: 1 });
@@ -119,10 +116,10 @@ test("garment loading percentage advances within real stages and never completes
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.route("**/api/design-extract", async route => {
     expect(route.request().postDataJSON()).toEqual({ sourceProjectId: "progress-test" });
-    await route.fulfill({ json: { project: { id: "refined-handoff", source_url: "https://progress.test/step-1.svg", manifest: { width: 600, height: 800, layers: [], workspaceMode: "refine" } } } });
+    await route.fulfill({ json: { project: { id: "refined-handoff", revision: 0, source_url: "https://progress.test/step-1.svg", manifest: { width: 600, height: 800, layers: [], workspaceMode: "refine" } } } });
   });
   await page.route("**/api/design-extract/refined-handoff", route => route.fulfill({ json: {
-    project: { id: "refined-handoff", source_url: "https://progress.test/step-1.svg", manifest: { width: 600, height: 800, layers: [], workspaceMode: "refine" } },
+    project: { id: "refined-handoff", revision: 0, source_url: "https://progress.test/step-1.svg", manifest: { width: 600, height: 800, layers: [], workspaceMode: "refine" } },
     job: null, billing: { mode: "paid", priceVersion: "design-extract-v1", prices: { refine: 2 }, balance: 10 },
   } }));
   await page.getByRole("button", { name: "Refine design", exact: true }).click();

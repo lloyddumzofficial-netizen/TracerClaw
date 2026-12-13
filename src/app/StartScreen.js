@@ -19,6 +19,7 @@ import { compressImageClientSide } from "@/utils/imageUtils";
 import { analytics } from "@/lib/analytics";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
 import { checkUploadRateLimit } from "@/lib/uploadRetry";
+import { projectNameFromFilename } from "@/lib/projectNaming";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
@@ -516,7 +517,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   }, [user?.id]);
 
   // ─── Modal Specific State ───────────────────────────────────────────────────
-  const [modalProjectName, setModalProjectName] = useState("Untitled Design");
+  const [modalProjectName, setModalProjectName] = useState(null);
   const [modalTraceType, setModalTraceType] = useState("mockup_erase");
   const [projectToDelete, setProjectToDelete] = useState(null);
   const deleteInFlight = useRef(false);
@@ -1096,7 +1097,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   };
 
   // ─── Upload Logic ───────────────────────────────────────────────────────────
-  const handleDesignExtractUpload = async file => {
+  const handleDesignExtractUpload = async (file, enteredName = "") => {
     if (!designExtractEnabled || !file || isUploading || uploadInFlight.current || requireDesktopTool()) return;
     const purpose = "design_extract";
     const maxUploadBytes = resolveImageUploadLimit({ purpose });
@@ -1106,7 +1107,9 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
     }
     setShowModal(false);
     setPendingFile(null);
-    await runProjectUpload({ owner: ownerId, file, requestId: crypto.randomUUID(), purpose, traceType: purpose, maxUploadBytes });
+    setModalProjectName(null);
+    const projectName = enteredName?.trim() || projectNameFromFilename(file.name);
+    await runProjectUpload({ owner: ownerId, file, requestId: crypto.randomUUID(), projectName, purpose, traceType: purpose, maxUploadBytes });
   };
   const handleFileUpload = async (file, isBgRemover = false, mobileTraceType = null) => {
     if (!file || !file.type.startsWith("image/")) return;
@@ -1128,13 +1131,14 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
       owner: ownerId,
       file,
       requestId: crypto.randomUUID(),
-      projectName: isBgRemover ? file.name.replace(/\.[^/.]+$/, "") : (modalProjectName || file.name),
+      projectName: (file === pendingFile && modalProjectName?.trim()) || projectNameFromFilename(file.name),
       traceType: finalTraceType,
       purpose: uploadPurpose,
       maxUploadBytes,
     };
     setShowModal(false);
     setPendingFile(null);
+    setModalProjectName(null);
     await runProjectUpload(attempt);
   };
 
@@ -1193,7 +1197,8 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           body: JSON.stringify({
             imageUrl: attempt.imageUrl,
             requestId: attempt.requestId,
-            ...(!design && { projectName: attempt.projectName, traceType: attempt.traceType }),
+            projectName: attempt.projectName,
+            ...(!design && { traceType: attempt.traceType }),
           }),
           signal: AbortSignal.timeout(design ? 65000 : 25000),
         });
@@ -1752,13 +1757,14 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           designExtractEnabled={designExtractEnabled}
           designRefined={designRefined}
           projectName={modalProjectName} setProjectName={setModalProjectName}
+          suggestedName={pendingFile ? projectNameFromFilename(pendingFile.name) : ""}
           traceType={modalTraceType} setTraceType={setModalTraceType}
           initialCategory={initialProjectCategory}
           initialPairDraft={initialPairDraft?.owner === ownerId ? initialPairDraft : null}
           onSavePairDraft={persistPairDraft}
           onRemovePairDraft={removePairDraft}
           isUploading={isUploading}
-          onClose={() => { setShowModal(false); setPendingFile(null); setInitialProjectCategory(null); setInitialPairDraft(null); }}
+          onClose={() => { setShowModal(false); setPendingFile(null); setModalProjectName(null); setInitialProjectCategory(null); setInitialPairDraft(null); }}
           onSelectImage={() => {
             if (requireDesktopTool()) return;
             if (pendingFile) {
@@ -1772,7 +1778,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
             if (pendingFile) handleFileUpload(pendingFile, true);
             else router.push("/bg-remover");
           }}
-          onSelectDesignExtract={() => { if (requireDesktopTool()) return; if (pendingFile) handleDesignExtractUpload(pendingFile); else designFileInputRef.current?.click(); }}
+          onSelectDesignExtract={() => { if (requireDesktopTool()) return; if (pendingFile) handleDesignExtractUpload(pendingFile, modalProjectName); else designFileInputRef.current?.click(); }}
         />
 
         <OnboardingModal

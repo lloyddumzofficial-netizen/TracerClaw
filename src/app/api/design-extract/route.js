@@ -44,7 +44,8 @@ export async function POST(request) {
       !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(body.requestId))) {
       return Response.json({ error: "Invalid upload request ID." }, { status: 400 });
     }
-    const project = await createProject(user.id, body.imageUrl, body.sourceProjectId, await designRefineAvailable(), body.requestId);
+    const projectName = typeof body.projectName === "string" ? body.projectName.trim().slice(0, 100).trimEnd() : "";
+    const project = await createProject(user.id, body.imageUrl, body.sourceProjectId, await designRefineAvailable(), body.requestId, projectName);
     return await designResponse({ project }, { status: 201 });
   } catch (error) { return designError(error); }
 }

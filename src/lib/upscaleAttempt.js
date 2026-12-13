@@ -46,7 +46,7 @@ export async function resolveUpscaleAttempt({ attempt, token, poll, onUpdate }) 
     const response = await fetch("/api/upscale", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ imageUrl: attempt.imageUrl, idempotencyKey: attempt.requestKey, profile: attempt.profile }),
+      body: JSON.stringify({ imageUrl: attempt.imageUrl, idempotencyKey: attempt.requestKey, profile: attempt.profile, projectName: attempt.name }),
     });
     const data = await safeJson(response, "Failed to process image");
     if (data.projectId) {

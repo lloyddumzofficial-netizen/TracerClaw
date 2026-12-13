@@ -45,6 +45,20 @@ function isAiProviderError(error) {
 }
 
 function getClientTraceError(error, didRefund, refundPending = false) {
+  if (error?.previousCropDeclined) {
+    return {
+      status: 409,
+      body: {
+        code: "PREVIOUS_CROP_DECLINED",
+        error: didRefund
+          ? "Your previous crop was refunded. Your new crop has not been submitted yet. Run Auto-Trace to start."
+          : "The refund for your previous crop is still pending. Your new crop has not been submitted. Please try again later.",
+        charged: false,
+        refunded: didRefund,
+        refundPending,
+      },
+    };
+  }
   if (error?.code === AI_CONTENT_BLOCKED) {
     return {
       status: 422,
@@ -251,10 +265,14 @@ export async function runTrace(request, trustedOwnerId) {
             const prior = garmentModerationCode && (await adminSupabase.from("generation_attempts")
               .select("error_code,provider_request_id").eq("id", generationAttemptId).eq("user_id", userId).maybeSingle()).data;
             if (isGarmentTraceModeration(prior?.error_code)) {
+              // A replay settles the prior request only. A new crop has not
+              // been reviewed by the provider and must not inherit its block.
+              const previousCropDeclined = prior.error_code !== garmentModerationCode;
               garmentModerationCode = prior.error_code;
               throw Object.assign(new Error("Provider content check declined extraction"), {
                 code: AI_CONTENT_BLOCKED,
                 garmentContentBlock: true,
+                previousCropDeclined,
                 providerRequestId: getTraceProviderFailure({ requestId: prior.provider_request_id }).requestId,
               });
             }
@@ -672,12 +690,14 @@ export async function runTrace(request, trustedOwnerId) {
       if (projectId) {
         // Record the failure. /api/refund requires this stamp, so a successful
         // run can no longer be passed off as a failed one.
-        let stampQuery = adminSupabase
-          .from('projects')
-          .update({ failed_at: new Date().toISOString(), failed_step: `step${failedStep}` })
-          .eq('id', projectId);
-        if (userId) stampQuery = stampQuery.eq('user_id', userId);
-        await stampQuery;
+        if (!error?.previousCropDeclined) {
+          let stampQuery = adminSupabase
+            .from('projects')
+            .update({ failed_at: new Date().toISOString(), failed_step: `step${failedStep}` })
+            .eq('id', projectId);
+          if (userId) stampQuery = stampQuery.eq('user_id', userId);
+          await stampQuery;
+        }
 
         // Only refund when the run produced nothing the user can keep.
         // Step 1 succeeding and step 2 failing is NOT refundable: the flat
