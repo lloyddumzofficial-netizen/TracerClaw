@@ -1,56 +1,525 @@
-.backup {
-  width: min(640px, calc(100vw - 28px));
-  padding: 0;
-  border-radius: 12px;
-  color: var(--foreground);
-}
-.backup > header, .backup > footer {
-  display: flex;
-  align-items: center;
-  padding: 14px 18px;
-  gap: 12px;
-}
-.backup > footer { border-top: 1px solid var(--divider); flex-wrap: wrap; }
-.backup :is(header,footer) > div { flex: 1; min-width: 0; }
-.backup strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
-.backup small { display: block; color: var(--secondary-text); font-size: 12px; margin-top: 2px; }
-.backup li button, .reminder button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--secondary-text);
-  border: 0;
-  font-size: 12px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  overflow-wrap: anywhere;
-}
-.backup li button { background: var(--control); color: var(--foreground); }
-.backup > footer :is(button,a) { font-size: 13px; white-space: nowrap; text-decoration: none; }
+/* Expiry reminder strip — matches dashboard announcement & filter bar density */
 .reminder {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 8px 5px 12px;
+  gap: 9px;
+  min-height: 40px;
+  padding: 5px 6px 5px 12px;
   margin: 0 0 12px;
   background: var(--surface);
-  border: 2px solid var(--divider);
+  border: 0;
   border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--divider);
   font-size: 13px;
 }
-.reminder > svg, .backup > header > svg, .backup p { color: var(--dc-warning); flex: none; }
-.reminder > span { flex: 1; }
-.reminder button:first-of-type { background: var(--control); color: var(--foreground); font-weight: 650; }
-.backup ul { margin: 0; list-style: none; padding: 0 18px; overflow-y: auto; max-height: 49dvh; }
-.backup li, .backup label { display: flex; align-items: center; gap: 10px; }
-.backup li { padding: 11px 0; border-top: 1px solid var(--divider); }
-.backup label { flex: 1; min-width: 0; }
-.backup input { accent-color: var(--yellow); width: 16px; height: 16px; flex: none; }
-.backup p { padding-inline: 18px; font-size: 13px; }
-.backup li button { max-width: 40%; }
+
+.reminderIcon {
+  flex: none;
+  color: var(--dc-warning);
+}
+
+.reminderCopy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.reminderTitle {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.reminderMetaGroup {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  min-width: 0;
+}
+
+.reminderDot {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reminderMeta,
+.reminderDrive {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--secondary-text);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.reminderDriveIcon {
+  flex: none;
+}
+
+.reminderActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.reminder .reminderCta.reminderCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--control);
+  box-shadow: var(--selection-edge);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.reminder .reminderCta.reminderCta svg {
+  flex: none;
+  color: var(--secondary-text);
+}
+
+.reminderDivider {
+  width: 1px;
+  height: 15px;
+  margin-inline: 2px;
+  background: var(--divider);
+  flex: none;
+}
+
+.reminder .reminderClose.reminderClose {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Expiring projects dialog — flat, crisp rows with zero nested-box clutter */
+.backup {
+  width: min(560px, calc(100vw - 28px));
+  max-height: min(600px, calc(100dvh - 32px));
+  padding: 0;
+  overflow: hidden;
+  border-radius: 11px;
+  color: var(--foreground);
+  box-shadow: 0 22px 72px rgb(11 11 11 / 64%);
+  font: 500 13px/1.45 var(--font-manrope);
+}
+
+.backup[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.backup::backdrop {
+  background: rgb(11 11 11 / 80%);
+  backdrop-filter: blur(5px);
+}
+
+.backupHeader {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+  flex: none;
+}
+
+.backupHeader > svg {
+  flex: none;
+  color: var(--dc-warning);
+}
+
+.backupHeading {
+  flex: 1;
+  min-width: 0;
+}
+
+.backupHeading strong {
+  display: block;
+  color: var(--foreground);
+  font-size: 14.5px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.backupHeading small {
+  display: block;
+  margin-top: 1px;
+  color: var(--secondary-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.backup .backupClose.backupClose {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.backupList {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--dc-bg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--divider) transparent;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.backupList li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--divider) 55%, transparent);
+}
+
+.backupList li:last-child {
+  border-bottom: 0;
+}
+
+.backupList li[data-saving="true"] {
+  background: var(--surface);
+}
+
+.backupList label {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.backupCheckbox {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--divider) 55%, var(--muted));
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.backupCheckbox:checked {
+  border-color: var(--foreground);
+  background-color: var(--foreground);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M3 7.3L5.7 10L11 4.2' stroke='%230B0B0B' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+}
+
+.backupCheckbox:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.rowSlot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.rowInfo {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rowInfo strong {
+  color: var(--foreground);
+  font-size: 13.5px;
+  font-weight: 660;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--secondary-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.backup .rowAction.rowAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  max-width: 44%;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--control);
+  box-shadow: var(--selection-edge);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+
+.backupNotice,
+.backupError {
+  margin: 0;
+  padding: 9px 16px;
+  border-top: 1px solid var(--divider);
+  background: var(--surface);
+  font-size: 12.5px;
+  line-height: 1.4;
+  flex: none;
+}
+
+.backupNotice {
+  color: var(--secondary-text);
+}
+
+.backupError {
+  color: var(--dc-warning);
+}
+
+.backupFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 11px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--divider);
+  flex: none;
+}
+
+.backupStatus {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.backupStatus small {
+  color: var(--secondary-text);
+  font-size: 12px;
+}
+
+.savedBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--foreground);
+  font-size: 12.5px;
+}
+
+.savedBadge svg {
+  color: var(--foreground);
+  flex: none;
+}
+
+.backup .backupPrimary.backupPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--foreground);
+  color: var(--dc-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.backup .backupActionSecondary.backupActionSecondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--control);
+  box-shadow: var(--selection-edge);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 630;
+  white-space: nowrap;
+}
+
+.backup .backupPrimary.backupPrimary:disabled,
+.backup .backupActionSecondary.backupActionSecondary:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reminder .reminderCta.reminderCta,
+  .reminder .reminderCta.reminderCta svg,
+  .reminder .reminderClose.reminderClose,
+  .backupList li,
+  .backupCheckbox,
+  .backup .rowAction.rowAction,
+  .backup .backupPrimary.backupPrimary,
+  .backup .backupActionSecondary.backupActionSecondary {
+    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reminder .reminderCta.reminderCta:enabled:hover {
+    background: color-mix(in srgb, var(--control) 84%, var(--foreground));
+    color: var(--foreground);
+  }
+
+  .reminder .reminderCta.reminderCta:enabled:hover svg {
+    color: var(--foreground);
+    transform: translateX(1.5px);
+  }
+
+  .reminder .reminderClose.reminderClose:enabled:hover,
+  .backup .backupClose.backupClose:enabled:hover {
+    background: var(--control);
+    color: var(--foreground);
+  }
+
+  .backupList li:hover {
+    background: color-mix(in srgb, var(--surface) 75%, transparent);
+  }
+
+  .backup .rowAction.rowAction:enabled:hover,
+  .backup .backupActionSecondary.backupActionSecondary:enabled:hover {
+    background: color-mix(in srgb, var(--control) 82%, var(--foreground));
+    color: var(--foreground);
+  }
+
+  .backup .backupPrimary.backupPrimary:is(:not(:disabled), a):hover {
+    background: #FFFFFF;
+    color: var(--dc-bg);
+  }
+}
+
+.reminder .reminderCta.reminderCta:enabled:active,
+.backup .rowAction.rowAction:enabled:active,
+.backup .backupActionSecondary.backupActionSecondary:enabled:active {
+  background: var(--press-fill);
+  color: var(--foreground);
+}
+
+.backup .backupPrimary.backupPrimary:is(:not(:disabled), a):active {
+  background: color-mix(in srgb, var(--foreground) 88%, var(--surface));
+  color: var(--dc-bg);
+}
+
+@media (max-width: 780px) {
+  .reminderMetaGroup {
+    flex-basis: 100%;
+  }
+
+  .reminderMetaGroup > :first-child .reminderDot {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .reminder {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 9px;
+    padding: 9px 8px 9px 11px;
+  }
+
+  .reminderIcon {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    margin-top: 2px;
+  }
+
+  .reminderCopy {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+
+  .reminder:has(.reminderClose) .reminderCopy {
+    grid-column: 2;
+  }
+
+  .reminderActions {
+    display: contents;
+  }
+
+  .reminder .reminderClose.reminderClose {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+    margin-top: -3px;
+  }
+
+  .reminderDivider {
+    display: none;
+  }
+
+  .reminder .reminderCta.reminderCta {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
 @media (max-width: 480px) {
-  .reminder { font-size: 12px; gap: 3px; }
-  .reminder button { padding: 5px; }
-  .backup > footer :is(button,a) { width: 100%; }
+  .backupFooter :is(button, a) {
+    width: 100%;
+  }
+
+  .backupList li {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .backup .rowAction.rowAction {
+    max-width: none;
+    width: 100%;
+  }
 }

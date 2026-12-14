@@ -1,14 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ClockIcon, XIcon } from "@/components/icons";
+import { ArrowRightIcon, CheckCircleIcon, ClockIcon, XIcon } from "@/components/icons";
 import { getGoogleDriveConnectUrl, saveProjectToGoogleDrive } from "@/lib/integrations/clientApi";
 import GoogleDriveMark from "../workspace/integrations/GoogleDriveMark";
 import dashboard from "./ProjectDashboard.module.css";
 import styles from "./ProjectReview.module.css";
 
 const BATCH_LIMIT = 8;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const deadline = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+function formatTimeRemaining(deadlineMs, nowMs) {
+  const diff = deadlineMs - nowMs;
+  if (!Number.isFinite(diff)) return "";
+  if (diff <= 0) return "Expiring now";
+  const mins = Math.max(1, Math.round(diff / 60000));
+  if (mins < 60) return `${mins}m left`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h left`;
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h left` : `${days}d left`;
+}
 
 function canSave(project) {
   if (project.pairDraft || project.garment_pair_role === "pair" || project.trace_type === "design_extract") return false;
@@ -16,7 +30,7 @@ function canSave(project) {
     .some(url => typeof url === "string" && /^https?:\/\//i.test(url));
 }
 
-function BackupDialog({ projects, drive, onClose, onSaved, onOpen }) {
+function BackupDialog({ projects, drive, now, onClose, onSaved, onOpen }) {
   const dialog = useRef(null);
   const running = useRef(false);
   const stop = useRef(false);
@@ -29,6 +43,7 @@ function BackupDialog({ projects, drive, onClose, onSaved, onOpen }) {
   const [reconnect, setReconnect] = useState(false);
   const eligible = projects.filter(canSave);
   const queue = eligible.filter(item => selected.includes(item.id));
+  const showBatchControls = eligible.length > 0 && drive?.connected && !reconnect;
 
   useEffect(() => {
     const modal = dialog.current;
@@ -77,53 +92,92 @@ function BackupDialog({ projects, drive, onClose, onSaved, onOpen }) {
   }
 
   return (
-    <dialog ref={dialog} className={dashboard.dialog + " " + styles.backup} aria-labelledby="backup-title"
+    <dialog ref={dialog} className={`${dashboard.dialog} ${styles.backup}`} aria-labelledby="backup-title"
       data-home-native-scroll onCancel={event => { if (saving) event.preventDefault(); else onClose(); }}>
-      <header>
-        <ClockIcon size={20} />
-        <div><strong id="backup-title">Expiring projects</strong>
-          <small>Save copies before auto-delete. Expiry dates stay the same.</small></div>
-        <button className={dashboard.close} aria-label="Close review" disabled={!!saving} onClick={onClose}><XIcon size={17} /></button>
+      <header className={styles.backupHeader}>
+        <ClockIcon size={18} solarVariant="duotone" aria-hidden="true" />
+        <div className={styles.backupHeading}>
+          <strong id="backup-title">Expiring projects</strong>
+          <small>Save copies before auto-delete. Expiry dates stay the same.</small>
+        </div>
+        <button type="button" className={`${dashboard.close} ${styles.backupClose}`} aria-label="Close review" disabled={!!saving} onClick={onClose}>
+          <XIcon size={16} aria-hidden="true" />
+        </button>
       </header>
-      <ul>
+      <ul className={styles.backupList}>
         {projects.map(project => {
           const available = canSave(project) && drive?.connected && !reconnect;
           const checked = queue.some(item => item.id === project.id);
+          const timeLeft = formatTimeRemaining(project.deadline, now);
+          const isSaving = saving === project.id;
           return (
-            <li key={project.id}>
+            <li key={project.id} data-selected={available && checked} data-saving={isSaving}>
               <label>
-                {available && <input type="checkbox" checked={checked}
-                  disabled={!!saving || (!checked && queue.length >= BATCH_LIMIT)}
-                  onChange={() => setSelected(ids => checked ? ids.filter(id => id !== project.id) : [...ids, project.id])} />}
-                <span><strong>{project.name || "Untitled Design"}</strong>
-                  <small>{project.tool} · {deadline.format(project.deadline)}</small></span>
+                {available ? (
+                  <input
+                    type="checkbox"
+                    className={styles.backupCheckbox}
+                    checked={checked}
+                    disabled={!!saving || (!checked && queue.length >= BATCH_LIMIT)}
+                    onChange={() => setSelected(ids => checked ? ids.filter(id => id !== project.id) : [...ids, project.id])}
+                  />
+                ) : showBatchControls ? (
+                  <span className={styles.rowSlot} aria-hidden="true" />
+                ) : null}
+                <span className={styles.rowInfo}>
+                  <strong>{project.name || "Untitled Design"}</strong>
+                  <small className={styles.rowMeta}>
+                    <span>{project.tool}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{timeLeft ? `${timeLeft} · ` : ""}{deadline.format(project.deadline)}</span>
+                  </small>
+                </span>
               </label>
-              <button type="button" disabled={!!saving} onClick={() => onOpen(project)}>
-                {saving === project.id ? "Saving…" : available ? "Open" : "Review in workspace"}
+              <button type="button" className={styles.rowAction} disabled={!!saving} onClick={() => onOpen(project)}>
+                {isSaving ? "Saving…" : available ? "Open" : "Review in workspace"}
               </button>
             </li>
           );
         })}
       </ul>
-      {retryAfter > 0 && <p role="status">Drive save limit reached. The save button will be available again shortly.</p>}
-      {error && <p role="alert">{error}</p>}
-      <footer>
-        <div role="status">
-          {savedCount > 0 && <strong>{savedCount} saved to Drive</strong>}
-          {eligible.length > 0 && drive?.connected && !reconnect && <small>Save up to {BATCH_LIMIT} projects at a time.</small>}
+      {retryAfter > 0 && (
+        <p role="status" className={styles.backupNotice}>
+          Drive save limit reached. The save button will be available again shortly.
+        </p>
+      )}
+      {error && <p role="alert" className={styles.backupError}>{error}</p>}
+      <footer className={styles.backupFooter}>
+        <div role="status" className={styles.backupStatus}>
+          {savedCount > 0 && (
+            <span className={styles.savedBadge}>
+              <CheckCircleIcon size={14} solarVariant="duotone" aria-hidden="true" />
+              <strong>{savedCount} saved to Drive</strong>
+            </span>
+          )}
+          {showBatchControls ? (
+            <small>{queue.length} selected · Save up to {BATCH_LIMIT} projects at a time.</small>
+          ) : !savedCount ? (
+            <small>Open a project in its workspace to save or export files.</small>
+          ) : null}
         </div>
         {saving ? (
-          <button className={dashboard.secondary} disabled={stopping} onClick={() => {
+          <button type="button" className={styles.backupActionSecondary} disabled={stopping} onClick={() => {
             stop.current = true;
             setStopping(true);
           }}>{stopping ? "Finishing current save…" : "Stop after current"}</button>
-        ) : eligible.length > 0 && drive?.connected && !reconnect ? (
-          <button className={dashboard.secondary} disabled={!queue.length || retryAfter > 0} onClick={saveSelected}>
-            <GoogleDriveMark />Save {queue.length} to Drive
+        ) : showBatchControls ? (
+          <button type="button" className={styles.backupPrimary} disabled={!queue.length || retryAfter > 0} onClick={saveSelected}>
+            <GoogleDriveMark size={15} />
+            Save {queue.length} to Drive
           </button>
         ) : eligible.length > 0 && (reconnect || drive && !drive.error && drive.configured !== false) ? (
-          <a className={dashboard.secondary} href={getGoogleDriveConnectUrl()}><GoogleDriveMark /> Connect Google Drive</a>
-        ) : <button className={dashboard.secondary} disabled={!!saving} onClick={onClose}>Done</button>}
+          <a className={styles.backupPrimary} href={getGoogleDriveConnectUrl()}>
+            <GoogleDriveMark size={15} />
+            Connect Google Drive
+          </a>
+        ) : (
+          <button type="button" className={styles.backupActionSecondary} disabled={!!saving} onClick={onClose}>Done</button>
+        )}
       </footer>
     </dialog>
   );
@@ -138,21 +192,81 @@ export default function ExpirationProtection({ projects, drive, now, filter, onO
     const currentExport = project.google_drive_folder_url && project.google_drive_export_signature?.startsWith("gdrive:v2:");
     return !currentExport || Date.parse(project.updated_at) > Date.parse(project.google_drive_exported_at);
   }).sort((a, b) => a.deadline - b.deadline);
-  const urgent = pending.filter(project => project.deadline - now <= 86400000);
+  const urgent = pending.filter(project => project.deadline - now <= DAY_MS);
   const visible = filter === "expiring" ? pending : urgent;
   const key = visible.map(project => project.id).join(",");
   const showReminder = !filter && urgent.length > 0 && key !== dismissed;
   if (!review && !showReminder && !(filter === "expiring" && pending.length)) return null;
 
-  return <>
-    {visible.length > 0 && <div className={styles.reminder}>
-      <ClockIcon size={17} />
-      <span>{visible.length} {visible.length === 1 ? "project expires" : "projects expire"} within {filter === "expiring" ? "48" : "24"} hours</span>
-      <button onClick={() => setReview(true)}>Review projects</button>
-      {!filter && <button aria-label="Dismiss expiry reminder" onClick={() => setDismissed(key)}><XIcon size={15} /></button>}
-    </div>}
-    {review && <BackupDialog projects={visible} drive={drive} onClose={() => setReview(false)}
-      onSaved={project => setSaved(ids => [...ids, project.id])}
-      onOpen={project => { setReview(false); onOpen(project); }} />}
-  </>;
+  const earliestLabel = visible[0] ? formatTimeRemaining(visible[0].deadline, now) : "";
+  const earliestText = !earliestLabel ? ""
+    : earliestLabel === "Expiring now" ? "Expiring now"
+    : `Earliest in ${earliestLabel.replace(" left", "")}`;
+  const windowHours = filter === "expiring" ? "48" : "24";
+  const headline = `${visible.length} ${visible.length === 1 ? "project expires" : "projects expire"} within ${windowHours} hours`;
+  const driveLabel = drive?.connected
+    ? "Back up to Google Drive"
+    : drive && !drive.error && drive.configured !== false
+      ? "Save copies to Google Drive"
+      : "";
+
+  return (
+    <>
+      {visible.length > 0 && (
+        <div className={styles.reminder} role="region" aria-label="Expiring projects reminder">
+          <ClockIcon className={styles.reminderIcon} size={15} solarVariant="duotone" aria-hidden="true" />
+          <div className={styles.reminderCopy}>
+            <strong className={styles.reminderTitle}>{headline}</strong>
+            {(earliestText || driveLabel) && (
+              <span className={styles.reminderMetaGroup}>
+                {earliestText && (
+                  <span className={styles.reminderMeta}>
+                    <span className={styles.reminderDot} aria-hidden="true">·</span>
+                    <span>{earliestText}</span>
+                  </span>
+                )}
+                {driveLabel && (
+                  <span className={styles.reminderDrive}>
+                    <span className={styles.reminderDot} aria-hidden="true">·</span>
+                    <GoogleDriveMark size={14} className={styles.reminderDriveIcon} />
+                    <span>{driveLabel}</span>
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+          <div className={styles.reminderActions}>
+            <button type="button" className={styles.reminderCta} onClick={() => setReview(true)}>
+              Review projects
+              <ArrowRightIcon size={13} aria-hidden="true" />
+            </button>
+            {!filter && (
+              <>
+                <span className={styles.reminderDivider} aria-hidden="true" />
+                <button
+                  type="button"
+                  className={styles.reminderClose}
+                  aria-label="Dismiss expiry reminder"
+                  title="Dismiss"
+                  onClick={() => setDismissed(key)}
+                >
+                  <XIcon size={14} aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {review && (
+        <BackupDialog
+          projects={visible}
+          drive={drive}
+          now={now}
+          onClose={() => setReview(false)}
+          onSaved={project => setSaved(ids => [...ids, project.id])}
+          onOpen={project => { setReview(false); onOpen(project); }}
+        />
+      )}
+    </>
+  );
 }
