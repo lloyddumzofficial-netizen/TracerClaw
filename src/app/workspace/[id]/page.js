@@ -352,8 +352,8 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   }, [project, logToConsole, forceDownload]);
 
   // ─── Trace Execution Wrapper ──────────────────────────────────────────────
-  const onExecuteTrace = useCallback(async (vectorColors, svgEngine) => {
-    const result = await handleExecuteTrace(vectorColors, svgEngine);
+  const onExecuteTrace = useCallback(async (vectorColors, svgEngine, resolution) => {
+    const result = await handleExecuteTrace(vectorColors, svgEngine, resolution);
     if (result?.success) {
       // Keep the garment canvas visible so it can show the finished HD artwork.
       if (!isGarmentProject(project)) setShowCompare(true);

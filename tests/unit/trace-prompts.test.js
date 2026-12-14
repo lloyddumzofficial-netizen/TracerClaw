@@ -17,7 +17,7 @@ describe("garment flat extraction provider input", () => {
     ]) {
       const sourceUrl = `https://example.test/${side}.jpg`;
       expect(buildFlatTraceRequest({ traceType: "mockup", aiPrompt, sourceUrl, metadata })).toEqual({
-        model: "google/nano-banana-2.1/edit",
+        model: "google/nano-banana-3/edit",
         input: {
           image_urls: [sourceUrl],
           prompt: buildNanoBananaPrompt(aiPrompt),

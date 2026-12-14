@@ -4,6 +4,7 @@ import { uploadToR2 } from "@/lib/cloudflare";
 import { adminSupabase } from "@/lib/supabase";
 import { fetchWithRetry } from "@/lib/fetchWithRetry";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { vectorInputLimit } from "@/lib/traceResume";
 import { DEFAULT_MAX_SVG_BYTES, DEFAULT_MAX_UPSCALED_IMAGE_BYTES, fetchWithSSRFProtection, getAllowedProviderHosts, getAllowedStorageHosts, isOwnedStorageUrl, validateUrlForSSRF } from "@/lib/ssrf";
 import { logger } from "@/lib/logger";
 import { notifyProjectCompleted } from "@/lib/integrations/webhook";
@@ -218,7 +219,7 @@ export async function runTraceSvg(request, trustedOwnerId) {
     // stacking another sharpen pass creates halos that become unwanted paths.
     // ─────────────────────────────────────────────────────────────────────────
     const sharp = (await import('sharp')).default;
-    const vectorInputEdge = svgEngine === "standard" ? 3072 : 4096;
+    const vectorInputEdge = vectorInputLimit(svgEngine);
     const sharpInstance = sharp(rawBuffer)
       .resize({
         width: vectorInputEdge,

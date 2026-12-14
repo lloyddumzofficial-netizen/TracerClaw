@@ -165,7 +165,9 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isGarmentWorkspace = isGarmentProject(project);
   const firstStage = isPatternWorkspace ? "Pattern Retrace" : project?.trace_type === "logo" ? "Logo Trace" : flatExtractLabel;
-  const stageLabels = [firstStage, "HD Upscale", "Vector SVG"];
+  const retained = Boolean(project?.upscaled_image_url && project.upscaled_image_url === project.generated_image_url);
+  const rasterStage = retained ? "Native size" : "HD Upscale";
+  const stageLabels = [firstStage, rasterStage, "Vector SVG"];
   const [activeTab, setActiveTab] = useState("generated");
   const [zoomLevel, setZoomLevel] = useState(1);
   const [canvasViewport, setCanvasViewport] = useState({ width: 0, height: 0 });
@@ -689,7 +691,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
           ? { label: "Pattern Retrace", detail: "Rebuilding the cropped flat artwork at maximum fidelity" }
           : { label: firstStage, detail: "Separating the artwork from the source" }
         : traceState === "step2"
-          ? { label: "HD Upscale", detail: "Refining contours and print definition" }
+          ? { label: "HD Upscale", detail: "Preparing artwork for vectorization" }
           : { label: "Vector SVG", detail: "Building clean, production-ready paths" };
       const layerState = traceState === "step1" ? 0 : traceState === "step2" ? 1 : 2;
       return (
@@ -708,7 +710,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     if (onRecrop && failure === nodeErrors?.step1) {
       const paused = failure.code === GARMENT_MODERATION_PAUSED;
       const settlement = paused ? "Retries with this crop are paused. No Claws were charged for this retry."
-        : failure.refunded ? "1 Claw refunded." : failure.refundPending ? "Claw refund pending." : null;
+        : failure.refunded ? (failure.refundedClaws > 1 ? `${failure.refundedClaws} Claws refunded.` : "1 Claw refunded.") : failure.refundPending ? "Claw refund pending." : null;
       return (
         <div className="garment-crop-recovery" role="alert">
           <AlertCircle size={26} aria-hidden="true" />
@@ -777,7 +779,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   // Tab config
   const tabs = [
     { id: "generated", label: isPatternWorkspace ? "Pattern Retrace" : "Flat Extract", hasContent: !!project?.generated_image_url },
-    { id: "upscaled",  label: "HD Upscale",   hasContent: !!project?.upscaled_image_url },
+    { id: "upscaled",  label: rasterStage, hasContent: !!project?.upscaled_image_url },
     { id: "svg",       label: "Vector SVG",    hasContent: !!project?.svg_url },
   ];
   const zoomLayerSize = calculateZoomLayerSize(zoomLevel);

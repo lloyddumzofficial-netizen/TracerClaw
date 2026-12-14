@@ -19,7 +19,8 @@ describe("saved Flat Extract limits", () => {
     expect(assets[0].maxBytes).toBe(DEFAULT_MAX_UPSCALED_IMAGE_BYTES);
   });
 
-  it("keeps garment inputs at the normal upload limit", () => {
+  it("supports large generated garment PNGs and keeps the normal limit for unknown types", () => {
+    expect(getFlatExtractMaxBytes("mockup")).toBe(DEFAULT_MAX_UPSCALED_IMAGE_BYTES);
     expect(getFlatExtractMaxBytes("garment")).toBe(DEFAULT_MAX_IMAGE_BYTES);
   });
 

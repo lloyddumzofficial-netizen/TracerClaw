@@ -27,9 +27,10 @@ import {
   StackIcon,
 } from "@/components/icons";
 import GoogleDriveMark from "./integrations/GoogleDriveMark";
+import PrintReadinessInspector from "./PrintReadinessInspector";
 import { ArchiveMark, PaletteMark, CompareMark } from "./GarmentActionIcons";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
-import { getTraceResumePlan } from "@/lib/traceResume";
+import { GARMENT_CLAWS, getTraceResumePlan } from "@/lib/traceResume";
 import { isCompleteDesignProject, isGarmentProject } from "@/lib/artworkEdits";
 import aiOutlineStyles from "@/components/ui/AiOutlineButton.module.css";
 import panelStyles from "./PropertiesPanel.module.css";
@@ -65,6 +66,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
 }) {
   const [vectorColors, setVectorColors] = useState("auto");
   const [svgEngine, setSvgEngine] = useState("standard");
+  const [tier, setTier] = useState(null);
   const [downloading, setDownloading] = useState(null);
   const downloadInFlight = useRef(false);
   const [actionMessage, setActionMessage] = useState(null);
@@ -111,8 +113,9 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const garmentPanel = isGarmentProject(project) && !compact;
   const completeDesign = isCompleteDesignProject(project);
 
-  const standardPlan = getTraceResumePlan(project, "standard");
-  const precisionPlan = getTraceResumePlan(project, "precision");
+  const resolution = tier && tier.projectId === project?.id ? tier.resolution : "1K";
+  const standardPlan = getTraceResumePlan(project, "standard", resolution);
+  const precisionPlan = getTraceResumePlan(project, "precision", resolution);
   const retrySvgOnly = standardPlan.resumeVectorization;
   const resumeFromExtract = standardPlan.resumeUpscale;
   const resumeSavedOutput = retrySvgOnly || resumeFromExtract;
@@ -124,6 +127,8 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isBusy = traceState !== "idle" || isSavingCrop || isEditingArtwork;
   const hasSvg = Boolean(project?.svg_url);          // ← permanent gate: SVG already exists
   const canUsePaletteStudio = hasSvg;
+  const showResolution = garmentPanel && project?.trace_type === "mockup" && !project.garment_pair_role &&
+    !readOnly && !outputUnavailable && !hasSvg && !resumeSavedOutput;
   const showPrintingGuide = hasSvg || outputUnavailable;
   const checklistTitle = showPrintingGuide ? "Before printing" : "Before tracing";
   const checklistItems = isPatternWorkspace
@@ -459,19 +464,45 @@ const PropertiesPanel = memo(function PropertiesPanel({
       <div className="pp-scroll-region" inert={readOnly} data-output-unavailable={outputUnavailable || undefined}>
       {/* ── COLOR DETAIL ─────────────────────────────────── */}
       <div className="pp-section pp-color-section" style={{ padding: "8px 14px", flexShrink: 0 }}>
-        <label className="pp-lbl" htmlFor="trace-color-detail">Color Detail</label>
-        <div className="pp-sel-wrap">
-          <span className="pp-sel-ico"><CirclesThreeIcon solarVariant="duotone" size={14} aria-hidden="true" /></span>
-          <select id="trace-color-detail" value={vectorColors} onChange={e => setVectorColors(e.target.value)} className="pp-sel" disabled={outputUnavailable}>
-            <option value="auto" style={{ background: "#161616" }}>Auto (Precision Balance)</option>
-            <option value="16" style={{ background: "#161616" }}>16 Colors (High Details)</option>
-            <option value="8" style={{ background: "#161616" }}>8 Colors (Medium Details)</option>
-            <option value="4" style={{ background: "#161616" }}>4 Colors (Merges Shadows)</option>
-            <option value="2" style={{ background: "#161616" }}>2 Colors (Solid / Line Art)</option>
-          </select>
-          <span className="pp-sel-arr"><ChevronDown size={14} /></span>
+        <div className={showResolution ? panelStyles.extractSettings : undefined}>
+          <div>
+            <label className="pp-lbl" htmlFor="trace-color-detail">Color Detail</label>
+            <div className="pp-sel-wrap">
+              <span className="pp-sel-ico"><CirclesThreeIcon solarVariant="duotone" size={14} aria-hidden="true" /></span>
+              <select id="trace-color-detail" value={vectorColors} onChange={e => setVectorColors(e.target.value)} className="pp-sel" disabled={outputUnavailable}>
+                {[
+                  ["auto", "Auto", "Precision Balance"],
+                  ["16", "16 Colors", "High Details"],
+                  ["8", "8 Colors", "Medium Details"],
+                  ["4", "4 Colors", "Merges Shadows"],
+                  ["2", "2 Colors", "Solid / Line Art"],
+                ].map(([value, label, detail]) => (
+                  <option key={value} value={value} title={detail} style={{ background: "#1A1C1E" }}>
+                    {showResolution ? label : `${label} (${detail})`}
+                  </option>
+                ))}
+              </select>
+              <span className="pp-sel-arr"><ChevronDown size={14} /></span>
+            </div>
+          </div>
+          {showResolution && <div>
+            <div className={`pp-lbl ${panelStyles.resolutionLabel}`}>
+              <span id="resolution-label">Resolution</span>
+              <span className={panelStyles.baseCost}>{standardCreditCost} Claw{standardCreditCost > 1 ? "s" : ""}</span>
+            </div>
+            <div className={panelStyles.resolutionOptions} role="radiogroup" aria-labelledby="resolution-label">
+              {Object.entries(GARMENT_CLAWS).map(([size, cost]) => (
+                <label key={size} title={`${size} · ${cost} Claw${cost > 1 ? "s" : ""} for extraction`}>
+                  <input type="radio" name="trace-resolution" value={size} checked={resolution === size}
+                    disabled={isBusy} aria-label={`${size}, ${cost} Claw${cost > 1 ? "s" : ""}`}
+                    onChange={() => setTier({ projectId: project.id, resolution: size })} />
+                  <span>{size}</span>
+                </label>
+              ))}
+            </div>
+          </div>}
         </div>
-        <p className="pp-desc">{garmentPanel ? "Auto balances fine details and file size." : "Automatically balances detail and performance for the best vector output."}</p>
+        {!showResolution && <p className="pp-desc">{garmentPanel ? "Auto balances fine details and file size." : "Automatically balances detail and performance for the best vector output."}</p>}
       </div>
 
       {/* ── SVG MODE ─────────────────────────────────────── */}
@@ -490,7 +521,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
                 Standard SVG
               </div>
               <div className="pp-plan-meta">
-                {resumeSavedOutput ? (garmentPanel ? "Resume · No extra Claws" : "No extra Claws • Resume saved output") : garmentPanel ? "1 Claw · Palette Studio" : "1 Claw • Includes Palette Studio"}
+                {resumeSavedOutput ? (garmentPanel ? "Resume · No extra Claws" : "No extra Claws • Resume saved output") : garmentPanel ? `${standardCreditCost} Claw${standardCreditCost > 1 ? "s" : ""} · Palette Studio` : "1 Claw • Includes Palette Studio"}
               </div>
             </div>
             <div className="pp-plan-cost" style={{
@@ -562,7 +593,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           onClick={() => {
             if (isBusy) return;
             if (noCredits) { onOpenTopUp?.(); return; }
-            if (isCropped) onExecuteTrace(vectorColors, svgEngine);
+            if (isCropped) onExecuteTrace(vectorColors, svgEngine, resolution);
           }}
           disabled={isBusy || hasSvg || (!isCropped && !noCredits)}
           aria-busy={isBusy}
@@ -690,7 +721,12 @@ const PropertiesPanel = memo(function PropertiesPanel({
 
         <div className={panelStyles.printChecklistSlot}>
           <aside className={panelStyles.printChecklist} data-print-ready={showPrintingGuide || undefined} aria-label={checklistTitle}>
-            <h3><ListChecks size={15} aria-hidden="true" /> {checklistTitle}</h3>
+            <h3>
+              <ListChecks size={15} aria-hidden="true" /> {checklistTitle}
+              {hasSvg && !outputUnavailable && !readOnly && (
+                <PrintReadinessInspector project={project} disabled={isBusy} />
+              )}
+            </h3>
             <ul role="list">
               {garmentPanel && !showPrintingGuide && cropWarningCopy && (
                 <li><AlertCircle size={13} color="var(--dc-warning, #D98484)" aria-hidden="true" /><span>{cropWarningCopy}</span></li>

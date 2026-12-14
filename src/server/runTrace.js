@@ -13,6 +13,7 @@ import {
 import { upscaleLogoDeterministically } from "@/server/logoProcessing";
 import { prepareFlatTraceOutput } from "@/server/flatTraceOutput";
 import { getFlatExtractMaxBytes } from "@/lib/traceAssetLimits";
+import { GARMENT_CLAWS, vectorInputLimit } from "@/lib/traceResume";
 import { getRecoverableAttemptOutput } from "@/server/billing/recoverAttemptOutput";
 import { AI_CONTENT_BLOCKED, getTraceProviderFailure } from "@/lib/traceProviderErrors";
 import { getTraceRequestDiagnostics } from "@/server/traceRequestDiagnostics";
@@ -29,6 +30,83 @@ function isAiGenerationConfigured() {
 
 function getProviderStatus(error) {
   return error?.status || error?.statusCode || error?.response?.status || null;
+}
+
+function isUpscaleSizeLimit(error) {
+  if (getTraceProviderFailure(error).contentBlocked) return false;
+  if (Number(getProviderStatus(error)) === 413) return true;
+  const detail = error?.body?.detail ?? error?.detail;
+  const items = Array.isArray(detail) ? detail : [detail];
+  const messages = [error?.message, error?.error_type, error?.body?.message, error?.body?.error_type, error?.body?.error,
+    ...items.flatMap(item => typeof item === "string" ? [item] : [item?.msg, item?.type, item?.message])];
+  return messages.some(value => {
+    if (typeof value !== "string") return false;
+    const message = value.replace(/[_-]/g, " ");
+    if (/content (?:policy|checker)|moderation|safety checker/i.test(message)) return false;
+    const sizeField = /image|file|payload|resolution|dimension|width|height|pixel|size|\b(?:MB|MiB|MP)\b/i;
+    const overLimit = /too (?:large|big|high|many pixels)|exceed|larger than|must be (?:less|smaller|at most)|maximum allowed/i;
+    return (sizeField.test(message) && overLimit.test(message)) ||
+      /(?:maximum|max) (?:input )?(?:pixels|megapixels|image size|file size|resolution|dimensions)|(?:size|resolution|dimension) limit/i.test(message);
+  });
+}
+
+async function upscaleWithEsrgan(upscaleInputUrl, upscaleScale, model, projectId) {
+  if (!process.env.FAL_KEY) throw new Error("FAL_KEY is missing in environment variables.");
+  const { fal } = await import("@fal-ai/client");
+
+  logger.info("[API Step 2] Upscaling with fal-ai/esrgan", {
+    model,
+    scale: upscaleScale,
+  });
+
+  const upscalerResult = await fal.subscribe("fal-ai/esrgan", {
+    input: {
+      image_url: upscaleInputUrl,
+      scale: upscaleScale,
+      model,
+      tile: 400,
+      face: false,
+      output_format: "png",
+    },
+    logs: true,
+    abortSignal: AbortSignal.timeout(70_000),
+    onQueueUpdate: (update) => {
+      if (update.status === "IN_PROGRESS") {
+        logger.debug("[API Step 2] Provider progress", { status: update.status });
+      }
+    },
+  });
+
+  logger.debug("[ESRGAN response]", { hasImage: Boolean(upscalerResult?.data?.image || upscalerResult?.data?.image_url) });
+
+  const upscaledUrl = upscalerResult?.data?.image?.url || upscalerResult?.data?.image_url;
+  if (!upscaledUrl) {
+    throw Object.assign(new Error("ESRGAN did not return an image."), { body: upscalerResult?.data });
+  }
+
+  const upscaledMimeType = upscalerResult?.data?.image?.content_type || "image/jpeg";
+
+  // Persist the provider result before returning. The previous flow sent the
+  // temporary fal URL back to the browser, which then called /api/save-asset
+  // to download the same large PNG in a separate 60s request. That second
+  // request had only a 15s provider fetch window and regularly failed after
+  // the expensive upscale had already completed.
+  logger.info("[API Step 2] Persisting upscale to R2", { projectId });
+  const { response: upscaledResponse, buffer: upscaledBuffer } = await fetchWithSSRFProtection(upscaledUrl, {
+    allowedHosts: getAllowedProviderHosts(),
+    maxBytes: DEFAULT_MAX_UPSCALED_IMAGE_BYTES,
+    timeoutMs: 30_000,
+    allowedContentTypes: [
+      'image/',
+      'application/octet-stream',
+      'binary/octet-stream',
+      'application/binary',
+    ],
+  });
+  if (!upscaledResponse.ok) {
+    throw Object.assign(new Error("Upscale provider download failed"), { status: upscaledResponse.status });
+  }
+  return { upscaledResponse, upscaledBuffer, upscaledMimeType };
 }
 
 function isAiProviderError(error) {
@@ -64,7 +142,7 @@ function getClientTraceError(error, didRefund, refundPending = false) {
       status: 422,
       body: {
         error: "The AI provider's automated content check stopped this generation. Your workspace is still available."
-          + (didRefund ? " The Claw used for this attempt has been refunded." : refundPending ? " Your Claw refund is pending." : "")
+          + (didRefund ? " The charge for this attempt has been refunded." : refundPending ? " Your Claw refund is pending." : "")
           + (error.garmentContentBlock
             ? " Try a different source image or contact support if you believe this was flagged in error."
             : " If this seems incorrect, you can retry manually. The same image may still be declined; contact support if it continues.")
@@ -82,7 +160,7 @@ function getClientTraceError(error, didRefund, refundPending = false) {
       status: 503,
       body: {
         error: "The AI provider couldn't complete this request right now. Your workspace is still available."
-          + (didRefund ? " The Claw used for this attempt has been refunded." : "")
+          + (didRefund ? " The charge for this attempt has been refunded." : "")
           + " Please wait a moment before trying again.",
         code: AI_PROVIDER_UNAVAILABLE,
         refunded: didRefund,
@@ -108,6 +186,7 @@ export async function runTrace(request, trustedOwnerId) {
   let usedIdempotentBilling = false;
   let stepOnePersisted = false;
   let garmentModerationCode;
+  let chargeAmount = 1;
   try {
     // ─── Auth: verify caller identity server-side ─────────────────────────────
     let user = { id: trustedOwnerId };
@@ -170,6 +249,14 @@ export async function runTrace(request, trustedOwnerId) {
       return NextResponse.json({ error: "Project has no owner. Please re-upload your image." }, { status: 403 });
     }
 
+    const { resolution = "1K" } = body;
+    if (step === 1 && project.trace_type === "mockup") {
+      if (typeof resolution !== "string" || !Object.hasOwn(GARMENT_CLAWS, resolution)) {
+        return NextResponse.json({ error: "Choose 1K, 2K or 4K for Garment Extract.", charged: false }, { status: 400 });
+      }
+      chargeAmount = GARMENT_CLAWS[resolution];
+    }
+
     if (step === 1 && !isAiGenerationConfigured()) {
       logger.error("[Trace] AI provider is not configured; refusing to charge", { projectId, userId });
       return NextResponse.json({
@@ -217,7 +304,7 @@ export async function runTrace(request, trustedOwnerId) {
     }
 
     const extraction = step === 1 ? buildFlatTraceRequest({
-      traceType: project.trace_type, aiPrompt: project.ai_prompt, sourceUrl, metadata: sourceMetadata,
+      traceType: project.trace_type, aiPrompt: project.ai_prompt, sourceUrl, metadata: sourceMetadata, resolution,
     }) : null;
     const diagnostics = extraction && getTraceRequestDiagnostics({ ...extraction, sourceBuffer: rawSourceBuffer });
     if (extraction && project.trace_type === "mockup") {
@@ -239,9 +326,11 @@ export async function runTrace(request, trustedOwnerId) {
         operation: "trace",
         requestKey,
         chargeAction: "Extract & Vectorize",
+        chargeAmount,
       });
 
-      if (idempotentClaim.mode === "error") {
+      // Legacy refunds only cover one Claw. Require an amount-tracked attempt for HD.
+      if (idempotentClaim.mode === "error" || (chargeAmount > 1 && idempotentClaim.mode !== "idempotent")) {
         return NextResponse.json({
           error: "Billing verification failed. No retry charge was attempted.",
           code: "BILLING_VERIFICATION_FAILED",
@@ -263,7 +352,8 @@ export async function runTrace(request, trustedOwnerId) {
           }
           if (idempotentClaim.attempt_status === "processing") {
             const prior = garmentModerationCode && (await adminSupabase.from("generation_attempts")
-              .select("error_code,provider_request_id").eq("id", generationAttemptId).eq("user_id", userId).maybeSingle()).data;
+              .select("error_code,provider_request_id,charge_amount").eq("id", generationAttemptId).eq("user_id", userId).maybeSingle()).data;
+            if (prior?.charge_amount) chargeAmount = prior.charge_amount;
             if (isGarmentTraceModeration(prior?.error_code)) {
               // A replay settles the prior request only. A new crop has not
               // been reviewed by the provider and must not inherit its block.
@@ -291,7 +381,8 @@ export async function runTrace(request, trustedOwnerId) {
                 errorCode: 'INTERRUPTED_GENERATION',
               });
               return NextResponse.json({
-                error: "The interrupted generation was closed. Your claw was restored; please start again.",
+                error: "The interrupted generation was closed. Please check your Claw balance before starting again.",
+                refundedClaws: chargeAmount,
                 code: "GENERATION_ATTEMPT_CLOSED",
                 refunded: refund?.status === 'refunded' || refund?.status === 'already_refunded',
               }, { status: 409 });
@@ -307,7 +398,7 @@ export async function runTrace(request, trustedOwnerId) {
           }, { status: 409 });
         }
         if (idempotentClaim.status === "insufficient_credits") {
-          return NextResponse.json({ error: "INSUFFICIENT_CREDITS" }, { status: 403 });
+          return NextResponse.json({ error: "INSUFFICIENT_CREDITS", creditsRemaining: idempotentClaim.credits_remaining }, { status: 403 });
         }
         if (idempotentClaim.status !== "charged") {
           return NextResponse.json({ error: "Billing error. Please try again." }, { status: 500 });
@@ -369,7 +460,7 @@ export async function runTrace(request, trustedOwnerId) {
         // function mid-flight the catch block never runs — so the user is
         // charged with no server-side refund. Bound it with headroom for the
         // download, resize and R2 upload that still have to happen after this.
-        const FAL_BUDGET_MS = 85_000;
+        const FAL_BUDGET_MS = chargeAmount > 1 ? 180_000 : 85_000;
         logger.info("[fal.ai] Request diagnostics", { projectId, ...diagnostics });
         const result = await fal.subscribe(flatExtractionModel, {
             input: providerInput,
@@ -389,7 +480,7 @@ export async function runTrace(request, trustedOwnerId) {
           throw new Error("fal.ai did not return a valid image URL.");
         }
 
-        ({ generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(result.data.images[0], metadata, project.trace_type));
+        ({ generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(result.data.images[0], metadata, project.trace_type, providerInput.resolution));
         geminiThinking = `Generated via fal.ai ${flatExtractionModel}`;
 
       } catch (err) {
@@ -482,6 +573,22 @@ export async function runTrace(request, trustedOwnerId) {
       const UPSCALE_MAX_SCALE = 8;
       let upscaleScale = UPSCALE_MAX_SCALE;
       let stepOneBuffer = null;
+      const garment = project.trace_type === "mockup";
+      let nativeMime;
+      // Step 3 and retries read upscaled_image_url. Point it to the already
+      // owned extract without copying or recompressing the original pixels.
+      async function retainExtract(reason) {
+        const { error } = await guardArtworkRevision(adminSupabase.from("projects")
+          .update({ upscaled_image_url: project.generated_image_url, zip_url: null, zip_signature: null, zip_generated_at: null })
+          .eq("id", projectId).eq("user_id", user.id)
+          .eq("generated_image_url", project.generated_image_url), project).select("id").single();
+        if (error) throw new Error("Could not save the original resolution for SVG. Reopen the project to resume.");
+        logger.info("[API Step 2] Retained garment extract", { projectId, reason });
+        return NextResponse.json({
+          success: true, step: 2, persisted: true, processingMode: "native", reason,
+          fileUrl: project.generated_image_url, mimeType: nativeMime,
+        });
+      }
       try {
         const sharp = (await import('sharp')).default;
         const fetchedStepOne = await fetchWithSSRFProtection(upscaleInputUrl, {
@@ -495,6 +602,13 @@ export async function runTrace(request, trustedOwnerId) {
         const stepOneMeta = await sharp(stepOneBuffer).metadata();
         const longestEdge = Math.max(stepOneMeta.width || 0, stepOneMeta.height || 0);
         const area = (stepOneMeta.width || 0) * (stepOneMeta.height || 0);
+        if (garment) {
+          if (!fetchedStepOne.response.ok || !area) throw new Error("Unreadable saved extraction");
+          nativeMime = `image/${stepOneMeta.format || "png"}`;
+          if (longestEdge >= vectorInputLimit(body.svgEngine)) return retainExtract("resolution-sufficient");
+          // Local transfer budget, independent of provider-side limits.
+          if (stepOneBuffer.length > DEFAULT_MAX_IMAGE_BYTES) return retainExtract("large-input");
+        }
         if (longestEdge > 0 && area > 0) {
           const byEdge = UPSCALE_TARGET_EDGE / longestEdge;
           const byArea = Math.sqrt(UPSCALE_TARGET_PIXELS / area);
@@ -506,7 +620,7 @@ export async function runTrace(request, trustedOwnerId) {
           upscaleScale,
         });
       } catch (sizeErr) {
-        if (project.trace_type === "logo" || project.trace_type === "pattern") {
+        if (garment || project.trace_type === "logo" || project.trace_type === "pattern") {
           throw new Error(`Could not prepare the preserved artwork for upscale: ${sizeErr.message}`);
         }
         upscaleScale = 2;
@@ -560,62 +674,14 @@ export async function runTrace(request, trustedOwnerId) {
         });
       }
 
-      if (!process.env.FAL_KEY) throw new Error("FAL_KEY is missing in environment variables.");
-      const { fal } = await import("@fal-ai/client");
-
-      logger.info("[API Step 2] Upscaling with fal-ai/esrgan", {
-        model: UPSCALE_MODEL,
-        scale: upscaleScale,
-      });
-
-      const upscalerResult = await fal.subscribe("fal-ai/esrgan", {
-        input: {
-          image_url: upscaleInputUrl,
-          scale: upscaleScale,
-          model: UPSCALE_MODEL,
-          tile: 400,
-          face: false,
-          output_format: "png",
-        },
-        logs: true,
-        abortSignal: AbortSignal.timeout(70_000),
-        onQueueUpdate: (update) => {
-          if (update.status === "IN_PROGRESS") {
-            logger.debug("[API Step 2] Provider progress", { status: update.status });
-          }
-        },
-      });
-
-      logger.debug("[ESRGAN response]", { hasImage: Boolean(upscalerResult?.data?.image || upscalerResult?.data?.image_url) });
-
-      const upscaledUrl = upscalerResult?.data?.image?.url || upscalerResult?.data?.image_url;
-      if (!upscaledUrl) {
-        throw new Error("fal-ai/esrgan did not return a valid image URL. Response: " + JSON.stringify(upscalerResult));
+      let upscale;
+      try {
+        upscale = await upscaleWithEsrgan(upscaleInputUrl, upscaleScale, UPSCALE_MODEL, projectId);
+      } catch (error) {
+        if (garment && isUpscaleSizeLimit(error)) return retainExtract("upscale-size-limit");
+        throw error;
       }
-
-      const upscaledMimeType = upscalerResult?.data?.image?.content_type || "image/jpeg";
-
-      // Persist the provider result before returning. The previous flow sent the
-      // temporary fal URL back to the browser, which then called /api/save-asset
-      // to download the same large PNG in a separate 60s request. That second
-      // request had only a 15s provider fetch window and regularly failed after
-      // the expensive upscale had already completed.
-      logger.info("[API Step 2] Persisting upscale to R2", { projectId });
-      const { response: upscaledResponse, buffer: upscaledBuffer } = await fetchWithSSRFProtection(upscaledUrl, {
-        allowedHosts: getAllowedProviderHosts(),
-        maxBytes: DEFAULT_MAX_UPSCALED_IMAGE_BYTES,
-        timeoutMs: 30_000,
-        allowedContentTypes: [
-          'image/',
-          'application/octet-stream',
-          'binary/octet-stream',
-          'application/binary',
-        ],
-      });
-      if (!upscaledResponse.ok) {
-        throw new Error(`Upscale provider download failed with ${upscaledResponse.status}`);
-      }
-
+      const { upscaledResponse, upscaledBuffer, upscaledMimeType } = upscale;
       const responseMimeType = upscaledResponse.headers.get('content-type')?.split(';')[0] || '';
       const persistedMimeType = responseMimeType.startsWith('image/')
         ? responseMimeType
@@ -760,6 +826,7 @@ export async function runTrace(request, trustedOwnerId) {
     // problems as a plain "Forbidden"; classify that as an operational outage
     // and keep the user's project recoverable/refundable.
     const clientError = getClientTraceError(error, didRefund, Boolean(chargedAttemptFailed && error?.garmentContentBlock && !didRefund));
+    if (didRefund && chargedAttemptFailed) clientError.body.refundedClaws = chargeAmount;
     return NextResponse.json(clientError.body, { status: clientError.status });
   }
 }

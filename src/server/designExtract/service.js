@@ -18,6 +18,7 @@ import { advanceGuidedFillJob, hasRecoverableBackground, interruptedCutoutError,
 import { advanceAutomaticMasks, findAutomaticTargets, prepareAutomaticMask, renderWhiteElement, wholeArtworkTarget } from "./automaticSeparation";
 import { advanceProductionLayers, isProductionSeparation } from "./productionLayers";
 import { canAutoAcceptNanoLayers, nanoColumnGuide, nanoElementInput, splitNanoElements } from "./nanoElements";
+import { DECOMPOSITION_MODEL, decompositionFiles, decodeDecompositionLayer, orderDecompositionLayers, canRestoreDecomposition } from "./layerDecomposition";
 import { advanceEnhancement, enhancementResult } from "./enhancement";
 import { maskAsset, selectVariant } from "@/lib/designExtractVariants";
 import { renderMask, maskedLayer } from "./mask";
@@ -286,7 +287,13 @@ export async function startOperation(project, body) {
   }
   // Upscaling is an explicit layer action. Historical jobs retain their saved
   // enhancement setting; new reconstruction requests incur no automatic upscale.
-  const record = { project_id: project.id, user_id: project.user_id, base_revision: project.revision, idempotency_key: idempotencyKey, kind, layer_id: layerId || null, input: refine ? { image_url: project.source_url } : kind === "segment" ? input : { ...input, _desaynclaw: { enhanceLayers: 0, maskExtraction: 1, ...(pilot && { qualityPilot: true }), ...(reviewCutouts && { reviewCutouts: true }), ...(automatic && { autoSeparation: true, whiteElements: true, nanoElements: true }) } }, model };
+  const record = {
+    project_id: project.id, user_id: project.user_id, base_revision: project.revision,
+    idempotency_key: idempotencyKey, kind, layer_id: layerId || null, model,
+    input: refine ? { image_url: project.source_url } : kind === "segment" ? input
+      : automatic ? { image_url: project.source_url, _desaynclaw: { autoSeparation: true, whiteElements: true, nanoElements: true } }
+      : { ...input, _desaynclaw: { enhanceLayers: 0, maskExtraction: 1, ...(pilot && { qualityPilot: true }), ...(reviewCutouts && { reviewCutouts: true }) } },
+  };
   if (paid && (body.priceVersion !== DESIGN_EXTRACT_PRICE_VERSION || body.acknowledgedClaws !== designExtractPrice(kind))) fail("Pricing changed. Refresh the workspace to review the current Claw price.", 409);
   requirePrivateDesignStorage();
   const processor = productionNano ? "legacy" : refine || automatic || guided || pilot || reviewCutouts ? "local" : designProcessingDriver();
@@ -343,7 +350,7 @@ async function dispatchLocalMaskJob(project, job) {
       const sourceUrl = columns ? await uploadToR2(columns.guide, `${prefix(project)}${job.id}/nano-guide.png`, "image/png") : job.input.image_url;
       providerInput = nanoElementInput(await designAssetUrl(sourceUrl, 3600), layout, project.manifest.width / project.manifest.height);
       next = checked(await updateJob(claimed, { model: REFINE_MODEL,
-        input: { ...job.input, _desaynclaw: { ...job.input._desaynclaw, nanoLayout: layout, nanoBackdropExpected: true,
+        input: { ...job.input, _desaynclaw: { ...job.input._desaynclaw, whiteElements: true, nanoLayout: layout, nanoBackdropExpected: true,
           ...(columns && { nanoBackdrop: columns.backdrop }) } }, updated_at: new Date().toISOString() })
         .eq("status", "submitting").select().single());
     } else if (isAutomaticSeparationJob(job)) {
@@ -496,7 +503,10 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
       // Expose the saving stage and settle assets on the next poll (or cron run).
       return { ...job, status: "saving" };
     }
-    const automatic = isAutomaticSeparationJob(job);
+    // Registered layers use the native placement pipeline below. Old jobs still
+    // need the sheet splitter or the guided mask processor they started with.
+    const decomposition = job.model === DECOMPOSITION_MODEL;
+    const automatic = isAutomaticSeparationJob(job) && !decomposition;
     if (automatic && job.input._desaynclaw.nanoElements) {
       const { data } = await fal.queue.result(job.model, { requestId: job.request_id });
       if (!data?.images?.[0]?.url || data.has_nsfw_concepts?.some(Boolean)) fail("Nano Banana returned no usable graphics.", 422);
@@ -606,16 +616,17 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
     const qualityReview = isQualityReviewJob(job);
     const groupFlatColors = job.model === LAYER_MODEL && job.kind === "extract" && qualityReview;
     const automaticMasks = job.model === LAYER_MODEL || pilot;
-    let images = pilot ? data.masks : automaticMasks ? data.individual_masks : data?.images;
+    let images = decomposition ? decompositionFiles(data) : pilot ? data.masks : automaticMasks ? data.individual_masks : data?.images;
     if (job.kind === "segment") {
       // SAM 3 reports a preview separately from the actual mask assets.
       images = job.input?.box_prompts ? data.masks?.slice(0, 1) : data.image?.url ? [data.image] : data.masks?.slice(0, 1);
     }
-    if (!automatic && !pilot && !groupFlatColors && (!Array.isArray(images) || !images.length || !automaticMasks && images.length > 4)) fail("Provider returned no usable layers", 422);
+    if (!decomposition && !automatic && !pilot && !groupFlatColors && (!Array.isArray(images) || !images.length || !automaticMasks && images.length > 4)) fail("Provider returned no usable layers", 422);
     if (!Array.isArray(images)) images = [];
     const parent = project.manifest.layers.find(layer => layer.id === job.layer_id);
     const sourcePixels = guided || automaticMasks || job.kind === "segment" && job.input?.apply_mask === false ? await readAsset(job.input.image_url) : null;
     const layers = [];
+    const registered = [];
     const warnings = new Set();
     let nativeWidth, nativeHeight;
     const capacity = MAX_LAYERS - project.manifest.layers.length + (job.kind === "split" ? 1 : 0);
@@ -657,10 +668,14 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
       const { index } = output;
       let bytes = output.bytes || await readAsset(output.image.url, true);
       if (sourcePixels && !automaticMasks && !guided) bytes = await applySourceMask(sourcePixels, bytes);
-      const metadata = await sharp(bytes, { limitInputPixels: DESIGN_IMAGE_MAX_PIXELS }).metadata();
-      validateDesignImage(metadata);
-      if (!metadata.hasAlpha) fail("The AI returned a layer without transparency. Your original artwork is unchanged.", 422);
-      const { data: pixels, info } = await sharp(bytes, { limitInputPixels: DESIGN_IMAGE_MAX_PIXELS }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      if (!decomposition) {
+        const metadata = await sharp(bytes, { limitInputPixels: DESIGN_IMAGE_MAX_PIXELS }).metadata();
+        validateDesignImage(metadata);
+        if (!metadata.hasAlpha) fail("The AI returned a layer without transparency. Your original artwork is unchanged.", 422);
+      }
+      const { data: pixels, info, opaque } = decomposition
+        ? await decodeDecompositionLayer(bytes, index, nativeWidth, nativeHeight)
+        : await sharp(bytes, { limitInputPixels: DESIGN_IMAGE_MAX_PIXELS }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
       if (index === 0) { nativeWidth = info.width; nativeHeight = info.height; }
       const automaticParts = !automaticMasks && job.kind !== "segment" && job.input?._desaynclaw?.separateElements === 1;
       const partLimit = automaticParts ? Math.max(1, Math.min(8, capacity - layers.length - (images.length - index - 1))) : 1;
@@ -673,7 +688,8 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
         const assetId = automaticParts ? `${index}-${partIndex++}` : String(index);
         const url = await uploadToR2(trimmed, `${prefix(project)}${job.id}/${assetId}.png`, "image/png");
         const full = part.separated ? await sharp(trimmed).extend({ left, top, right: info.width - left - width, bottom: info.height - top - height, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer() : bytes;
-        const maskBaseUrl = await uploadToR2(full, `${prefix(project)}${job.id}/base-${assetId}.png`, "image/png");
+        const maskBaseUrl = decomposition && width === info.width && height === info.height
+          ? url : await uploadToR2(full, `${prefix(project)}${job.id}/base-${assetId}.png`, "image/png");
         const sx = (parent?.width || project.manifest.width) / info.width;
         const sy = (parent?.height || project.manifest.height) / info.height;
         // Keep native output pixels; preserve original canvas alignment through scale.
@@ -685,23 +701,34 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
         const offsetY = ((parent?.height || project.manifest.height) - info.height * scale) / 2;
         const placement = parent?.composition || { x: 0, y: 0, scale: 1 };
         const composition = { x: placement.x + (offsetX + left * scale) * placement.scale, y: placement.y + (offsetY + top * scale) * placement.scale, scale: scale * placement.scale };
-        layers.push({ id: `${job.id}-${assetId}`, url, maskBaseUrl, maskSourceUrl: sourcePixels && (!automaticMasks || qualityReview) ? job.input.image_url : maskBaseUrl, name: automaticMasks || guided ? output.name : sourcePixels ? "Original artwork cutout" : automaticParts ? `Element ${layers.length + 1}` : `Layer ${index + 1}`, extractionMethod: sourcePixels ? "source-pixels" : "ai-reconstruction", width, height, nativeFrame: { width: info.width, height: info.height, left, top }, visible: true, locked: false, composition, layout: { x: 300 + index % 4 * 260, y: Math.floor(index / 4) * 300, scale: Math.min(220 / width, 250 / height, 1) },
+        const name = automaticMasks || guided ? output.name : sourcePixels ? "Original artwork cutout" : automaticParts ? `Element ${layers.length + 1}` : `Layer ${index + 1}`;
+        const layer = { id: `${job.id}-${assetId}`, url, maskBaseUrl, maskSourceUrl: sourcePixels && (!automaticMasks || qualityReview) ? job.input.image_url : maskBaseUrl, name, extractionMethod: sourcePixels ? "source-pixels" : "ai-reconstruction", width, height, nativeFrame: { width: info.width, height: info.height, left, top }, visible: true, locked: false, composition, layout: { x: 300 + index % 4 * 260, y: Math.floor(index / 4) * 300, scale: Math.min(220 / width, 250 / height, 1) },
           ...(output.guidedElement && { guidedElement: true, guidedMaskUrl: maskBaseUrl }),
           ...(qualityReview && (output.candidate ? { ...(pilot && { needsReview: output.candidate.needsReview }) } : { remainder: true })),
-        });
+        };
+        if (decomposition) registered.push({ index, opaque, layer });
+        else layers.push(layer);
       }
     }
+    if (decomposition) layers.push(...orderDecompositionLayers(registered, warnings));
     if (!layers.length && automatic) fail("No complete graphics could be separated from this artwork.", 422);
     if (!layers.length || pilot && layers.every(layer => layer.remainder)) fail("No visible elements returned. Use Manual cutout to select artwork.", 422);
-    if (recordedOnly) warnings.add("Restored cutouts from fal. A filled background was never saved for this request.");
+    if (recordedOnly && !decomposition) warnings.add("Restored cutouts from fal. A filled background was never saved for this request.");
     const result = { layers: arrangeOverview(layers, project.manifest), nativeWidth, nativeHeight, warnings: [...warnings],
       ...((pilot || automatic) && { missing }),
       ...(groupedByColor && { groupedByColor }),
       ...(guided && { replaceGuidedBackground: true }),
-      ...(automatic && { replaceExtraction: true }),
+      ...((automatic || decomposition) && { replaceExtraction: true }),
     };
     if (recordedOnly) {
       const patch = { status: "ready", result, error: null, updated_at: new Date().toISOString() };
+      if (decomposition) {
+        const restored = await updateJob(job, patch).eq("status", "failed").eq("error", job.error)
+          .eq("request_id", job.request_id).eq("base_revision", project.revision).select().maybeSingle();
+        if (restored.error?.code === "23505") fail("Finish the active extraction before restoring this result.", 409);
+        if (!checked(restored)) fail("The recorded extraction changed. Reopen the project before restoring.", 409);
+        return acceptRecoveredOperation(project, restored.data);
+      }
       let ready = await updateJob(job, { ...patch, processor: "local" })
         .eq("status", "failed").eq("error", interruptedCutoutError).select().maybeSingle();
       const oldProcessorConstraint = ready.error?.code === "23514" && ready.error.message?.includes("design_extract_jobs_processor_check");
@@ -729,6 +756,9 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
       return checked(await db.from("design_extract_jobs").select("*").eq("id", job.id).single());
     }
     const ready = checked(await updateJob(job, { status: "ready", result, updated_at: new Date().toISOString() }).in("status", ["queued", "processing", "saving"]).select().maybeSingle());
+    if (decomposition && Number.isFinite(data.usage?.cost)) {
+      console.info("[Design Extract] Layer decomposition list price", { jobId: job.id, costUsd: data.usage.cost });
+    }
     console.info("[Design Extract] Provider operation", { jobId: job.id, model: job.model, requestId: job.request_id, outputCount: layers.length, durationMs: Date.now() - Date.parse(job.created_at) });
     return ready || checked(await db.from("design_extract_jobs").select("*").eq("id", job.id).single());
   } catch (error) {
@@ -744,6 +774,9 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
 export async function recoverOperation(project, jobId) {
   const job = checked(await db.from("design_extract_jobs").select("*").eq("id", jobId).eq("project_id", project.id).eq("user_id", project.user_id).eq("status", "failed").maybeSingle());
   if (job?.kind === "refine") fail("Start a new refinement to try again.", 409);
+  if (canRestoreDecomposition(job, project)) {
+    return withDesignImageWork(() => advanceOperation(project, job, { recordedOnly: true }));
+  }
   const restoreCutouts = guidedModeAvailable() && canRestoreRecordedCutouts(job);
   if (job?.billing_state === "refunded" && !restoreCutouts) fail("This operation was refunded. Start a new extraction to continue.", 409);
   if (!job?.request_id) fail("No existing provider result is available to recover.", 404);
@@ -798,6 +831,7 @@ export async function snapshot(project, advance = false) {
     return snapshot(await ownedProject(project.id, project.user_id));
   }
   const guidedCutouts = guidedModeAvailable();
+  if (canRestoreDecomposition(job, project)) job = { ...job, recordedDecompositionJobId: job.id };
   if (guidedCutouts && job?.status === "failed" && job.error === interruptedCutoutError &&
       (isAutomaticSeparationJob(job) || guidedCutout(job))) {
     if (project.manifest.layers.some(layer => layer.filledGuidedBackground) && job.base_revision !== project.revision) {

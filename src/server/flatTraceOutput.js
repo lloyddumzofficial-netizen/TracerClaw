@@ -3,7 +3,7 @@ import { fetchWithSSRFProtection, getAllowedProviderHosts } from "@/lib/ssrf";
 import { getFlatExtractMaxBytes } from "@/lib/traceAssetLimits";
 import { logger } from "@/lib/logger";
 
-export async function prepareFlatTraceOutput(image, metadata, traceType) {
+export async function prepareFlatTraceOutput(image, metadata, traceType, resolution) {
   const outputUrl = image.url;
   const { response: imgRes, buffer: generatedBuffer } = await fetchWithSSRFProtection(outputUrl, {
     allowedHosts: getAllowedProviderHosts(),
@@ -39,7 +39,7 @@ export async function prepareFlatTraceOutput(image, metadata, traceType) {
         let targetH = Math.round(Math.sqrt(genArea / sourceRatio));
         let targetW = Math.round(targetH * sourceRatio);
 
-        const MAX_EDGE = 4096;
+        const MAX_EDGE = traceType === "mockup" && resolution === "4K" ? 8192 : 4096;
         const longest = Math.max(targetW, targetH);
         if (longest > MAX_EDGE) {
           const shrink = MAX_EDGE / longest;

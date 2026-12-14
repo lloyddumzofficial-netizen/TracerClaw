@@ -29,32 +29,65 @@
   z-index: 1;
   bottom: 14px;
   width: min(400px, calc(100% - 24px));
-  padding: 11px 14px;
+  padding: 12px 15px;
   border-radius: 10px;
   border: 2px solid #333333;
   background: #111315;
+  box-shadow: 0 6px 22px rgb(11 11 11 / 32%);
   color: #F4F4F1;
   font-size: 12px;
   pointer-events: none;
 }
-.timer, .timeline ol, .timeline li {
+.timer, .timer strong, .time, .stageName {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
 }
-.timer span { color: #929591; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.timeline ol { list-style: none; padding: 9px 0 0; margin: 9px 0 0; border-top: 1px solid #333333; }
-.timeline li { font-size: 11px; font-weight: 600; color: #929591; }
+.timer { justify-content: space-between; }
+.timer strong { font-size: 13px; gap: 9px; }
+.time { color: #929591; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.signal { display: flex; align-items: center; gap: 2px; height: 14px; }
+.signal i { width: 3px; height: 9px; background: #FFD700; border-radius: 2px; }
+.signal i:nth-child(2) { height: 14px; animation-delay: -300ms; }
+.signal i:last-child { height: 7px; animation-delay: -600ms; }
+.timeline ol {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  list-style: none;
+  gap: 6px;
+  padding: 0;
+  margin: 11px 0 0;
+}
+.timeline li { font-size: 11px; line-height: 15px; font-weight: 600; color: #929591; }
 .timeline li[data-done="true"], .timeline li[aria-current] { color: #F4F4F1; }
-.timeline i { width: 8px; height: 8px; border: 2px solid currentColor; border-radius: 50%; }
-.timeline li[aria-current] i { background: #FFD700; border-color: #FFD700; }
+.stageName { justify-content: center; gap: 4px; text-align: center; }
+.stageName svg { flex-shrink: 0; }
+.track { display: block; height: 3px; border-radius: 2px; margin-bottom: 7px; background: #333333; overflow: hidden; }
+.timeline li[data-done="true"] .track { background: #929591; }
+.timeline li[aria-current] .track { background: #FFD700; }
+@media (prefers-reduced-motion: no-preference) {
+  .signal i { animation: signalPulse 900ms ease-in-out infinite alternate; }
+  .timeline li[aria-current] .track::after {
+    content: "";
+    display: block;
+    width: 38%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, #F4F4F1, transparent);
+    animation: processingSweep 1.8s ease-in-out infinite;
+  }
+}
+@keyframes signalPulse { to { transform: scaleY(.45); } }
 @container (max-width: 360px) or (max-height: 380px) {
-  .timeline { bottom: 5px; font-size: 11px; padding: 6px 9px; }
-  .timeline ol { display: none; }
+  .timeline { bottom: 5px; padding: 8px 9px; }
+  .timeline ol { margin-top: 6px; }
+  .track { margin-bottom: 4px; }
 }
 @container (max-width: 245px) {
-  .timer span { display: none; }
+  .time, .timeline li:not([aria-current]) .stageName { display: none; }
+  .timeline ol { display: flex; }
+  .timeline li { flex: 1; }
+  .timeline li[aria-current] { flex: 3; }
 }
 
 .indeterminate > i {

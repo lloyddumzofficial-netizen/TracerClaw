@@ -67,7 +67,7 @@ export default function DesignExtract({ projectId }) {
   const [nanoExtraction, setNanoExtraction] = useState(Boolean(seed.current?.nanoExtraction));
   const [acceptedExtraction, setAcceptedExtraction] = useState(Boolean(seed.current?.extractionComplete));
   const [canReconcile, setCanReconcile] = useState(Boolean(seed.current?.canReconcile));
-  const extractsOnWhite = guidedCutouts || nanoExtraction;
+  const automaticExtraction = guidedCutouts || nanoExtraction;
   const [extractionMode, setExtractionMode] = useState("review");
   const [reviewDraft, setReviewDraft] = useState(null);
   const [reviewBackground, setReviewBackground] = useState("dark");
@@ -120,7 +120,7 @@ export default function DesignExtract({ projectId }) {
   const reviewing = job?.status === "ready" && !autoSavingLayers;
   const pilotReview = reviewing && job.qualityReview;
   const showingFailure = job?.status === "failed" && dismissedFailure !== job.id;
-  const recordedRecoveryId = job?.recordedBackgroundJobId || job?.recordedCutoutJobId;
+  const recordedRecoveryId = job?.recordedDecompositionJobId || job?.recordedBackgroundJobId || job?.recordedCutoutJobId;
   const awaitingDispatch = job?.status === "submitting" && (job.preparingPilot || (!job.qualityPilot && !job.guided && (job.billing_state === "held" && job.charge_amount > 0 || job.processor === "workflow") && !job.dispatch_started_at && !job.request_id));
   const recoveryView = showingFailure || job?.status === "submitting" && !awaitingDispatch;
   const previewing = reviewing || autoSavingLayers || job?.status === "saving" && Boolean(job.result?.layers?.length);
@@ -385,7 +385,7 @@ export default function DesignExtract({ projectId }) {
     setLayersPanelPreference(null);
     try {
     await persist(layers);
-    const mode = kind === "extract" ? extractsOnWhite ? "automatic-white" : qualityReview ? extractionMode : undefined : undefined;
+    const mode = kind === "extract" ? automaticExtraction ? "automatic-white" : qualityReview ? extractionMode : undefined : undefined;
     const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ kind, ...(kind === "refine" && { revision: remote.current.revision }), layerId: null, extractionMode: mode, priceVersion: pricing?.priceVersion, acknowledgedClaws: pricing?.mode === "paid" ? pricing.prices[kind] : 0, idempotencyKey: crypto.randomUUID() }) });
     if (Number.isInteger(data.job?.creditsRemaining)) setPricing(current => current ? { ...current, balance: data.job.creditsRemaining } : current);
     if (data.job?.status === "failed") load(await fetchDesignProject(projectId, true));
@@ -635,7 +635,7 @@ export default function DesignExtract({ projectId }) {
     <button className={`${styles.saveAction} ${styles.iconAction}`} aria-label={saving ? "Saving…" : "Save changes"} title="Save changes · Ctrl / ⌘ S" disabled={disabled} aria-busy={saving} onClick={() => saveLayers()}>{saving ? <Loader2 size={14} className={styles.spinner} /> : <Save size={14} />}</button>
     <button disabled={access !== "allowed" || maskEditing || !canvasLayers.length} aria-pressed={compare} onClick={toggleCompare}>Compare</button><button disabled={access !== "allowed"} onClick={detailView}>100% detail</button><span className={styles.toolbarMeta}>{project.manifest.width} × {project.manifest.height} px · {canvasLayers.length} {reviewing ? "layers to review" : "layers"}</span>
     <button type="button" aria-expanded={layersPanelOpen} aria-controls="design-layers" disabled={processing || layersPanelRequired} onClick={() => setLayersPanelPreference(!layersPanelOpen)}><Layers3 solarVariant="duotone" size={15} aria-hidden="true" />Layers</button>
-    {extractsOnWhite && <button aria-label={exporting === "zip" ? "Exporting ZIP…" : "Quick download ZIP"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "zip"} onClick={() => exportFile("zip")}>
+    {automaticExtraction && <button aria-label={exporting === "zip" ? "Exporting ZIP…" : "Quick download ZIP"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "zip"} onClick={() => exportFile("zip")}>
       {exporting === "zip" ? <Loader2 size={16} className={styles.spinner} /> : <Download size={16} />}<span>Download ZIP</span>
     </button>}
     <button className={styles.quickExport} aria-label={exporting === "psd" ? "Exporting PSD…" : "Quick export PSD"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "psd"} title={layers.length ? "Advanced feature · Included" : "Extract and accept layers before exporting a PSD"} onClick={() => exportFile("psd")}>
@@ -744,9 +744,9 @@ export default function DesignExtract({ projectId }) {
             {showStartGuide && <section style={{ left: introWidth + 60, height: introHeight }} className={styles.emptyBoard} ref={startGuide} aria-label={refinedWorkspace ? "Getting started with Design Refined" : "Getting started with Design Extract"}>
               <span className={styles.emptyBoardIcon}><Layers3 solarVariant="duotone" size={22} /></span>
               <span className={styles.eyebrow}>Start with your artwork</span>
-              <h2>{refinedWorkspace ? "Clean up your design" : job?.status === "failed" ? <>Your original<br />is safe.</> : extractsOnWhite ? "Separate your design" : <>One design.<br />Individual elements.</>}</h2>
-              <p>{refinedWorkspace ? "Straighten damaged details and sharpen edges. Compare three versions against your original." : extractsOnWhite ? "Extract reusable graphics on white and a separate background." : "Automatically separate shapes, logos, text artwork, and design elements into transparent image layers."}</p>
-              <span className={styles.startHint}>{refinedWorkspace ? <>Choose <strong>Refine design</strong> to start.</> : extractsOnWhite ? <>Choose <strong>Extract elements</strong> to start.</> : job?.status === "failed" ? "Check the Layers panel for recovery options." : <>Choose <strong>Extract elements</strong> to start. No manual selection needed.</>}</span>
+              <h2>{refinedWorkspace ? "Clean up your design" : job?.status === "failed" ? <>Your original<br />is safe.</> : automaticExtraction ? "Separate your design" : <>One design.<br />Individual elements.</>}</h2>
+              <p>{refinedWorkspace ? "Straighten damaged details and sharpen edges. Compare three versions against your original." : automaticExtraction ? "Separate your artwork into reusable graphics on white and a separate background." : "Automatically separate shapes, logos, text artwork, and design elements into transparent image layers."}</p>
+              <span className={styles.startHint}>{job?.recordedDecompositionJobId ? <>Choose <strong>Restore generated artwork</strong> in Layers.</> : refinedWorkspace ? <>Choose <strong>Refine design</strong> to start.</> : automaticExtraction ? <>Choose <strong>Extract elements</strong> to start.</> : job?.status === "failed" ? "Check the Layers panel for recovery options." : <>Choose <strong>Extract elements</strong> to start. No manual selection needed.</>}</span>
             </section>}
             {compare && <img className={styles.comparisonSource} src={project.source_url} alt="Comparison source" style={{ width: project.manifest.width, height: project.manifest.height, clipPath: `inset(0 ${100 - comparison}% 0 0)` }} />}
             {compare && <span className={styles.comparisonDivider} style={{ left: project.manifest.width * comparison / 100, height: project.manifest.height }} />}
@@ -823,8 +823,8 @@ export default function DesignExtract({ projectId }) {
         {job?.status === "accepted" && job.result?.warnings?.length > 0 && <details className={styles.extractionNote}><ThemedDisclosure>Extraction notes</ThemedDisclosure>{job.result.warnings.map((warning, index) => <p key={index}>{warning.replaceAll("before accepting", "before production")}</p>)}</details>}
         {canReconcile && job?.status === "submitting" && !awaitingDispatch && <section className={styles.properties}><p role="status">Submission needs reconciliation. Find this operation in fal history by its source image and creation time. No automatic resubmission.</p><label>fal request ID<input value={requestId} onChange={event => setRequestId(event.target.value)} /></label><button disabled={busy || !requestId} onClick={() => run(async () => { const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ action: "reconcile", jobId: job.id, requestId }) }); setJob(data.job); })}>Reconnect existing request</button></section>}
         {showingFailure && <section className={styles.failedResult}>
-          <h3>{refinedWorkspace ? "Refinement needs attention" : "Extraction needs attention"}</h3><p role="alert">{job.error}</p>
-          <p>{refinedWorkspace ? job.billing_state === "refunded" ? "2 Claws refunded. Your original is available for another attempt." : "Your original is still available." : job.recordedBackgroundJobId ? "Restore the saved cutouts and background from the existing request." : job.recordedCutoutJobId ? "Restore the completed cutouts for review." : extractionComplete ? "Your saved layers are available." : job.automaticSeparation ? "You can try Extract elements again." : job.guided ? "Use Extract elements to process the artwork." : job.qualityPilot ? "Choose an extraction method and try again." : "Your original artwork is safe. Recover the existing result before starting another extraction."}</p>
+          <h3>{refinedWorkspace ? "Refinement needs attention" : "Extraction needs attention"}</h3><p role="alert">{job.recordedDecompositionJobId ? "Your layers finished processing but were saved in a different order." : job.error}</p>
+          <p>{refinedWorkspace ? job.billing_state === "refunded" ? "2 Claws refunded. Your original is available for another attempt." : "Your original is still available." : job.recordedDecompositionJobId ? "Restore the original result without spending more Claws." : job.recordedBackgroundJobId ? "Restore the saved cutouts and background from the existing request." : job.recordedCutoutJobId ? "Restore the completed cutouts for review." : extractionComplete ? "Your saved layers are available." : job.automaticSeparation ? "You can try Extract elements again." : job.guided ? "Use Extract elements to process the artwork." : job.qualityPilot ? "Choose an extraction method and try again." : "Your original artwork is safe. Recover the existing result before starting another extraction."}</p>
           {!refinedWorkspace && (recordedRecoveryId || !job.guided && !job.qualityPilot && (job.canRecover || job.request_id)) && <button disabled={busy || saving} onClick={() => run(async () => {
             const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ action: "recover", jobId: recordedRecoveryId || job.id }) });
             if (data.project) load(data);

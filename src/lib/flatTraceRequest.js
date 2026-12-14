@@ -11,7 +11,7 @@ const ASPECT_RATIOS = {
   "1:1": 1, "4:5": 4 / 5, "3:4": 3 / 4, "2:3": 2 / 3, "9:16": 9 / 16,
 };
 
-export function buildFlatTraceRequest({ traceType, aiPrompt, sourceUrl, metadata }) {
+export function buildFlatTraceRequest({ traceType, aiPrompt, sourceUrl, metadata, resolution = "1K" }) {
   let aspectRatio = "auto";
   if (traceType !== "logo" && traceType !== "pattern" && metadata?.width && metadata?.height) {
     const sourceRatio = metadata.width / metadata.height;
@@ -29,14 +29,14 @@ export function buildFlatTraceRequest({ traceType, aiPrompt, sourceUrl, metadata
   const tuning = getNanoBananaInputTuning(mode);
   const garment = traceType === "mockup";
   return {
-    model: garment ? "google/nano-banana-2.1/edit" : NANO_BANANA_EDIT_MODEL,
+    model: garment ? "google/nano-banana-3/edit" : NANO_BANANA_EDIT_MODEL,
     input: {
       image_urls: [sourceUrl],
       prompt: buildNanoBananaPrompt(mode),
       system_prompt: buildNanoBananaSystemPrompt(mode),
       aspect_ratio: aspectRatio,
       ...tuning,
-      ...(garment && { resolution: "1K" }),
+      ...(garment && { resolution }),
     },
   };
 }

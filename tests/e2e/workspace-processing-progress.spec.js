@@ -24,7 +24,7 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
   await page.route("**/api/design-extract?scope=access", route => route.fulfill({ json: { enabled: true, refinement: true } }));
   await page.route("**/rest/v1/**", route => route.fulfill({ json: route.request().url().includes("/projects")
-    ? { id: "progress-test", name: "Progress test", trace_type: "standard", original_image_url: "https://progress.test/crop_source.svg", generated_image_url: null }
+    ? { id: "progress-test", name: "Progress test", trace_type: "mockup", original_image_url: "https://progress.test/crop_source.svg", generated_image_url: null }
     : { credits: 10 } }));
   await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/svg+xml", body: source }));
   await page.route("**/progress.test/**", route => route.fulfill({ contentType: "image/svg+xml", body: source }));
@@ -34,7 +34,8 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await page.route("**/api/trace", async route => {
     const step = route.request().postDataJSON().step;
     await stages[step - 1];
-    await route.fulfill({ json: { persisted: true, fileUrl: `https://progress.test/step-${step}.svg`, mimeType: "image/png" } });
+    await route.fulfill({ json: { persisted: true, fileUrl: "https://progress.test/step-1.svg", mimeType: "image/png",
+      ...(step === 2 && { processingMode: "native", reason: "upscale-size-limit" }) } });
   });
   await page.route("**/api/trace-step3", async route => {
     await stages[2];
@@ -54,20 +55,35 @@ test("garment progress waits for actual stage results and shows elapsed time", a
     await page.setViewportSize({ width: 1440, height });
     await expect.poll(() => settings.evaluate(panel => {
       const region = panel.querySelector(".pp-scroll-region");
+      const colors = panel.querySelector("#trace-color-detail").getBoundingClientRect();
+      const resolution = panel.querySelector("[role=radiogroup]")?.getBoundingClientRect();
       const { top, bottom, left, right } = region.getBoundingClientRect();
-      const items = [...region.querySelectorAll("button, select, aside, dl")];
+      const items = [...region.querySelectorAll("button, select, aside, dl, [role=radiogroup], [role=radiogroup] label")];
       const outside = items.filter(item => {
         const rect = item.getBoundingClientRect();
         return !rect.height || rect.top < top - 1 || rect.bottom > bottom + 1 ||
           rect.left < left - 1 || rect.right > right + 1 || item.scrollWidth > item.clientWidth + 1;
       }).map(item => item.textContent.trim());
+      if (resolution && (colors.bottom > resolution.top || Math.abs(colors.width - resolution.width) > 1)) outside.push("Stacked settings");
       return { overflow: Math.max(0, region.scrollHeight - region.clientHeight - 1), outside };
     }), { message: `Keep Complete Design controls fit at ${height}px` }).toEqual({ overflow: 0, outside: [] });
   };
+  const resolution = page.getByRole("radiogroup", { name: "Resolution" });
+  await expect(resolution.getByRole("radio", { name: "1K, 1 Claw" })).toBeChecked();
+  await resolution.getByRole("radio", { name: "2K, 2 Claws" }).check();
+  await expect(page.getByRole("button", { name: /Run Auto-Trace.*2 Claws/ })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(resolution.getByRole("radio", { name: "4K, 2 Claws" })).toBeChecked();
+  await page.getByRole("button", { name: /Precision SVG/ }).click();
+  await expect(page.getByRole("button", { name: /Run Auto-Trace.*3 Claws/ })).toBeVisible();
+  await page.getByRole("button", { name: /Standard SVG/ }).click();
+  await expect(page.getByRole("button", { name: /Run Auto-Trace.*2 Claws/ })).toBeVisible();
   for (const height of [960, 920, 850, 768, 720, 680, 600]) await verifySidebar(height);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(page.getByRole("complementary", { name: "Before printing" })).toHaveCount(0);
+  const request = page.waitForRequest("**/api/trace");
   await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
+  expect((await request).postDataJSON()).toMatchObject({ step: 1, resolution: "4K" });
   const steps = page.getByRole("list", { name: "Trace progress" });
   const active = steps.locator('[aria-current="step"]');
   const bar = page.getByRole("progressbar");
@@ -84,7 +100,8 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await expect(active).toHaveText("Vector SVG");
   await expect(steps.locator('[data-done="true"]')).toHaveCount(2);
   const vectorTab = page.getByRole("button", { name: "3. VECTOR SVG", exact: true });
-  const hdTab = page.getByRole("button", { name: "2. HD UPSCALE", exact: true });
+  await expect(steps).toContainText("Native size");
+  const hdTab = page.getByRole("button", { name: "2. NATIVE SIZE", exact: true });
   await expect(vectorTab).toHaveAttribute("aria-pressed", "true");
   await expect(bar).not.toHaveAttribute("aria-valuenow");
   await page.clock.fastForward(300000);
@@ -92,7 +109,7 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   releases[2]();
   await expect(bar).toHaveCount(0);
   await expect(hdTab).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("img", { name: "Output", exact: true })).toHaveAttribute("src", /step-2\.svg$/);
+  await expect(page.getByRole("img", { name: "Output", exact: true })).toHaveAttribute("src", /step-1\.svg$/);
   await expect(page.getByRole("button", { name: "Close comparison", exact: true })).toHaveCount(0);
   await vectorTab.click();
   await expect(vectorTab).toHaveAttribute("aria-pressed", "true");

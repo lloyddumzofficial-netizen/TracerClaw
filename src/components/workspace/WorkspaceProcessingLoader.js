@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircleIcon as CheckCircle2 } from "@/components/icons";
+import { CheckCircleIcon as CheckCircle2, TimerIcon } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import { ArtworkProgressOverlay } from "@/features/design-extract/ExtractionProgress";
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
@@ -28,14 +28,20 @@ export default function WorkspaceProcessingLoader({
         </div>
         <div className={styles.timeline}>
           <div className={styles.timer}>
-            <strong role="status">{stage} · {label}</strong>
-            <span>{formatElapsedTime(elapsed)} elapsed</span>
+            <strong role="status" aria-label={`${stage} · ${label}`}>
+              <span className={styles.signal} aria-hidden="true"><i /><i /><i /></span>
+              {stage}
+            </strong>
+            <span className={styles.time}><TimerIcon size={14} aria-hidden="true" />{formatElapsedTime(elapsed)} elapsed</span>
           </div>
           <ol aria-label="Trace progress">
             {stageLabels.map((name, index) => (
               <li key={name} data-done={index < stageIndex} aria-current={index === stageIndex ? "step" : undefined}>
-                {index < stageIndex ? <CheckCircle2 size={15} aria-label="Completed" /> : <i aria-hidden="true" />}
-                {name}
+                <span className={styles.track} aria-hidden="true" />
+                <span className={styles.stageName}>
+                  {index < stageIndex && <CheckCircle2 size={13} aria-label="Completed" />}
+                  {name}
+                </span>
               </li>
             ))}
           </ol>

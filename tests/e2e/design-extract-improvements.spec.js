@@ -836,6 +836,34 @@ test("the optional manual cutout extracts one whole design and its filled backgr
   expect(await archive.file("1-Background___Filled.png").async("nodebuffer")).toEqual(png);
 });
 
+test("restores the completed background-last result from Layers without a paid retry", async ({ page }) => {
+  const png = await session(page);
+  const pieces = Array.from({ length: 6 }, (_, index) => ({
+    ...layer, id: `part-${index}`, name: index ? `Graphic ${index}` : "Background",
+    layout: { x: 300 + index * 120, y: 0, scale: 2 },
+  }));
+  const requests = [];
+  await page.route("**/api/design-extract/improvements**", route => {
+    const req = route.request();
+    if (req.url().includes("/asset")) return route.fulfill({ body: png, contentType: "image/png" });
+    if (req.method() === "POST") requests.push(req.postDataJSON());
+    const job = { id: "done", kind: "extract", automaticSeparation: true, guided: true, billing_state: "refunded" };
+    if (requests.length) return route.fulfill({ json: {
+      project: { ...document(pieces), revision: 1 }, job: { ...job, status: "accepted" },
+    } });
+    return route.fulfill({ json: {
+      project: document([]), guidedCutouts: true, billing: { mode: "paid", balance: 0, prices: { extract: 2 } },
+      job: { ...job, status: "failed", recordedDecompositionJobId: "done" },
+    } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  await page.getByRole("button", { name: "Restore generated artwork" }).click();
+  await expect(page.getByRole("button", { name: "Select Background", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Select Graphic 5", exact: true })).toBeVisible();
+  expect(requests).toEqual([{ action: "recover", jobId: "done" }]);
+});
+
 test("one click extracts white-background graphics with Nano Banana and exports a PNG ZIP", async ({ page }) => {
   const png = await session(page);
   const pieces = [{ ...layer, name: "Whole wordmark" }, { ...layer, id: "emblem", name: "Emblem", layout: { x: 440, y: 0, scale: 2 } }, {
@@ -843,8 +871,8 @@ test("one click extracts white-background graphics with Nano Banana and exports 
   }, {
     ...layer, id: "background", name: "Background", layout: { x: 720, y: 0, scale: 2 },
   }];
-  let project = document([{ ...layer, name: "Old extraction" }]), job = null;
-  const ready = { id: "separation", kind: "extract", status: "ready", automaticSeparation: true, guided: true, whiteElements: true, result: { layers: pieces, replaceExtraction: true } };
+  let project = document([]), job = null;
+  const ready = { id: "separation", kind: "extract", status: "ready", automaticSeparation: true, guided: true, result: { layers: pieces, replaceExtraction: true } };
   const billing = { mode: "paid", balance: 4, prices: { extract: 2, split: 2, segment: 1 } };
   const requests = [];
   const reviewDownloads = [];
@@ -867,6 +895,8 @@ test("one click extracts white-background graphics with Nano Banana and exports 
     return route.fulfill({ json: { project, job, billing, guidedCutouts: true } });
   });
   await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  await expect(page.getByText(/reusable graphics on white/)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Output background", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Extract elements · 2 Claws", exact: true }).click();
   await expect(page.getByRole("progressbar", { name: "Saving your layers", exact: true })).toBeVisible();
@@ -887,10 +917,10 @@ test("one click extracts white-background graphics with Nano Banana and exports 
   await properties.getByRole("button", { name: "Download PNG", exact: true }).click();
   expect((await preview).suggestedFilename()).toBe("Emblem.png");
   expect(reviewDownloads).toEqual(["emblem"]);
-  await properties.getByRole("button", { name: "Replace saved layers & edit", exact: true }).click();
+  await properties.getByRole("button", { name: "Accept layers & edit", exact: true }).click();
   await expect(properties.getByRole("textbox", { name: "Layer name", exact: true })).toHaveValue("Emblem");
   await expect(properties.getByRole("button", { name: "Upscale image", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: /Old extraction/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Extract elements/ })).toHaveCount(0);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Quick download ZIP", exact: true }).click();
   const archive = await JSZip.loadAsync(await readFile(await (await download).path()));
@@ -899,12 +929,17 @@ test("one click extracts white-background graphics with Nano Banana and exports 
 
 test("saved Nano Banana graphics export as separate Photoshop layers", async ({ page }) => {
   const png = await session(page);
-  const project = document([layer, { ...layer, id: "emblem", name: "Emblem" }]);
+  const project = document([
+    { ...layer, id: "background", name: "Background", composition: { x: 0, y: 0, scale: 10 } },
+    layer,
+    { ...layer, id: "emblem", name: "Emblem", composition: { x: 54, y: 32, scale: 1 } },
+  ]);
   const billing = { mode: "paid", balance: 4, prices: { extract: 2, split: 2, segment: 1 } };
   await page.route("**/api/design-extract/improvements**", route => route.request().url().includes("/asset")
     ? route.fulfill({ body: png, contentType: "image/png" })
     : route.fulfill({ json: { project, job: null, billing, nanoExtraction: true } }));
   await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   const toggle = page.getByRole("button", { name: "Layers", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
@@ -912,7 +947,12 @@ test("saved Nano Banana graphics export as separate Photoshop layers", async ({ 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Quick export PSD", exact: true }).click();
   const psd = readPsd(await readFile(await (await download).path()), { skipCompositeImageData: true, skipLayerImageData: true, skipThumbnail: true });
-  expect(psd.children.map(({ name }) => name)).toEqual(["Original reference", "Artwork", "Emblem"]);
+  expect(psd.children).toMatchObject([
+    { name: "Original reference", hidden: true },
+    { name: "Background", left: 0, top: 0 },
+    { name: "Artwork", left: 10, top: 20 },
+    { name: "Emblem", left: 54, top: 32 },
+  ]);
 });
 
 test("guided white-background results expose Export PSD without the Nano Banana flag", async ({ page }) => {
@@ -944,6 +984,7 @@ test("reopening a Nano Banana result saves the layers automatically and enables 
   });
   await page.goto("/design-extract/improvements");
   await expect(page.getByText("Saving layers…", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   await expect(page.getByRole("button", { name: /Accept layers/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Select Artwork", exact: true }).click();
   const properties = page.getByRole("complementary", { name: "Layer properties", exact: true });
@@ -967,6 +1008,7 @@ test("a fragmented pending review can be discarded before automatic extraction",
     return route.fulfill({ json: { project, job, qualityReview: true, guidedCutouts: true } });
   });
   await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   await page.getByRole("button", { name: "Discard result", exact: true }).click();
   await expect(page.getByRole("button", { name: "Extract elements", exact: true })).toBeEnabled();
   expect(writes).toMatchObject([{ action: "reject", jobId: "fragment-job", revision: 0 }]);

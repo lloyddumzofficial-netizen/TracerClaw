@@ -670,6 +670,87 @@ describe("durable operations", () => {
     expect(prompt).toContain("Remove the separated typography");
   });
 
+  it("keeps Nano Banana 3 foregrounds aligned in z-order and trims only transparent margins", async () => {
+    const job = { id: "registered", processor: "legacy", project_id: project.id, user_id: project.user_id,
+      model: "google/nano-banana-3/layer-decomposition", kind: "extract", status: "saving", request_id: "registered-receipt",
+      created_at: new Date().toISOString(), input: { _desaynclaw: { autoSeparation: true, nanoElements: true, layerDecomposition: true } } };
+    const canvas = { width: 200, height: 200 };
+    const plate = await sharp({ create: { ...canvas, channels: 3, background: "#123456" } }).png().toBuffer();
+    const foreground = (x, y, fill) => sharp(Buffer.from(`<svg width="200" height="200"><rect x="${x}" y="${y}" width="60" height="28" fill="${fill}"/></svg>`)).png().toBuffer();
+    const blank = await sharp({ create: { ...canvas, channels: 4, background: "transparent" } }).png().toBuffer();
+    const files = [plate, await foreground(10, 40, "white"), blank, await foreground(24, 52, "red"), blank, blank];
+    mocks.status.mockResolvedValue({ status: "COMPLETED" });
+    mocks.result.mockResolvedValue({ data: { layers: files.map((_, i) => ({ url: `https://test.fal.media/${i}.png` })) } });
+    files.forEach(buffer => mocks.fetch.mockResolvedValueOnce({ buffer }));
+    const saved = query(null);
+    saved.maybeSingle.mockImplementation(async () => ({ data: { ...job, ...saved.update.mock.calls[0][0] } }));
+    mocks.from.mockReturnValueOnce(saved);
+    const ready = await settleOperation(project, job);
+    expect(ready.status).toBe("ready");
+    expect(ready.result.replaceExtraction).toBe(true);
+    expect(ready.result.layers).toMatchObject([
+      { name: "Background", visible: true, composition: { x: 0, y: 0, scale: .5 } },
+      { name: "Graphic 1", visible: true, width: 60, height: 28, nativeFrame: { ...canvas, left: 10, top: 40 }, composition: { x: 5, y: 20, scale: .5 } },
+      { name: "Graphic 2", visible: true, composition: { x: 12, y: 26, scale: .5 } },
+    ]);
+    const white = await sharp(mocks.upload.mock.calls[1][0]).raw().toBuffer();
+    expect([...white.subarray(0, 4)]).toEqual([255, 255, 255, 255]);
+    expect(mocks.result).toHaveBeenCalledExactlyOnceWith(job.model, { requestId: job.request_id });
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it("restores a refunded, background-last decomposition from its original receipt without resubmitting", async () => {
+    const job = { id: "recorded", project_id: project.id, user_id: project.user_id, base_revision: 0,
+      processor: "local", kind: "extract", model: "google/nano-banana-3/layer-decomposition",
+      status: "failed", billing_state: "refunded", request_id: "existing-receipt",
+      error: "A foreground layer is missing transparency. Your original is unchanged.",
+      input: { _desaynclaw: { autoSeparation: true, nanoElements: true, layerDecomposition: true } } };
+    mocks.from.mockReturnValueOnce(query([job])).mockReturnValueOnce(query({ credits: 10 }));
+    expect((await snapshot(project)).job.recordedDecompositionJobId).toBe(job.id);
+    const files = await Promise.all([1, 2, 3, 4, 5].map(x => sharp(Buffer.from(
+      `<svg width="100" height="100"><rect x="${x}" y="5" width="60" height="28" fill="white"/></svg>`
+    )).png().toBuffer()));
+    files.push(await sharp({ create: { width: 100, height: 100, channels: 3, background: "#123456" } }).png().toBuffer());
+    mocks.status.mockResolvedValue({ status: "COMPLETED" });
+    mocks.result.mockResolvedValue({ data: { layers: files.map((_, i) => ({ url: `https://test.fal.media/${i}.png` })) } });
+    files.forEach(buffer => mocks.fetch.mockResolvedValueOnce({ buffer }));
+    const saved = query(null);
+    const ready = async () => ({ data: { ...job, ...saved.update.mock.calls[0][0] } });
+    saved.maybeSingle.mockImplementation(ready);
+    const review = query(null);
+    review.single.mockImplementation(ready);
+    mocks.from.mockReturnValueOnce(query(job)).mockReturnValueOnce(saved).mockReturnValueOnce(query(project)).mockReturnValueOnce(review);
+    mocks.rpc.mockResolvedValueOnce({ data: {} }).mockResolvedValueOnce({ data: { status: "refunded" } });
+    const restored = await recoverOperation(project, job.id);
+    expect(restored).toMatchObject({ status: "accepted", billing_state: "refunded" });
+    expect(restored.result.layers.map(l => l.name)).toEqual(["Background", "Graphic 1", "Graphic 2", "Graphic 3", "Graphic 4", "Graphic 5"]);
+    expect(restored.result.layers.map(l => l.composition.x)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(mocks.result).toHaveBeenCalledExactlyOnceWith(job.model, { requestId: job.request_id });
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["review_design_extract", "settle_design_extract_billing"]);
+  });
+
+  it.each(["incomplete", "misaligned", "opaque", "empty", "corrupt"])("rejects an %s decomposition without accepting partial layers or resubmitting", async problem => {
+    const job = { id: "invalid-layers", kind: "extract", status: "saving", processor: "legacy", request_id: "test-receipt",
+      model: "google/nano-banana-3/layer-decomposition", created_at: new Date().toISOString(),
+      input: { _desaynclaw: { nanoElements: true, autoSeparation: true, layerDecomposition: true } } };
+    const plate = await sharp({ create: { width: 40, height: 40, channels: 4, background: "#123456" } }).png().toBuffer();
+    const blank = await sharp({ create: { width: 40, height: 40, channels: 4, background: "transparent" } }).png().toBuffer();
+    const foreground = problem === "misaligned" ? await sharp(blank).resize(32, 32).png().toBuffer()
+      : problem === "opaque" ? plate : problem === "corrupt" ? Buffer.from("invalid") : blank;
+    const files = problem === "incomplete" ? [plate] : [plate, foreground, blank];
+    mocks.status.mockResolvedValue({ status: "COMPLETED" });
+    mocks.result.mockResolvedValue({ data: { layers: files.map((_, i) => ({ url: `https://test.fal.media/${i}.png` })) } });
+    files.forEach(buffer => mocks.fetch.mockResolvedValueOnce({ buffer }));
+    const saved = query(null);
+    saved.single.mockImplementation(async () => ({ data: { ...job, ...saved.update.mock.calls[0][0] } }));
+    mocks.from.mockReturnValueOnce(saved);
+    const failed = await settleOperation(project, job);
+    expect(failed.status).toBe("failed");
+    expect(failed.result).toBeUndefined();
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
   it.each(["fal-ai/nano-banana-pro/edit", "google/nano-banana-2.1/edit"])("saves white-background graphics from a recorded %s job and omits overlapping tiles", async model => {
     vi.stubEnv("NODE_ENV", "development"); vi.stubEnv("VERCEL", "");
     const job = { id: "nano-sheet", processor: "local", project_id: project.id, user_id: project.user_id,

@@ -4,6 +4,7 @@ import { nativePilotCoverage } from "./qualityPilot";
 import { refineFlatCutout } from "./refineFlatCutout";
 import { refineProductionMatte } from "./refineProductionMatte";
 import { REFINE_MODEL } from "./refinement";
+import { DECOMPOSITION_MODEL } from "./layerDecomposition";
 
 export const GUIDED_CUTOUT_MODEL = "bria/guided-remove-background";
 export const guidedCutout = job => job?.input?._desaynclaw?.guidedCutout;
@@ -11,6 +12,7 @@ export const isAutomaticSeparationJob = job => job?.input?._desaynclaw?.autoSepa
 
 export function hasPreparedCutoutInput(job) {
   const settings = job.input?._desaynclaw;
+  if (job.model === DECOMPOSITION_MODEL) return true;
   if (settings?.nanoElements) return Boolean(settings.nanoLayout);
   return job.model === (settings?.whiteElements ? REFINE_MODEL : GUIDED_CUTOUT_MODEL);
 }

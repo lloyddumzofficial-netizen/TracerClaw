@@ -69,10 +69,10 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
     }
   }, []);
 
-  const handleExecuteTrace = useCallback(async (vectorColors = "auto", svgEngine = "standard") => {
+  const handleExecuteTrace = useCallback(async (vectorColors = "auto", svgEngine = "standard", resolution = "1K") => {
     if (isRunningRef.current || !project || traceState !== "idle") return;
     const isPrecisionSvg = svgEngine === "precision";
-    const { resumeVectorization, resumeUpscale, creditCost } = getTraceResumePlan(project, svgEngine);
+    const { resumeVectorization, resumeUpscale, creditCost } = getTraceResumePlan(project, svgEngine, resolution);
     let reachedStep3 = resumeVectorization;
     let hasSavedExtract = Boolean(project.generated_image_url && project.generated_image_url !== "REFUNDED");
 
@@ -130,13 +130,14 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
           "Content-Type": "application/json",
           ...(authToken ? { "Authorization": `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ projectId: project.id, step: 1, requestKey }),
+        body: JSON.stringify({ projectId: project.id, step: 1, requestKey, ...(project.trace_type === "mockup" && { resolution }) }),
       });
 
       if (!res1.ok) {
         const errData = await safeJson(res1, res1.status === 504 ? "504 Timeout" : `Server Error ${res1.status}`);
         const msg = getTraceErrorMessage(res1, errData);
         if (errData?.code === "GENERATION_IN_PROGRESS") {
+          setUserCredits(userCredits);
           setNodeErrors(prev => ({ ...prev, step1: msg }));
           logToConsole(`[System] ${msg}`, "normal");
           setTraceState("idle");
@@ -146,14 +147,14 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
           clearGenerationRequestKey("trace", project.id);
         }
         if (msg === "INSUFFICIENT_CREDITS") {
-          setUserCredits(0);
+          setUserCredits(errData?.creditsRemaining ?? userCredits);
           onNoCredits?.(creditCost);
           setTraceState("idle");
           return;
         }
         setNodeErrors(prev => ({ ...prev, step1: {
           message: msg, code: errData?.code, reference: errData?.reference,
-          refunded: errData?.refunded, refundPending: errData?.refundPending,
+          refunded: errData?.refunded, refundedClaws: errData?.refundedClaws, refundPending: errData?.refundPending,
         } }));
         const stepError = new Error(msg);
         stepError.code = errData?.code;
@@ -190,7 +191,7 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
 
       // ─── Step 2: Upscale ─────────────────────────────────────────────
       setTraceState("step2");
-      logToConsole("[Step 2] Upscaling with ClawScale™ Matrix...", "normal");
+      logToConsole("[Step 2] Preparing artwork for SVG…", "normal");
 
       const res2 = await fetch("/api/trace", {
         method: "POST",
@@ -198,7 +199,7 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
           "Content-Type": "application/json",
           ...(authToken ? { "Authorization": `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ projectId: project.id, step: 2 }),
+        body: JSON.stringify({ projectId: project.id, step: 2, svgEngine }),
       });
 
       if (!res2.ok) {
@@ -230,7 +231,9 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
       }
 
       setProject(prev => ({ ...prev, upscaled_image_url: persistedUpscaledUrl }));
-      logToConsole("[Success] Upscale Complete!", "success");
+      logToConsole(data2.processingMode === "native"
+        ? "[Step 2] Original resolution retained. Continuing to SVG."
+        : "[Success] Upscale Complete!", "success");
       } else {
         clearConsole("[Step 3] Retrying SVG from your saved HD image...");
       }

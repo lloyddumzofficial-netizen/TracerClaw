@@ -96,13 +96,75 @@ test("Pattern Workspace keeps the shared production tools with pattern-specific 
   await expect(page.getByRole("button", { name: "Download all (ZIP)" })).toBeEnabled();
   await expect(page.getByRole("button", { name: /Palette Preview/i })).toBeEnabled();
   await expect(page.getByRole("button", { name: /Before.*After Compare/i })).toBeEnabled();
-  for (const height of [1000, 800, 720, 600]) {
+  for (const height of [1000, 910, 800, 720, 640, 600]) {
     await page.setViewportSize({ width: 1800, height });
     await page.evaluate(() => document.fonts.ready);
     const guide = page.getByRole("complementary", { name: "Before printing" });
-    await guide.scrollIntoViewIfNeeded();
+    await expect(guide.getByRole("button", { name: "Inspect print readiness" })).toBeVisible();
     await expect(guide).toBeInViewport({ ratio: 1 });
   }
+});
+
+test("print inspector checks the HD raster without moving the sidebar", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 640 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 0 });
+    localStorage.setItem("cookie_consent", "declined");
+    localStorage.setItem("desaynclaw:workspace-guide:garment-export-psd:last-shown", String(Date.now()));
+  });
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 1800;
+    const context = canvas.getContext("2d");
+    context.fillRect(0, 0, 1200, 1800);
+    context.clearRect(1199, 1799, 1, 1);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const project = {
+    id: "print-test", trace_type: "mockup", name: "Print test",
+    original_image_url: "https://assets.test/crop_123.jpg",
+    generated_image_url: "https://assets.test/flat.svg",
+    upscaled_image_url: "https://assets.test/hd.png",
+    svg_url: "https://assets.test/output.svg",
+  };
+  await page.route("**/rest/v1/projects*", route => route.fulfill({ json: project }));
+  await page.route("**/api/proxy?*", route => route.fulfill(route.request().url().endsWith("hd.png")
+    ? { contentType: "image/png", body: Buffer.from(png, "base64") }
+    : { contentType: "image/svg+xml", body: portraitSvg }));
+  await page.goto("/workspace/print-test");
+  const card = page.getByRole("complementary", { name: "Before printing" });
+  const inspect = card.getByRole("button", { name: "Inspect print readiness" });
+  await expect(inspect).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(card).toBeInViewport({ ratio: 1 });
+  const rect = await card.boundingBox();
+  await inspect.click();
+  const dialog = page.getByRole("dialog", { name: "Print Readiness Inspector" });
+  await expect(dialog).toContainText("1200 × 1800 px");
+  await expect(dialog).toContainText("Detected");
+  await dialog.getByLabel("Width").fill("4");
+  await expect(dialog.getByLabel("Height")).toHaveAttribute("placeholder", "6");
+  await expect(dialog).toContainText("Meets your resolution target");
+  await dialog.getByLabel("Unit").selectOption("cm");
+  await expect(dialog.getByLabel("Width")).toHaveValue("10.16");
+  await dialog.getByLabel("Height").fill("20");
+  await expect(dialog).toContainText("Below target");
+  await expect(dialog).toContainText("Doesn’t match");
+  await expect(dialog).toContainText("15.24 cm at this width");
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(inspect).toBeFocused();
+  expect(await card.boundingBox()).toEqual(rect);
+
+  project.upscaled_image_url = null;
+  project.generated_image_url = null;
+  await page.reload();
+  await inspect.click();
+  await expect(dialog).toContainText("Only the SVG is available");
+  await expect(dialog.getByLabel("Width")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close inspector" }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("zoomed portrait artwork pans without resizing either canvas pane", async ({ page }) => {

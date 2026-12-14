@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsonRequest, mockQuery } from "../helpers/routeTestUtils.js";
 import { buildFlatTraceRequest } from "@/lib/flatTraceRequest";
+import { getTraceResumePlan } from "@/lib/traceResume";
 import { getTraceRequestDiagnostics } from "@/server/traceRequestDiagnostics";
 
 const mocks = vi.hoisted(() => ({
@@ -19,10 +20,11 @@ vi.mock("@/lib/ssrf", () => ({
   normalizeUserImageUrl: url => url, isOwnedStorageUrl: () => true,
   validateUrlForSSRF: async () => true,
   getAllowedStorageHosts: () => ["storage.example"], getAllowedProviderHosts: () => ["provider.example"],
-  fetchWithSSRFProtection: async () => ({ response: { ok: true }, buffer: mocks.source(), finalUrl: "https://storage.example/source.png" }),
+  fetchWithSSRFProtection: async () => ({ response: { ok: true, headers: new Headers() }, buffer: mocks.source(), finalUrl: "https://storage.example/source.png" }),
 }));
 vi.mock("sharp", () => ({ default: () => ({ metadata: mocks.metadata }) }));
 vi.mock("@fal-ai/client", () => ({ fal: { subscribe: mocks.subscribe } }));
+vi.mock("@/lib/cloudflare", () => ({ uploadToR2: async () => "https://storage.example/upscaled.png" }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -37,7 +39,110 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+describe("garment smart upscale", () => {
+  const url = "https://storage.example/generated_flat_1.png";
+  const project = { id: "project-1", user_id: "user-1", trace_type: "mockup", generated_image_url: url, artwork_revision: 5 };
+  async function run(svgEngine = "standard") {
+    const query = mockQuery({ data: project });
+    mocks.from.mockReturnValue(query);
+    const { POST } = await import("@/app/api/trace/route.js");
+    const response = await POST(jsonRequest({ projectId: project.id, step: 2, svgEngine }));
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.refund).not.toHaveBeenCalled();
+    return { response, query };
+  }
+
+  it.each([[3072, "standard"], [4096, "precision"]])("reuses %i pixels for %s SVG", async (width, engine) => {
+    mocks.metadata.mockResolvedValueOnce({ width, height: 2000, format: "png" });
+    const { response, query } = await run(engine);
+    expect(await response.json()).toMatchObject({ persisted: true, fileUrl: url, reason: "resolution-sufficient" });
+    expect(query.eq).toHaveBeenCalledWith("artwork_revision", 5);
+    expect(query.eq).toHaveBeenCalledWith("generated_image_url", url);
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("avoids sending large files to ESRGAN", async () => {
+    mocks.source.mockReturnValueOnce(Buffer.alloc(10001));
+    const { response } = await run();
+    expect(await response.json()).toMatchObject({ persisted: true, fileUrl: url, reason: "large-input" });
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("uses ESRGAN and persists the HD result for smaller inputs", async () => {
+    mocks.metadata.mockResolvedValueOnce({ width: 1024, height: 1024 });
+    mocks.subscribe.mockResolvedValueOnce({ data: { image: { url: "https://provider.example/hd.png" } } });
+    const { response, query } = await run();
+    expect(mocks.subscribe).toHaveBeenCalledTimes(1);
+    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ upscaled_image_url: "https://storage.example/upscaled.png" }));
+    expect(await response.json()).toMatchObject({ persisted: true, fileUrl: "https://storage.example/upscaled.png" });
+  });
+
+  it.each([
+    { status: 413 },
+    { status: 422, body: { detail: [{ type: "image_too_large" }] } },
+    { status: 422, body: { detail: [{ msg: "Input image exceeds the maximum pixel count" }] } },
+    { message: "Remote file is too large" },
+  ])("persists the paid extraction as SVG input after a size rejection %j", async error => {
+    mocks.metadata.mockResolvedValueOnce({ width: 2048, height: 2048, format: "png" });
+    mocks.subscribe.mockRejectedValueOnce(error);
+    const { response, query } = await run("precision");
+    expect(mocks.subscribe).toHaveBeenCalledExactlyOnceWith("fal-ai/esrgan", expect.objectContaining({
+      input: expect.objectContaining({ image_url: url, scale: 2.5 }),
+    }));
+    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ upscaled_image_url: url, zip_url: null }));
+    expect(await response.json()).toMatchObject({ persisted: true, fileUrl: url, processingMode: "native", reason: "upscale-size-limit" });
+    expect(getTraceResumePlan({ ...project, upscaled_image_url: url }).resumeVectorization).toBe(true);
+  });
+
+  it.each([{ status: 422, body: { detail: [{ type: "content_policy_violation" }] } }, { status: 503 }])("surfaces unrelated failures %j", async error => {
+    mocks.subscribe.mockRejectedValueOnce(error);
+    const { response } = await run();
+    expect(response.ok).toBe(false);
+  });
+});
+
 describe("workspace model dispatch", () => {
+  it.each([["1K", 1], ["2K", 2], ["4K", 2]])("charges the server price for %s and refunds the same attempt on failure", async (resolution, price) => {
+    vi.stubEnv("NODE_ENV", "production");
+    const sourceUrl = "https://storage.example/source.png";
+    const request = { traceType: "mockup", aiPrompt: "PRESERVE_LOGOS", sourceUrl, metadata: { width: 800, height: 1200 } };
+    const baseline = buildFlatTraceRequest(request);
+    expect(baseline.input.resolution).toBe("1K");
+    mocks.from.mockReturnValue(mockQuery({ data: {
+      id: "project-1", user_id: "user-1", trace_type: request.traceType, ai_prompt: request.aiPrompt, original_image_url: sourceUrl,
+    }, error: null }));
+    const { POST } = await import("@/app/api/trace/route.js");
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, resolution, chargeAmount: 0, requestKey: "resolution-test-key" }));
+    expect(mocks.claim).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ chargeAmount: price }));
+    expect(mocks.subscribe).toHaveBeenCalledExactlyOnceWith("google/nano-banana-3/edit", expect.objectContaining({ input: { ...baseline.input, resolution } }));
+    expect(mocks.refund).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId: "attempt-1" }));
+    expect(await response.json()).toMatchObject({ refunded: true, refundedClaws: price });
+    const project = { trace_type: "mockup" };
+    expect(getTraceResumePlan(project, "standard", resolution).creditCost).toBe(price);
+    expect(getTraceResumePlan(project, "precision", resolution).creditCost).toBe(price + 1);
+    const saved = { ...project, generated_image_url: "saved.png" };
+    expect(getTraceResumePlan(saved, "standard", resolution).creditCost).toBe(0);
+    expect(getTraceResumePlan(saved, "precision", resolution).creditCost).toBe(1);
+  });
+
+  it.each(["8K", "constructor", null, ["4K"]].map(value => [value]))("rejects invalid resolution %j before charging", async resolution => {
+    mocks.from.mockReturnValue(mockQuery({ data: { id: "project-1", user_id: "user-1", trace_type: "mockup" } }));
+    const { POST } = await import("@/app/api/trace/route.js");
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, resolution }));
+    expect(response.status).toBe(400);
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("does not use single-credit legacy billing for a multi-credit output", async () => {
+    mocks.claim.mockResolvedValueOnce({ mode: "legacy" });
+    mocks.from.mockReturnValue(mockQuery({ data: { id: "project-1", user_id: "user-1", trace_type: "mockup", original_image_url: "https://storage.example/source.png" } }));
+    const { POST } = await import("@/app/api/trace/route.js");
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, resolution: "4K" }));
+    expect(response.status).toBe(503);
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
   it.each([
     [1024, 1024, 5.5],
     [768, 1344, 5.5],
@@ -192,9 +297,9 @@ describe("workspace model dispatch", () => {
     expect(mocks.refund.mock.lastCall[0].errorCode).not.toBe(errorCode);
   });
   it.each([
-    ["mockup", "PRESERVE_LOGOS", "google/nano-banana-2.1/edit", "1K"],
-    ["mockup", "ERASE_LOGOS", "google/nano-banana-2.1/edit", "1K"],
-    ["mockup", null, "google/nano-banana-2.1/edit", "1K"],
+    ["mockup", "PRESERVE_LOGOS", "google/nano-banana-3/edit", "1K"],
+    ["mockup", "ERASE_LOGOS", "google/nano-banana-3/edit", "1K"],
+    ["mockup", null, "google/nano-banana-3/edit", "1K"],
     ["logo", "LOGO_FLATTEN", "fal-ai/nano-banana-pro/edit", "4K"],
     ["pattern", "PATTERN_PRESERVE", "fal-ai/nano-banana-pro/edit", "4K"],
   ])("routes %s / %s to %s at %s", async (traceType, mode, model, resolution) => {
