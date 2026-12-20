@@ -289,14 +289,16 @@
   .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) .cardAction {
     justify-self: start;
   }
-  :global(.modal-overlay .new-project-modal) .categoryGrid.categoryGrid:has(> :nth-child(4):last-child) {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  :global(.modal-overlay .new-project-modal) .categoryGrid.categoryGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
-  :global(.modal-overlay .new-project-modal) .categoryGrid.categoryGrid:has(> :nth-child(5):last-child) {
-    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-  }
-  .categoryGrid:has(> :nth-child(5):last-child) > .categoryCard { grid-column: span 2; }
-  .categoryGrid:has(> :nth-child(5):last-child) > .categoryCard:nth-child(-n + 2) { grid-column: span 3; }
+  .categoryCard:is([data-workspace-card="garment"], [data-workspace-card="design_extract"]) { grid-column: span 2; }
+  .categoryGrid:not(:has([data-workspace-card="design_extract"])) > [data-workspace-card="garment"] { grid-column: 1 / -1; }
+  .categoryCard:not([data-workspace-card="garment"], [data-workspace-card="design_extract"]) .cardTitle { font-size: 16px; }
+}
+@media (min-width: 761px) and (max-width: 959px) {
+  :global(.modal-overlay .new-project-modal) .categoryGrid.categoryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .categoryGrid > .categoryCard[data-workspace-card] { grid-column: auto; }
 }
 @media (max-width: 760px) {
   :global(.modal-overlay .new-project-modal) .categoryGrid.categoryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }

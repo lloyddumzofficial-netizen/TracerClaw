@@ -317,7 +317,7 @@ export default function MemberProjectDashboard({
     <section className={styles.shell} aria-label="Project dashboard">
       <aside className={styles.sidebar} aria-label="Dashboard navigation">
         <div className={styles.rail} role="group" aria-label="Dashboard shortcuts" data-home-native-scroll>
-          <a className={styles.railBrand} href="#start" aria-label="DesaynClaw dashboard" title="DesaynClaw dashboard">
+          <a className={styles.railBrand} data-rail-emblem href="#start" aria-label="DesaynClaw dashboard" title="DesaynClaw dashboard">
             <Image src="/new-logo/SVG/emblem.svg" alt="" width={26} height={17} unoptimized priority />
           </a>
           <a className={styles.railCurrent} href="#recent-projects" aria-label="Projects library" title="Projects">
@@ -482,10 +482,15 @@ export default function MemberProjectDashboard({
                 <ArrowUpRightIcon className={styles.driveExternal} size={14} aria-hidden="true" />
               </a>
             ) : (
-              <button className={styles.driveLink} type="button" disabled={!driveStatus?.error}
+              <button className={styles.driveLink} type="button" disabled={!driveStatus?.error} aria-busy={!driveStatus}
                 onClick={() => { setDriveStatus(null); setDriveStatusAttempt(attempt => attempt + 1); }}>
                 <GoogleDriveMark />
-                {driveStatus?.error ? "Retry Google Drive" : driveStatus ? "Google Drive unavailable" : "Checking Google Drive…"}
+                <span className={styles.driveCopy}>
+                  <span>{driveStatus?.error ? "Retry Google Drive" : "Google Drive"}</span>
+                  <span className={styles.driveAccount}>
+                    {driveStatus?.error ? "Connection check failed" : driveStatus ? "Unavailable" : "Checking connection…"}
+                  </span>
+                </span>
               </button>
             )}
           </nav>
@@ -518,7 +523,7 @@ export default function MemberProjectDashboard({
 
       <div className={styles.mainColumn}>
       <div className={styles.content}>
-        <header className={styles.header}>
+        <header className={styles.header} data-projects-header="">
           <h1>Projects</h1>
           <p className="recent-privacy-note">
             <ShieldCheckIcon size={16} solarVariant="duotone" aria-hidden="true" />

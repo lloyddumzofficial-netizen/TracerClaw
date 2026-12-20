@@ -74,3 +74,4 @@ that older refund/credit approach.
 - `046_paddle_sandbox_claws.sql` — Records one isolated sandbox Claw grant per completed Paddle test transaction.
 - `047_garment_pair_claims.sql` — Adds paired Garment projects and atomic per-side Claw reservations. Apply before enabling `GARMENT_PAIR_ENABLED=1`.
 - `048_garment_pair_side_retry.sql` — Adds atomic, replay-safe retry claims for refunded Garment sides. Apply after 047 before deploying the side Retry feature.
+- `049_upscale_credits.sql` — Adds the standalone Upscaler wallet, 2K/4K reservations and refunds, and the ₱89 QR Ph pack. Apply before deploying the new Upscaler and checkout.

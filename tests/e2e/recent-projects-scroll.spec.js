@@ -431,6 +431,34 @@ test('feature spotlight fits the sidebar and loops even under the pointer', asyn
   }
 });
 
+test('long filenames stay inside project cards and keep the full name on hover', async ({ page }) => {
+  const names = ['Ad5d1ebe E061 4239 Bb06 A4c4 Long Artwork Filename', 'A'.repeat(95) + '.png'];
+  const projects = names.map((name, index) => ({
+    id: 'long-' + index, name, trace_type: 'upscale', created_at: new Date().toISOString(),
+  }));
+  await page.route('**/rest/v1/projects*', route => route.fulfill({ json: projects }));
+  await page.reload();
+  async function checkCards(root) {
+    for (const [index, name] of names.entries()) {
+      const title = root.locator(`[data-project-id="long-${index}"] .recent-name`);
+      await expect(title).toHaveAttribute('title', name);
+      await expect(title).toHaveCSS('text-overflow', 'ellipsis');
+      expect(await title.evaluate(node => {
+        const row = node.closest('.recent-info');
+        return node.scrollWidth > node.clientWidth && row.scrollWidth <= row.clientWidth &&
+          node.getBoundingClientRect().right <= row.getBoundingClientRect().right - 8;
+      })).toBe(true);
+    }
+  }
+  await checkCards(page);
+  await page.getByRole('button', { name: 'View all projects', exact: true }).click();
+  await checkCards(page.getByRole('dialog', { name: 'All Projects' }));
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'List view' }).click();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await checkCards(page);
+});
+
 test('All Projects scrolls without moving the dashboard behind it', async ({ page }) => {
   const trigger = page.getByRole('button', { name: 'View all projects', exact: true });
   await trigger.click();
@@ -1029,6 +1057,41 @@ test('dashboard removes an expired project while the page stays open', async ({ 
   await expect(card).toContainText('Expires today');
   await page.clock.fastForward(90_000);
   await expect(card).toHaveCount(0);
+});
+
+test('Google Drive checks and retries keep the dashboard sidebar stationary', async ({ page }) => {
+  const sidebar = page.getByLabel('Dashboard navigation', { exact: true });
+  const drive = sidebar.getByRole('navigation', { name: 'Integrations' });
+  const measure = () => sidebar.locator('nav, nav[aria-label="Integrations"] > :last-child, section[aria-label="Feature spotlight"]')
+    .evaluateAll(items => items.map(item => {
+      const { x, y, width, height } = item.getBoundingClientRect();
+      return { name: item.getAttribute('aria-label') || 'Drive control', x, y, width, height };
+    }));
+
+  for (const [width, height] of [[1920, 1080], [1366, 768], [800, 640], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/integrations/status', async route => {
+      await pending;
+      await route.fulfill({ status: 503, json: { error: 'Temporary error' } });
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(drive.getByRole('button')).toBeDisabled();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await measure();
+    release();
+    const retry = drive.getByRole('button', { name: /Retry Google Drive/ });
+    await expect(retry).toBeEnabled();
+    expect(await measure()).toEqual(before);
+
+    await page.route('**/api/integrations/status', route => route.fulfill({ json: {
+      googleDrive: { connected: true, email: 'long-account-name-for-layout@example.test' },
+    } }));
+    await retry.click();
+    await expect(drive.getByRole('link', { name: /Open Google Drive/ })).toBeVisible();
+    expect(await measure()).toEqual(before);
+  }
 });
 
 test('dashboard offers to connect an unlinked Google Drive account', async ({ page }) => {

@@ -38,6 +38,7 @@ async function setup(page, { completed = false, credits = 16 } = {}) {
   });
   await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/png", body: cutout }));
   await page.route("**/api/public-stats", route => route.fulfill({ json: { success: true, totalUsers: 1, completedExtractions: 1, reviewCount: 0, avatars: [] } }));
+  await page.route("**/api/upscale?balance=1", route => route.fulfill({ json: { balance: credits } }));
   return { source, project, requests };
 }
 
@@ -135,49 +136,107 @@ test("background remover entry retains the desktop guard", async ({ page, contex
   await expect(page.getByRole("button", { name: "Browse image" })).toHaveCount(0);
 });
 
-test("the shared template preserves the Image Upscaler entry and split workspace", async ({ page }) => {
+test("Image Upscaler shows both credit costs and submits the selected resolution", async ({ page }) => {
   const fixture = await setup(page);
   let submitted;
   await page.route("**/api/upscale", async route => {
     submitted = route.request().postDataJSON();
-    return route.fulfill({ json: { success: true, requestId: "topaz-ui-job", projectId: "upscale-test" } });
+    return route.fulfill({ json: { success: true, requestId: "pilot-ui-job", projectId: "upscale-test" } });
   });
-  await page.route("**/api/upscale?*", route => route.fulfill({ json: { success: true, status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } }));
+  await page.route("**/api/upscale?projectId=*", route => route.fulfill({ json: { success: true, status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } }));
   await page.goto("/upscale");
   await expect(page.getByRole("heading", { name: /Recover detail\.\s*Keep the design\./ })).toBeVisible();
-  await expect(page.getByAltText("Luma, the DesaynClaw Resolution Agent")).toBeVisible();
-  await expect(page.getByText("Maximum 1.5 MP source · 24 MP output")).toBeVisible();
-  const smallSource = await sharp(fixture.source).resize({ width: 1000 }).png().toBuffer();
+  await expect(page.getByText("Choose 2K or 4K after upload")).toBeVisible();
+  const smallSource = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.locator('input[type="file"]').setInputFiles({ name: "source.png", mimeType: "image/png", buffer: smallSource });
-  await expect(page.getByText("1. Image Upscale", { exact: true })).toBeVisible();
+  await expect(page.getByText("Upscale preview")).toBeVisible();
   const panel = page.getByRole("complementary", { name: "Image Upscale Settings", exact: true });
-  await expect(panel.getByText("Luma", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run precision upscale", exact: true }).first()).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Upscale to 2K · 1 credit", exact: true })).toBeEnabled();
   await expect(panel.getByRole("button", { name: "Download Upscaled PNG" })).toBeDisabled();
   await expect(panel.getByText("Cora", { exact: true })).toHaveCount(0);
-  await panel.getByRole("combobox", { name: "Image type" }).selectOption("logo");
-  await expect(panel.getByText("4×", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Run precision upscale", exact: true }).click();
+  await expect(panel.getByRole("radio", { name: /2K.*1 credit/ })).toBeChecked();
+  await panel.getByRole("radio", { name: /4K.*2 credits/ }).check();
+  await panel.getByRole("button", { name: "Upscale to 4K · 2 credits", exact: true }).click();
   await expect(page.getByAltText("Upscaled artwork", { exact: true })).toBeVisible();
-  expect(submitted.profile).toBe("logo");
+  expect(submitted.resolution).toBe("4K");
   await expect(panel.getByRole("button", { name: "Download Upscaled PNG" })).toBeEnabled();
   await expect(page.getByText("Rate this generation", { exact: false })).toHaveCount(0);
-  const agentCard = panel.getByRole("complementary", { name: "Luma, your resolution agent" });
-  const agentBounds = await agentCard.boundingBox();
-  const panelBounds = await panel.boundingBox();
-  expect(agentBounds.y + agentBounds.height).toBeLessThan(panelBounds.y + panelBounds.height);
-  await page.screenshot({ path: "scratch/topaz-upscale-workspace.png" });
 });
 
-test("oversized upscale sources are blocked before uploading or charging", async ({ page }) => {
-  const fixture = await setup(page);
+test("upscale controls fit laptop and desktop screens with zero credits", async ({ page }) => {
+  await setup(page, { credits: 0 });
   await page.goto("/upscale");
-  await page.locator('input[type="file"]').setInputFiles({ name: "large.png", mimeType: "image/png", buffer: fixture.source });
-  await expect(page.getByText(/Choose an image up to 1.5 MP/)).toBeVisible();
+  const slider = page.getByRole("slider", { name: /Compare sample/ });
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("51");
+  const sizes = [[1920, 960], [1366, 768], [1024, 600]];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole("button", { name: "Browse image" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("link", { name: "Background Remover" })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `scratch/upscale-entry-${width}.png` });
+  }
+  await page.locator('input[type="file"]').setInputFiles("public/marketing/features/upscale-sample.webp");
+  const panel = page.getByRole("complementary", { name: "Image Upscale Settings" });
+  await expect(panel.getByRole("button", { name: "Buy Upscale Credits" })).toBeEnabled();
+  await panel.getByRole("radio", { name: /2K/ }).press("ArrowRight");
+  await expect(panel.getByRole("radio", { name: /4K/ })).toBeChecked();
+  await expect(page.getByText("2286 × 4096 px")).toBeVisible();
+  const frame = page.locator('span[style*="--ratio"]');
+  await expect(frame).toBeVisible();
+  for (const [width, height] of [...sizes, [1280, 685], [1440, 810]]) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: `scratch/upscale-panel-${width}.png` });
+    const overflow = await panel.evaluate(node => Math.max(...[...node.children].flatMap(child =>
+      [child.scrollHeight - child.clientHeight, child.scrollWidth - child.clientWidth]
+    )));
+    expect.soft(overflow, `Inspector overflow at ${width} × ${height}`).toBeLessThanOrEqual(1);
+    await expect(panel.getByRole("button", { name: "New image" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("small images can start either upscale tier with one upload", async ({ page }) => {
+  const fixture = await setup(page);
+  const jobs = [];
+  await page.route("**/api/upscale", route => {
+    jobs.push(route.request().postDataJSON());
+    return route.fulfill({ json: { projectId: "small", status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } });
+  });
+  await page.goto("/upscale");
+  const tiny = await sharp(fixture.source).resize(512, 384).png().toBuffer();
+  await page.locator('input[type="file"]').setInputFiles({ name: "tiny.png", mimeType: "image/png", buffer: tiny });
   const panel = page.getByRole("complementary", { name: "Image Upscale Settings", exact: true });
-  await expect(panel.getByRole("button", { name: "Run precision upscale", exact: true })).toBeDisabled();
-  expect(fixture.requests.storage).toBe(0);
-  expect(fixture.requests.uploads).toHaveLength(0);
+  await expect(panel.getByRole("button", { name: "Upscale to 2K · 1 credit", exact: true })).toBeEnabled();
+  await expect(page.getByText("2048 × 1536 px")).toBeVisible();
+  await panel.getByRole("radio", { name: /4K/ }).check();
+  await expect(page.getByText("4096 × 3072 px")).toBeVisible();
+  await panel.getByRole("button", { name: "Upscale to 4K · 2 credits" }).click();
+  await expect(panel.getByRole("button", { name: "Download Upscaled PNG" })).toBeEnabled();
+  expect(fixture.requests.storage).toBe(1);
+  expect(jobs.map(job => job.resolution)).toEqual(["4K"]);
+});
+
+test("QR Ph pilot presents a ₱89 separate Upscale Credit pack and refreshes its balance", async ({ page }) => {
+  await setup(page, { credits: 0 });
+  let paid = false;
+  await page.route("**/api/upscale?balance=1", route => route.fulfill({ json: { balance: paid ? 10 : 0 } }));
+  await page.route("**/api/payments/paymongo/checkout", route => {
+    expect(route.request().postDataJSON()).toEqual({ plan: "upscalepilot" });
+    return route.fulfill({ json: { localPaymentId: "test-upscale-pack", qrImageUrl: `${assetHost}/source.png`, amount: 8900, currency: "PHP" } });
+  });
+  await page.route("**/api/payments/paymongo/status?*", route => {
+    paid = true;
+    return route.fulfill({ json: { status: "paid", credits: 10 } });
+  });
+  await page.goto("/upscale");
+  await expect(page.locator(".studio-credit-pill > span")).toHaveText("0");
+  await page.getByRole("button", { name: "Buy Upscale Credits" }).click();
+  const dialog = page.getByRole("dialog", { name: "Buy Upscale Credits" });
+  await expect(dialog.getByRole("heading", { name: /10 Upscale Credits.*89/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "Pay with QR Ph" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Paid");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.locator(".studio-credit-pill > span")).toHaveText("10");
 });
 
 test("recent upscale projects open the correct saved result without another generation", async ({ page }) => {
@@ -201,7 +260,7 @@ test("recent upscale projects open the correct saved result without another gene
   await page.goto("/");
   await page.getByRole("button", { name: /Saved client logo/ }).click();
   await expect(page).toHaveURL(/\/upscale\?projectId=saved-upscale$/);
-  await expect(page.getByRole("heading", { name: "UPSCALE STUDIO", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Upscale Studio", exact: true })).toBeVisible();
   await expect(page.getByAltText("Upscaled artwork", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download Upscaled PNG" })).toBeEnabled();
   await page.getByRole("button", { name: "Close settings panel" }).click();
@@ -242,7 +301,7 @@ test("opening another saved project cannot display an older job's late result", 
     const id = new URL(route.request().url()).searchParams.get("id")?.replace("eq.", "");
     return route.fulfill({ json: { ...base, id, name: id, ai_prompt: `fal:topaz/upscale/image/precision:${id}`, generated_image_url: id === "ready-project" ? `${assetHost}/cutout.png` : null } });
   });
-  await page.route("**/api/upscale?*", async route => {
+  await page.route("**/api/upscale?projectId=*", async route => {
     requested();
     await pending;
     await route.fulfill({ json: { status: "COMPLETED", upscaledUrl: `${assetHost}/source.png` } });
@@ -260,28 +319,28 @@ test("opening another saved project cannot display an older job's late result", 
   expect(submissions).toBe(0);
 });
 
-test("a refunded historical job allows choosing a profile for a fresh generation", async ({ page }) => {
+test("a refunded historical job allows choosing a resolution for a fresh generation", async ({ page }) => {
   const fixture = await setup(page);
-  const source = await sharp(fixture.source).resize({ width: 1000 }).png().toBuffer();
+  const source = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.route(`${assetHost}/source.png`, route => route.fulfill({ contentType: "image/png", body: source }));
   await page.route("**/rest/v1/projects*", route => route.fulfill({ json: {
     id: "old-paid-project", name: "Historical artwork", original_image_url: `${assetHost}/source.png`,
     generated_image_url: null, ai_prompt: "fal:topaz/upscale/image/precision:old-job", created_at: new Date().toISOString(),
   } }));
-  await page.route("**/api/upscale?*", route => route.fulfill({ status: 500, json: { error: "This generation failed and was refunded.", refunded: true } }));
+  await page.route("**/api/upscale?projectId=*", route => route.fulfill({ status: 500, json: { error: "This generation failed and was refunded.", refunded: true } }));
   let submitted;
   await page.route("**/api/upscale", route => {
     submitted = route.request().postDataJSON();
     return route.fulfill({ json: { projectId: "new-project", status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } });
   });
   await page.goto("/upscale?projectId=old-paid-project");
-  const profile = page.getByRole("combobox", { name: "Image type" });
-  await expect(profile).toBeEnabled();
-  await profile.selectOption("logo");
-  await page.getByRole("button", { name: "Try upscale again", exact: true }).click();
+  const resolution = page.getByRole("radio", { name: /4K.*2 credits/ });
+  await expect(resolution).toBeEnabled();
+  await resolution.check();
+  await page.getByRole("button", { name: "Upscale to 4K · 2 credits", exact: true }).last().click();
   await expect(page.getByAltText("Upscaled artwork", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/upscale$/);
-  expect(submitted.profile).toBe("logo");
+  expect(submitted.resolution).toBe("4K");
   expect(submitted.idempotencyKey).not.toBe("restored-old-paid-project");
 });
 
@@ -292,16 +351,16 @@ test("queued upscale progress reports elapsed time and handles a longer wait wit
   const completed = new Promise(resolve => { finish = resolve; });
   let polls = 0;
   await page.route("**/api/upscale", route => route.fulfill({ json: { projectId: "queued-project", requestId: "queued-job" } }));
-  await page.route("**/api/upscale?*", async route => {
+  await page.route("**/api/upscale?projectId=*", async route => {
     polls++;
     if (polls === 1) return route.fulfill({ json: { status: "IN_QUEUE" } });
     await completed;
     await route.fulfill({ json: { status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } });
   });
   await page.goto("/upscale");
-  const source = await sharp(fixture.source).resize({ width: 1000 }).png().toBuffer();
+  const source = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.locator('input[type="file"]').setInputFiles({ name: "source.png", mimeType: "image/png", buffer: source });
-  await page.getByRole("button", { name: "Run precision upscale", exact: true }).last().click();
+  await page.getByRole("button", { name: "Upscale to 2K · 1 credit", exact: true }).last().click();
   await expect(page.getByText("Queued", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
   await expect(page.locator(".processing-layer-header")).not.toContainText("%");
@@ -356,6 +415,10 @@ test("workspace chooser supports keyboard selection, trapped focus and Escape", 
   await page.keyboard.press("Tab");
   await expect(design).toBeFocused();
   await page.keyboard.press("Tab");
+  const upscale = chooser.getByRole("button", { name: "Upscale Studio", exact: true });
+  await expect(upscale).toBeFocused();
+  await expect(upscale.getByText("New")).toBeVisible();
+  await page.keyboard.press("Tab");
   await expect(chooser.getByRole("button", { name: "Logo Vectorizer", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   const details = page.getByRole("dialog", { name: "New project details" });
@@ -367,6 +430,38 @@ test("workspace chooser supports keyboard selection, trapped focus and Escape", 
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
   await expect(trigger).toBeFocused();
+  const previous = { requestKey: "previous", projectId: "previous-project", createdAt: Date.now(),
+    imageUrl: `${assetHost}/source.png`, upscaledUrl: `${assetHost}/cutout.png`, resolution: "4K" };
+  const key = `desaynclaw:upscale-attempt:${user.id}`;
+  await page.evaluate(([key, value]) => sessionStorage.setItem(key, JSON.stringify(value)), [key, previous]);
+  await trigger.click();
+  await upscale.click();
+  await expect(page).toHaveURL(/\/upscale\?new=1$/);
+  await expect(page.getByRole("button", { name: "Browse image" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Browse image" })).toBeVisible();
+  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBe(JSON.stringify(previous));
+});
+
+test("workspace chooser carries a dropped image into Upscale Studio", async ({ page }) => {
+  await setup(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("ai_disclaimer_seen", "1");
+    localStorage.setItem("onboarding_seen", "1");
+  });
+  await page.route("**/rest/v1/projects*", route => route.fulfill({ json: [] }));
+  await page.goto("/");
+  const upload = page.getByTitle("Browse or drop an image");
+  await expect(upload).toBeVisible();
+  await upload.evaluate(async button => {
+    const canvas = document.createElement("canvas");
+    const blob = await new Promise(resolve => canvas.toBlob(resolve));
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([blob], "poster.png", { type: "image/png" }));
+    button.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await page.getByRole("dialog", { name: "Choose a workspace" }).getByRole("button", { name: "Upscale Studio" }).click();
+  await expect(page.getByTitle("poster.png")).toBeVisible();
 });
 
 for (const { width, motion } of [
@@ -433,7 +528,7 @@ test("a server-rejected charge uses an accurate credit dialog and supports Escap
 
 test("an uncertain upscale POST retries the same paid attempt and restores its download after reload", async ({ page }) => {
   const fixture = await setup(page);
-  const source = await sharp(fixture.source).resize({ width: 1000 }).png().toBuffer();
+  const source = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.route(`${assetHost}/source.png`, route => route.fulfill({ contentType: "image/png", body: source }));
   const submissions = [];
   await page.route("**/api/upscale", route => {
@@ -441,11 +536,11 @@ test("an uncertain upscale POST retries the same paid attempt and restores its d
     return submissions.length === 1 ? route.abort("failed")
       : route.fulfill({ json: { success: true, status: "IN_QUEUE", projectId: "recovered-job", requestId: "same-provider-job" } });
   });
-  await page.route("**/api/upscale?*", route => route.fulfill({ json: { status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } }));
+  await page.route("**/api/upscale?projectId=*", route => route.fulfill({ json: { status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } }));
   await page.goto("/upscale");
   await page.locator('input[type="file"]').setInputFiles({ name: "source.png", mimeType: "image/png", buffer: source });
-  await page.getByRole("button", { name: "Run precision upscale", exact: true }).last().click();
-  await page.getByRole("button", { name: "Try upscale again", exact: true }).click();
+  await page.getByRole("button", { name: "Upscale to 2K · 1 credit", exact: true }).last().click();
+  await page.getByRole("button", { name: "Check upscale status", exact: true }).last().click();
   await expect(page.getByAltText("Upscaled artwork", { exact: true })).toBeVisible();
   expect(submissions).toHaveLength(2);
   expect(submissions[0]).toEqual(submissions[1]);
@@ -464,13 +559,13 @@ test("a stored pending paid upscale resumes even with zero remaining credits", a
   let polls = 0;
   await page.addInitScript(({ assetHost, userId }) => {
     sessionStorage.setItem(`desaynclaw:upscale-attempt:${userId}`, JSON.stringify({
-      requestKey: "saved-paid-attempt", imageUrl: `${assetHost}/source.png`, profile: "artwork", name: "Restored source.png", projectId: "pending-project", createdAt: Date.now(),
+      requestKey: "saved-paid-attempt", imageUrl: `${assetHost}/source.png`, resolution: "4K", name: "Restored source.png", projectId: "pending-project", createdAt: Date.now(),
     }));
   }, { assetHost, userId: user.id });
-  const source = await sharp(fixture.source).resize({ width: 1000 }).png().toBuffer();
+  const source = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.route(`${assetHost}/source.png`, route => route.fulfill({ contentType: "image/png", body: source }));
   await page.route("**/api/upscale", route => { submissions++; return route.abort(); });
-  await page.route("**/api/upscale?*", route => {
+  await page.route("**/api/upscale?projectId=*", route => {
     polls++;
     expect(new URL(route.request().url()).searchParams.get("projectId")).toBe("pending-project");
     return route.fulfill({ json: { status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } });
@@ -478,7 +573,8 @@ test("a stored pending paid upscale resumes even with zero remaining credits", a
   await page.goto("/upscale");
   await expect(page.getByAltText("Original uploaded artwork", { exact: true })).toBeVisible();
   await expect(page.getByAltText("Upscaled artwork", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Image type" })).toHaveValue("artwork");
+  await expect(page.getByRole("radio", { name: /4K.*2 credits/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /2K.*1 credit/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Download Upscaled PNG" })).toBeEnabled();
   expect(submissions).toBe(0);
   expect(polls).toBe(1);
@@ -486,7 +582,7 @@ test("a stored pending paid upscale resumes even with zero remaining credits", a
 
 test("reload recovers a paid project after a transient status failure without another submission", async ({ page }) => {
   const fixture = await setup(page);
-  const source = await sharp(fixture.source).resize({ width: 1000 }).png().toBuffer();
+  const source = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.route(`${assetHost}/source.png`, route => route.fulfill({ contentType: "image/png", body: source }));
   let submissions = 0;
   let polls = 0;
@@ -494,15 +590,15 @@ test("reload recovers a paid project after a transient status failure without an
     submissions++;
     return route.fulfill({ json: { projectId: "paid-project", requestId: "paid-job" } });
   });
-  await page.route("**/api/upscale?*", route => {
+  await page.route("**/api/upscale?projectId=*", route => {
     polls++;
     return polls === 1 ? route.fulfill({ status: 503, json: { error: "Storage temporarily unavailable", retryable: true } })
       : route.fulfill({ json: { status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } });
   });
   await page.goto("/upscale");
   await page.locator('input[type="file"]').setInputFiles({ name: "source.png", mimeType: "image/png", buffer: source });
-  await page.getByRole("button", { name: "Run precision upscale", exact: true }).last().click();
-  await expect(page.getByRole("button", { name: "Try upscale again", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Upscale to 2K · 1 credit", exact: true }).last().click();
+  await expect(page.getByRole("button", { name: "Check upscale status", exact: true }).last()).toBeVisible();
   await page.reload();
   await expect(page.getByAltText("Upscaled artwork", { exact: true })).toBeVisible();
   expect(submissions).toBe(1);

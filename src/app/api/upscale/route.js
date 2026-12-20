@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { adminSupabase } from "@/lib/supabase";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { uploadToR2 } from "@/lib/cloudflare";
+import { resolveImageUploadLimit } from "@/lib/uploadLimits";
 import {
-  DEFAULT_MAX_IMAGE_BYTES,
   fetchWithSSRFProtection,
   getAllowedStorageHosts,
   isOwnedStorageUrl,
@@ -10,8 +11,8 @@ import {
   validateUrlForSSRF,
 } from "@/lib/ssrf";
 import { logger } from "@/lib/logger";
-import { UPSCALE_ENDPOINT, UPSCALE_FACTOR, UPSCALE_LIMIT_MESSAGE, getUpscalePlan, getUpscaleSettings, buildUpscaleJobMarker, parseUpscaleJobMarker } from "@/lib/standaloneUpscale";
-import { readUpscaleJob, settleUpscaleJob, upscaleJobSnapshot } from "@/server/upscale/jobs";
+import { UPSCALE_ENDPOINT, getUpscaleInputError, getUpscaleTier, buildUpscaleJobMarker, parseUpscaleJobMarker } from "@/lib/standaloneUpscale";
+import { readUpscaleJob, refundUpscaleJob, settleUpscaleJob, upscaleJobSnapshot, UPSCALE_JOB_FIELDS } from "@/server/upscale/jobs";
 
 export const runtime = 'nodejs';
 // 60s, not 30s: the completed result is now downloaded from the provider and
@@ -42,6 +43,7 @@ export async function POST(request) {
   let projectId;
   let creditDeducted = false;
   let queuedRequestId;
+  let resolution;
   try {
     const { user, error: authResponse } = await getAuthenticatedUser(request);
     if (authResponse) return authResponse;
@@ -57,10 +59,9 @@ export async function POST(request) {
     if (!rateLimit.success) return rateLimit.response;
 
     const body = await request.json();
-    const { imageUrl, idempotencyKey, profile = "photo" } = body;
+    const { imageUrl, idempotencyKey } = body;
+    resolution = body.resolution;
     const projectName = typeof body.projectName === "string" ? body.projectName.trim().slice(0, 100).trimEnd() : "";
-    const upscaleSettings = getUpscaleSettings(profile);
-    if (!upscaleSettings) return NextResponse.json({ error: "Invalid upscale profile" }, { status: 400 });
 
     if (!imageUrl) {
       return NextResponse.json({ error: "Missing imageUrl" }, { status: 400 });
@@ -69,41 +70,48 @@ export async function POST(request) {
     if (!requestKey || requestKey.length > 120) {
       return NextResponse.json({ error: "Missing or invalid idempotency key" }, { status: 400 });
     }
+    const existing = await adminSupabase.from("projects").select(UPSCALE_JOB_FIELDS)
+      .eq("user_id", userId).eq("trace_type", "upscale").eq("client_request_id", requestKey).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data) {
+      return NextResponse.json({ success: true, projectId: existing.data.id, ...upscaleJobSnapshot(existing.data) });
+    }
+    if (typeof resolution !== "string" || !getUpscaleTier(resolution)) {
+      return NextResponse.json({ error: "Choose 2K or 4K to start a new upscale.", retryable: false }, { status: 400 });
+    }
 
     const finalImageUrl = normalizeUserImageUrl(imageUrl, new URL(request.url).origin);
     if (!isOwnedStorageUrl(finalImageUrl, { userId }) || !(await validateUrlForSSRF(finalImageUrl, { allowedHosts: getAllowedStorageHosts() }))) {
       return NextResponse.json({ error: "Invalid or unauthorized image URL" }, { status: 400 });
     }
 
-    // ── Measure the source BEFORE charging ───────────────────────────────────
-    // The bill is driven by the output area, which is derived from the real
-    // source dimensions. Planning before the deduction means an unreadable
-    // upload fails for free instead of needing a refund.
     const sharp = (await import('sharp')).default;
-    let sourceMeta;
-    let sourceBuffer;
+    let sourceMeta, source;
     try {
       const fetched = await fetchWithSSRFProtection(finalImageUrl, {
         allowedHosts: getAllowedStorageHosts(),
-        maxBytes: DEFAULT_MAX_IMAGE_BYTES,
+        maxBytes: resolveImageUploadLimit(),
         allowedContentTypes: ['image/'],
       });
-      sourceBuffer = fetched.buffer;
-      sourceMeta = await sharp(sourceBuffer).metadata();
+      source = sharp(fetched.buffer, { limitInputPixels: 67_108_864 });
+      sourceMeta = await source.metadata();
     } catch (measureErr) {
       console.warn('[API Upscale] Could not read source image:', measureErr.message);
       sourceMeta = null;
     }
 
     if (!sourceMeta?.width || !sourceMeta?.height) {
-      return NextResponse.json({ error: "Could not read that image. Please try another file." }, { status: 400 });
+      return NextResponse.json({ error: "Could not read that image. Please try another file.", retryable: false }, { status: 400 });
     }
 
-    const plan = getUpscalePlan(sourceMeta.width, sourceMeta.height);
-    if (!plan.allowed || (sourceMeta.pages || 1) > 1) {
+    const { width, height } = sourceMeta.autoOrient || sourceMeta;
+    const inputError = getUpscaleInputError(width, height, resolution);
+    const convertToPng = sourceMeta.format === "gif" || (sourceMeta.format === "heif" && sourceMeta.compression === "av1");
+    if (inputError || (sourceMeta.pages || 1) > 1 || (!convertToPng && !["png", "jpeg", "webp"].includes(sourceMeta.format))) {
       return NextResponse.json({
-        error: (sourceMeta.pages || 1) > 1 ? "Please upload a single, still image." : UPSCALE_LIMIT_MESSAGE,
+        error: inputError || "Choose a still PNG, JPG, WebP, AVIF or GIF. Animated images aren't supported.",
         code: "UPSCALE_INPUT_LIMIT",
+        retryable: false,
       }, { status: 400 });
     }
 
@@ -115,17 +123,32 @@ export async function POST(request) {
       }, { status: 503 });
     }
 
+    // Small inputs can yield only a 2×/4× result below the selected tier.
+    // Prepare one lossless working copy, retaining the original in the project.
+    let prepared;
+    const needsResize = Math.max(width, height) < 1024;
+    if (needsResize || convertToPng) {
+      try {
+        source.autoOrient();
+        if (needsResize) source.resize({ width: 1024, height: 1024, fit: "inside" });
+        prepared = await source.png().toBuffer();
+      } catch {
+        return NextResponse.json({ error: "Could not prepare this image. Try exporting it as a PNG.", retryable: false }, { status: 400 });
+      }
+    }
+
     logger.info("[API Upscale] Plan", {
       source: `${sourceMeta.width}x${sourceMeta.height}`,
       endpoint: UPSCALE_ENDPOINT,
-      ...upscaleSettings,
+      resolution,
     });
 
     const { data: claimRows, error: claimErr } = await adminSupabase
-      .rpc('claim_standalone_upscale', {
+      .rpc('claim_upscale_credits', {
         target_user_id: userId,
         source_image_url: finalImageUrl,
         request_key: requestKey,
+        target_resolution: resolution,
       });
 
     if (claimErr) {
@@ -134,7 +157,7 @@ export async function POST(request) {
 
     const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
     if (claim?.status === 'insufficient_credits') {
-      return NextResponse.json({ error: "INSUFFICIENT_CREDITS" }, { status: 403 });
+      return NextResponse.json({ code: "INSUFFICIENT_UPSCALE_CREDITS", error: "Add Upscale Credits to continue." }, { status: 403 });
     }
     if (!claim?.project_id) {
       throw new Error("Failed to claim upscale request.");
@@ -152,12 +175,13 @@ export async function POST(request) {
     if (!process.env.FAL_KEY) throw new Error("FAL_KEY missing");
     const { fal } = await import("@fal-ai/client");
 
-    logger.info("[API Upscale] Queueing", { endpoint: UPSCALE_ENDPOINT, ...upscaleSettings });
-
+    const providerUrl = prepared
+      ? await uploadToR2(prepared, `projects/${projectId}/upscale_input.png`, "image/png")
+      : finalImageUrl;
+    if (!providerUrl) throw new Error("Could not store the prepared image.");
     const queued = await fal.queue.submit(UPSCALE_ENDPOINT, {
       input: {
-        image_url: finalImageUrl,
-        ...upscaleSettings,
+        image_urls: [providerUrl], resolution, output_format: "png",
       },
     });
 
@@ -183,44 +207,21 @@ export async function POST(request) {
       status: queued.status || "IN_QUEUE",
       requestId: queued.request_id,
       projectId,
-      // Surfaced so the provider bill can be checked against what we planned.
-      cost: {
-        model: UPSCALE_ENDPOINT,
-        sourceSize: `${sourceMeta.width}x${sourceMeta.height}`,
-        scale: UPSCALE_FACTOR,
-        precisionModel: upscaleSettings.model,
-        outputSize: `${plan.outputWidth}x${plan.outputHeight}`,
-        estimatedUsd: 0.08,
-      },
     });
 
   } catch (error) {
     console.error(`[Upscale API Error]:`, error.message);
     let didRefund = false;
-    if (creditDeducted && userId && !queuedRequestId) {
-      // Check the result — this used to be fire-and-forget, so a failed transfer
-      // silently left the user out of pocket while the message claimed a refund.
-      if (projectId) {
-        const { data: refundRows, error: refundErr } = await adminSupabase
-          .rpc('refund_project_credit', {
-            target_user_id: userId,
-            target_project_id: projectId,
-            refund_action: 'Refund (Upscale Error)',
-            failed_step_value: 'upscale',
-            mark_generated_refunded: true,
-          });
-        const refund = Array.isArray(refundRows) ? refundRows[0] : refundRows;
-        didRefund = !refundErr && refund?.status === 'refunded';
-        if (!didRefund) {
-          console.error(`[Upscale] CRITICAL: refund_project_credit failed for user ${userId} — left unrefunded for retry.`, refundErr || refund);
-        }
+    if (creditDeducted && projectId && !queuedRequestId) {
+      try {
+        didRefund = await refundUpscaleJob(adminSupabase, { id: projectId, user_id: userId, upscale_resolution: resolution });
+      } catch (refundError) {
+        logger.error("[Upscale] Refund pending reconciliation", { projectId, error: refundError });
       }
     }
-    const safeMessage = error.message?.includes('fal')
-      ? (didRefund
-          ? 'AI processing failed. Your claw has been refunded.'
-          : 'AI processing failed. Please try again.')
-      : (error.message || 'Failed to process upscale');
+    const safeMessage = didRefund
+      ? "AI processing failed. Your Upscale Credits were returned."
+      : "Unable to start the upscale. Please try again.";
     return NextResponse.json({ error: safeMessage, projectId, refunded: didRefund, retryable: !didRefund }, { status: 500 });
   }
 }
@@ -244,6 +245,12 @@ export async function GET(request) {
     if (!rateLimit.success) return rateLimit.response;
 
     const { searchParams } = new URL(request.url);
+    if (searchParams.get("balance") === "1") {
+      const { data, error } = await adminSupabase.from("upscale_credit_balances").select("balance")
+        .eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      return NextResponse.json({ balance: data?.balance ?? 0 }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const requestId = searchParams.get('requestId');
     const projectId = searchParams.get('projectId');
     if (!projectId) {

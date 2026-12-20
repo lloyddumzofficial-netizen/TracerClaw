@@ -125,19 +125,26 @@
 }
 .toolbar button:focus-visible, .stage:focus-visible { outline: 2px solid #929591; outline-offset: -2px; }
 .stage.stage {
-  scroll-behavior: auto !important;
-  overflow-anchor: none;
-  scrollbar-width: none;
+  overflow: clip;
   touch-action: none;
   padding: 0 !important;
   min-height: 0 !important;
   background: radial-gradient(circle, #1a1c1e 1px, transparent 1px) 0 0 / 24px 24px #0b0b0b !important;
 }
-.stage.stage::-webkit-scrollbar { display: none; }
-.scrollPlane { position: relative; flex: none; }
-.imageSurface.imageSurface { position: absolute; margin: 0; }
-.modal[inert] .scrollPlane { display: grid; place-items: center; height: 100%; }
-.modal[inert] .imageSurface { position: relative; }
+/* One origin for the guide, active editor, and every image ratio.
+   The independent translate property only adds user pan and zoom offsets. */
+.imageSurface.imageSurface {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+/* Zoom already animates by frame. Even the global reduced-motion duration
+   can defer geometry changes until after the anchor has been measured. */
+.imageSurface,
+.imageSurface :global(.designer-crop),
+.imageSurface img { transition-property: none; }
 .stage img { box-shadow: 0 0 0 1px #333 !important; }
 
 .guideHeader { justify-content: space-between; font-size: 13px; }

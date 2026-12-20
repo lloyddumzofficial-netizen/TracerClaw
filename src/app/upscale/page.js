@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useState, useRef, useEffect, useCallback } from "react";
+import { Suspense, useState, useRef, useEffect, useCallback, useEffectEvent } from "react";
+import { takeUpscaleFile } from "@/lib/upscaleHandoff";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
-import { CheckCircleIcon as CheckCircle2 } from "@/components/icons";
+import { CheckCircleIcon as CheckCircle2, PackageIcon } from "@/components/icons";
 import { toast } from "@/components/ui/Toast";
 import { createClient } from "@/utils/supabase/client";
 import { useAppRouter } from "@/hooks/useAppRouter";
@@ -12,7 +13,7 @@ import { analytics } from "@/lib/analytics";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
 import { projectNameFromFilename } from "@/lib/projectNaming";
 import { safeJson } from "@/lib/safeJson";
-import { UPSCALE_FACTOR, UPSCALE_LIMIT_MESSAGE, getUpscalePlan } from "@/lib/standaloneUpscale";
+import { DEFAULT_UPSCALE_RESOLUTION, UPSCALE_IMAGE_TYPES, getUpscaleInputError, getUpscaleTier } from "@/lib/standaloneUpscale";
 import { readUpscaleAttempt, saveUpscaleAttempt, resolveUpscaleAttempt, restoreUpscaleProject } from "@/lib/upscaleAttempt";
 import useUpscaleProject from "@/hooks/useUpscaleProject";
 import useSettingsPanel from "@/hooks/useSettingsPanel";
@@ -27,6 +28,7 @@ import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import "../home.css";
 import "@/components/image-tools/image-tool-workspace.css";
 import styles from "@/components/image-tools/image-tool.module.css";
+import studio from "@/components/upscale/UpscaleStudio.module.css";
 
 const TopUpModal = dynamic(() => import("@/components/ui/TopUpModal"), { ssr: false });
 
@@ -77,18 +79,15 @@ async function uploadImageThroughServer({ token, file }) {
   return data.publicUrl;
 }
 
-// Surfaced in the button label so the cost is known before the click, matching
-// the workspace trace panel and the background-removal modal. This page was the
-// only paid action that revealed its price only after the user had committed.
-const UPSCALE_CREDIT_COST = 1;
-
 export default function UpscalePage() {
-  return <Suspense fallback={<div className={styles.loadingScreen} role="status"><LogoLoader size={48} color="#F4F4F1" /></div>}><UpscaleStudio /></Suspense>;
+  return <Suspense fallback={<div className={studio.loading} role="status"><LogoLoader size={48} color="#F4F4F1" /></div>}><UpscaleStudio /></Suspense>;
 }
 
 function UpscaleStudio() {
   const router = useAppRouter();
-  const requestedProjectId = useSearchParams().get("projectId");
+  const searchParams = useSearchParams();
+  const requestedProjectId = searchParams.get("projectId");
+  const newWorkspace = !requestedProjectId && searchParams.get("new") === "1";
   const fileInputRef = useRef(null);
   const isProcessingRef = useRef(false);
   const upscaleAttemptRef = useRef(null);
@@ -105,22 +104,27 @@ function UpscaleStudio() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedUrl, setSelectedUrl] = useState(null);
   const [user, setUser] = useState(null);
-  const [credits, setCredits] = useState(0);
+  const [credits, setCredits] = useState(null);
   const [showTopUpModal, setShowTopUpModal] = useState(false);
   const [activeProjectName, setActiveProjectName] = useState(null);
   const [sourceMeta, setSourceMeta] = useState(null);
-  const [upscaleProfile, setUpscaleProfile] = useState("photo");
+  const [resolution, setResolution] = useState(DEFAULT_UPSCALE_RESOLUTION);
+  const [resultDimensions, setResultDimensions] = useState(null);
   const { settingsOpen, closeSettings, openSettings, closeButtonRef } = useSettingsPanel();
   const [processingStatus, setProcessingStatus] = useState("Enhancing image");
   const { project: requestedProject, error: projectError } = useUpscaleProject(supabase, user?.id, requestedProjectId);
   useProjectOpeningReady(Boolean(requestedProjectId && (previewImage || projectError)));
 
-  const noCredits = credits < UPSCALE_CREDIT_COST && !upscaleAttemptRef.current;
+  const creditCost = getUpscaleTier(resolution)?.credits;
+  const noCredits = credits !== null && credits < creditCost && !upscaleAttemptRef.current;
+  const costLabel = creditCost ? `${creditCost} ${creditCost === 1 ? "credit" : "credits"}` : null;
+  const runLabel = upscaleAttemptRef.current ? "Check upscale status" : `Upscale to ${resolution} · ${costLabel}`;
+  const topUpLabel = "Buy Upscale Credits";
 
   const [uploadComparePosition, setUploadComparePosition] = useState(50);
 
   useEffect(() => {
-    if (!requestedProjectId) return;
+    if (!requestedProjectId && !newWorkspace) return;
     operationRef.current++;
     upscaleAttemptRef.current = null;
     isProcessingRef.current = false;
@@ -128,7 +132,7 @@ function UpscaleStudio() {
     setPreviewImage(null);
     setUpscaledImage(null);
     setUpscaleError(null);
-  }, [requestedProjectId]);
+  }, [requestedProjectId, newWorkspace]);
 
   useEffect(() => {
     if (!previewImage) {
@@ -145,15 +149,16 @@ function UpscaleStudio() {
       setSourceMeta({
         width,
         height,
-        outputWidth: width * UPSCALE_FACTOR,
-        outputHeight: height * UPSCALE_FACTOR,
         format: resolveSourceFormat(selectedFile, previewImage),
         fileSize: formatSourceFileSize(selectedFile?.size),
         quality: assessSourceQuality(width, height),
       });
     };
     image.onerror = () => {
-      if (!cancelled) setSourceMeta(null);
+      if (!cancelled) {
+        setSourceMeta(null);
+        setUpscaleError("This image couldn't be read. Try replacing it with a PNG or JPG.");
+      }
     };
     image.src = previewImage;
 
@@ -162,6 +167,22 @@ function UpscaleStudio() {
     };
   }, [previewImage, selectedFile]);
 
+  const fetchCredits = useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const response = await fetch("/api/upscale?balance=1", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (Number.isSafeInteger(data.balance)) setCredits(data.balance);
+    } catch {
+      // Claiming credits on the server remains authoritative if the balance read fails.
+    }
+  }, [supabase]);
+
   useEffect(() => {
     if (isMobileDevice !== false) return;
     const fetchSession = async () => {
@@ -169,22 +190,23 @@ function UpscaleStudio() {
       if (session) {
         setUser(session.user);
         analytics.authSession(session.user, { source: "upscale" });
-        fetchCredits(session.user.id);
+        fetchCredits();
       } else {
         router.push("/");
       }
     };
     fetchSession();
-  }, [isMobileDevice, router, supabase]);
+  }, [fetchCredits, isMobileDevice, router, supabase]);
 
-  const fetchCredits = async (userId) => {
-    const { data } = await supabase.from("profiles").select("credits").eq("id", userId).single();
-    if (data) setCredits(data.credits);
-  };
+  useEffect(() => {
+    if (!user) return;
+    window.addEventListener("focus", fetchCredits);
+    return () => window.removeEventListener("focus", fetchCredits);
+  }, [fetchCredits, user]);
 
   useEffect(() => {
     const checkPendingImage = () => {
-      if (requestedProjectId) return;
+      if (requestedProjectId || newWorkspace) return;
       const pendingUrl = sessionStorage.getItem("pendingMobileImage");
       if (pendingUrl && user) {
         sessionStorage.removeItem("pendingMobileImage");
@@ -203,7 +225,7 @@ function UpscaleStudio() {
     const handleEvent = () => checkPendingImage();
     window.addEventListener("mobileImageRouted", handleEvent);
     return () => window.removeEventListener("mobileImageRouted", handleEvent);
-  }, [user, requestedProjectId]);
+  }, [user, requestedProjectId, newWorkspace]);
 
   const handleDragOver = (e) => { e.preventDefault(); e.stopPropagation(); };
   const handleDrop = (e) => {
@@ -213,6 +235,10 @@ function UpscaleStudio() {
 
   const handleFileSelected = (file) => {
     if (!file || isProcessingRef.current) return;
+    if (!UPSCALE_IMAGE_TYPES.includes(file.type)) {
+      toast.error("Choose a PNG, JPG, WebP, AVIF or still GIF.");
+      return;
+    }
     const maxUploadBytes = resolveImageUploadLimit();
     if (file.size > maxUploadBytes) {
       toast.error(`File is too large! Maximum allowed size is ${formatUploadLimit(maxUploadBytes)}.`);
@@ -228,11 +254,13 @@ function UpscaleStudio() {
     setUpscaledImage(null);
     setUpscaleError(null);
     setActiveProjectName(projectNameFromFilename(file.name));
-    setUpscaleProfile(current => current || "photo");
+    setResolution(current => current || DEFAULT_UPSCALE_RESOLUTION);
     if (requestedProjectId) router.replace("/upscale", { scroll: false });
     upscaleAttemptRef.current = null;
     saveUpscaleAttempt(user?.id, null);
   };
+
+  const openDashboardFile = useEffectEvent(handleFileSelected);
 
   const resetWorkspace = () => {
     operationRef.current++;
@@ -243,7 +271,7 @@ function UpscaleStudio() {
     setUpscaledImage(null);
     setUpscaleError(null);
     setActiveProjectName(null);
-    setUpscaleProfile("photo");
+    setResolution(DEFAULT_UPSCALE_RESOLUTION);
     upscaleAttemptRef.current = null;
     saveUpscaleAttempt(user?.id, null);
     if (requestedProjectId) router.replace("/upscale", { scroll: false });
@@ -334,19 +362,18 @@ function UpscaleStudio() {
   const handleUpscale = async () => {
     if (isProcessingRef.current) return;
     if (!selectedFile && !selectedUrl) return;
-    if (!sourceMeta || !getUpscalePlan(sourceMeta.width, sourceMeta.height).allowed) {
-      setUpscaleError(UPSCALE_LIMIT_MESSAGE);
-      toast.error(UPSCALE_LIMIT_MESSAGE);
+    const inputError = !upscaleAttemptRef.current && (sourceMeta
+      ? getUpscaleInputError(sourceMeta.width, sourceMeta.height, resolution) : "Please choose a readable image.");
+    if (inputError) {
+      setUpscaleError(inputError);
+      toast.error(inputError);
       return;
     }
-    // Kept as a safety net, but the button now reads "Get More Claws" whenever
-    // this would trigger, so the user learns the cost before committing rather
-    // than after.
     if (noCredits) {
       setShowTopUpModal(true);
       return;
     }
-    if (requestedProjectId && !upscaleAttemptRef.current) {
+    if ((requestedProjectId || newWorkspace) && !upscaleAttemptRef.current) {
       restoredUserRef.current = `${user.id}:saved`;
       router.replace("/upscale", { scroll: false });
     }
@@ -359,7 +386,7 @@ function UpscaleStudio() {
 
     try {
       let attempt = upscaleAttemptRef.current;
-      if (attempt) setUpscaleProfile(attempt.profile);
+      if (attempt?.resolution) setResolution(attempt.resolution);
       let finalUrl = attempt?.imageUrl || selectedUrl;
 
       // If it's a raw file, we must upload to S3 first
@@ -377,7 +404,7 @@ function UpscaleStudio() {
       if (!token) throw new Error("Unauthorized");
 
       if (operationRef.current !== operationId) return;
-      attempt ||= { requestKey: crypto.randomUUID(), imageUrl: finalUrl, profile: upscaleProfile, name: activeProjectName, createdAt: Date.now() };
+      attempt ||= { requestKey: crypto.randomUUID(), imageUrl: finalUrl, resolution, name: activeProjectName, createdAt: Date.now() };
       upscaleAttemptRef.current = attempt;
       const save = next => { if (operationRef.current === operationId) saveUpscaleAttempt(user.id, next); };
       save(attempt); // Persist before POST: its response may be lost.
@@ -389,15 +416,16 @@ function UpscaleStudio() {
 
       setUpscaledImage(upscaledUrl);
       toast.success("Upscale complete. Your PNG is ready to download.");
-      fetchCredits(user.id);
+      fetchCredits();
 
     } catch (err) {
       if (operationRef.current !== operationId) return;
       if (err.attemptFinished) {
         upscaleAttemptRef.current = null;
-        setUpscaleProfile(current => current || "photo");
+        setResolution(current => current || DEFAULT_UPSCALE_RESOLUTION);
         saveUpscaleAttempt(user.id, null);
-        fetchCredits(user.id);
+        fetchCredits();
+        if (err.code === "INSUFFICIENT_UPSCALE_CREDITS") setShowTopUpModal(true);
       }
       setUpscaleError(err.message || "The upscale could not be completed.");
       analytics.error(err, { area: "upscale_processing" });
@@ -430,9 +458,15 @@ function UpscaleStudio() {
 
   useEffect(() => {
     if (!user || (requestedProjectId && requestedProject?.id !== requestedProjectId)) return;
-    const restorationKey = `${user.id}:${requestedProjectId || "saved"}`;
+    const restorationKey = `${user.id}:${requestedProjectId || (newWorkspace ? "new" : "saved")}`;
     if (restoredUserRef.current === restorationKey) return;
     restoredUserRef.current = restorationKey;
+    // Only resume stored jobs on the recovery route or an explicit project link.
+    if (newWorkspace) {
+      const droppedFile = takeUpscaleFile();
+      if (droppedFile) openDashboardFile(droppedFile);
+      return;
+    }
     const saved = readUpscaleAttempt(user.id);
     const attempt = requestedProjectId ? restoreUpscaleProject(requestedProject, saved) : saved;
     if (!attempt || (!requestedProjectId && (upscaleAttemptRef.current || previewImage || sessionStorage.getItem("pendingMobileImage")))) return;
@@ -445,12 +479,15 @@ function UpscaleStudio() {
     setSelectedUrl(attempt.imageUrl);
     setPreviewImage(attempt.imageUrl);
     setActiveProjectName(attempt.name || "Uploaded artwork");
-    setUpscaleProfile(attempt.profile);
+    setResolution(attempt.resolution);
     setUpscaleError(null);
     if (requestedProject?.refunded || requestedProject?.generated_image_url === "REFUNDED") {
       upscaleAttemptRef.current = null;
-      setUpscaleProfile("photo");
-      setUpscaleError("This generation failed and was refunded. You can choose an image type and start a new generation.");
+      setResolution(attempt.resolution || DEFAULT_UPSCALE_RESOLUTION);
+      const { upscale_output_width: width, upscale_output_height: height } = requestedProject;
+      setUpscaleError(width && height
+        ? `The model returned ${width} × ${height} instead of ${attempt.resolution}. Your Upscale Credits were returned.`
+        : "This generation failed and was refunded. Choose a resolution to try again.");
       return;
     }
     if (attempt.upscaledUrl) {
@@ -477,7 +514,7 @@ function UpscaleStudio() {
         if (!isCurrent()) return;
         if (error.attemptFinished) {
           upscaleAttemptRef.current = null;
-          setUpscaleProfile(current => current || "photo");
+          setResolution(current => current || DEFAULT_UPSCALE_RESOLUTION);
           saveUpscaleAttempt(user.id, null);
         }
         setUpscaleError(error.message);
@@ -486,36 +523,46 @@ function UpscaleStudio() {
           isProcessingRef.current = false;
           setIsProcessing(false);
         }
-        fetchCredits(user.id);
+        fetchCredits();
       }
     })();
     return () => { cancelled = true; };
-  }, [user, requestedProjectId, requestedProject, pollUpscaleJob, supabase]);
+  }, [user, requestedProjectId, requestedProject, newWorkspace, pollUpscaleJob, supabase, fetchCredits]);
 
   if (isMobileDevice !== false) {
     return <DesktopWorkspaceRedirect isMobileDevice={isMobileDevice} />;
   }
 
   const activeFileName = selectedFile?.name || activeProjectName || (previewImage ? "Mobile upload" : null);
-  const sourceLimitError = sourceMeta && !getUpscalePlan(sourceMeta.width, sourceMeta.height).allowed ? UPSCALE_LIMIT_MESSAGE : null;
-  const hasProcessableSource = Boolean((selectedFile || selectedUrl) && sourceMeta && !sourceLimitError);
+  const sourceLimitError = sourceMeta && resolution && !upscaleAttemptRef.current
+    ? getUpscaleInputError(sourceMeta.width, sourceMeta.height, resolution) : null;
+  const hasProcessableSource = Boolean(upscaleAttemptRef.current || ((selectedFile || selectedUrl) && sourceMeta && !sourceLimitError));
+  const currentDimensions = resultDimensions?.url === upscaledImage ? resultDimensions : null;
+  const studioStatus = isProcessing ? `${processingStatus}…`
+    : !previewImage ? "Waiting for image"
+    : sourceLimitError || upscaleError ? "Review image settings"
+    : noCredits ? "Add Upscale Credits to continue" : "Ready to upscale";
 
   return (
     <>
       <StudioShell
-        className={`image-tool-workspace-ui ${styles.toolShell}`}
-        title="UPSCALE STUDIO"
-        credits={credits}
+        className={`image-tool-workspace-ui ${studio.shell}`}
+        title="Upscale Studio"
+        showCredits={false}
+        extraTopActions={<button className="studio-credit-pill" type="button"
+          onClick={() => setShowTopUpModal(true)} disabled={!user} aria-label={topUpLabel}>
+          <PackageIcon size={14} aria-hidden="true" />
+          <span>{credits ?? "–"}</span><small>Upscale Credits</small>
+        </button>}
         onHome={() => router.push("/")}
-        onCreditsClick={() => setShowTopUpModal(true)}
         statusLeft={upscaledImage ? (
           <>
-            <CheckCircle2 size={12} color="#4ade80" />
-            <span style={{ color: "#4ade80" }}>Upscale complete</span>
+            <CheckCircle2 size={14} />
+            <span>Upscale complete</span>
             <small>Your image is ready for download.</small>
           </>
         ) : (
-          <span>{isProcessing ? `${processingStatus}…` : previewImage ? "Ready to upscale" : "Waiting for image"}</span>
+          <span>{studioStatus}</span>
         )}
       >
 
@@ -527,18 +574,18 @@ function UpscaleStudio() {
             handleFileSelected(event.target.files?.[0]);
             event.target.value = "";
           }}
-          accept="image/png,image/jpeg,image/webp"
+          accept={UPSCALE_IMAGE_TYPES.join(",")}
           className="upscale-file-input"
         />
 
 
         <main
-          className={previewImage ? `${styles.workspaceLayout} ${!settingsOpen ? styles.settingsCollapsedLayout : ""}` : "main-workspace upscale-studio is-empty-state"}
+          className={previewImage ? `${styles.workspaceLayout} ${!settingsOpen ? styles.settingsCollapsedLayout : ""}` : studio.entry}
           onDragOver={handleDragOver}
           onDrop={handleDrop}
         >
           {!previewImage && requestedProjectId ? (
-            <section className="canvas-area upscale-canvas" aria-label="Open saved upscale">
+            <section className={studio.restoring} aria-label="Open saved upscale">
               <div className={styles.outputPlaceholder} role={projectError ? "alert" : "status"}>
                 {projectError ? <><strong>Could not open this upscale</strong><p>{projectError}</p><button type="button" onClick={resetWorkspace}>Choose another image</button><button type="button" onClick={() => router.push("/")}>Back to projects</button></> : <><LogoLoader size={48} color="#F4F4F1" /><p>Opening saved upscale…</p></>}
               </div>
@@ -546,6 +593,10 @@ function UpscaleStudio() {
           ) : previewImage ? (
             <>
               <UpscaleSplitWorkspace
+                resolution={resolution}
+                settingsOpen={settingsOpen}
+                sourceMeta={sourceMeta}
+                resultDimensions={currentDimensions}
                 sourceUrl={previewImage}
                 resultUrl={upscaledImage}
                 isProcessing={isProcessing}
@@ -553,11 +604,20 @@ function UpscaleStudio() {
                 onRun={handleUpscale}
                 canRun={hasProcessableSource && !isProcessing}
                 noCredits={noCredits}
+                runLabel={runLabel}
+                topUpLabel={topUpLabel}
+                onResultLoad={event => setResultDimensions({ url: upscaledImage, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
                 processingStatus={processingStatus}
               />
               {settingsOpen ? <UpscalePropertiesPanel
-                profile={upscaleProfile}
-                onProfileChange={setUpscaleProfile}
+                sourceUrl={previewImage}
+                credits={credits}
+                resolution={resolution}
+                onResolutionChange={value => { setResolution(value); if (sourceMeta) setUpscaleError(null); }}
+                resultDimensions={currentDimensions}
+                hasPendingAttempt={Boolean(upscaleAttemptRef.current && !upscaledImage)}
+                runLabel={runLabel}
+                topUpLabel={topUpLabel}
                 fileName={activeFileName}
                 sourceMeta={sourceMeta}
                 isProcessing={isProcessing}
@@ -574,21 +634,18 @@ function UpscaleStudio() {
               /> : <ImageToolSettingsToggle title="Image Upscale Settings" onOpen={openSettings} />}
             </>
           ) : (
-            <section className="canvas-area upscale-canvas" aria-label="Choose artwork to upscale">
-              <div className="upscale-canvas-body">
-                <UpscaleEntryScreen
-                  comparePosition={uploadComparePosition}
-                  onChooseFile={() => fileInputRef.current?.click()}
-                  onCompareChange={(event) => setUploadComparePosition(Number(event.currentTarget.value))}
-                />
-              </div>
-            </section>
+            <UpscaleEntryScreen
+              comparePosition={uploadComparePosition}
+              onChooseFile={() => fileInputRef.current?.click()}
+              onCompareChange={(event) => setUploadComparePosition(Number(event.currentTarget.value))}
+            />
           )}
         </main>
 
       </StudioShell>
 
-      {showTopUpModal && <TopUpModal onClose={() => setShowTopUpModal(false)} user={user} />}
+      {showTopUpModal && <TopUpModal upscale user={user} onCreditsAdded={fetchCredits}
+        onClose={() => { setShowTopUpModal(false); fetchCredits(); }} />}
     </>
   );
 }

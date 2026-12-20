@@ -1,8 +1,9 @@
 import styles from "./WorkspaceToolThumbnail.module.css";
-import { GridFourIcon, ImageBrokenIcon, PenNibIcon, StackIcon, TShirtIcon } from "@/components/icons";
+import { ArrowsOutSimpleIcon, GridFourIcon, ImageBrokenIcon, PenNibIcon, StackIcon, TShirtIcon } from "@/components/icons";
 
 const toolIcons = {
   garment: TShirtIcon,
+  upscale: ArrowsOutSimpleIcon,
   logo: PenNibIcon,
   pattern: GridFourIcon,
   bg_remover: ImageBrokenIcon,

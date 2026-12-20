@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 36">
+  <defs>
+    <radialGradient id="halo">
+      <stop stop-color="#FFD700" stop-opacity=".55"/><stop offset="1" stop-color="#FFD700" stop-opacity="0"/>
+    </radialGradient>
+    <g id="bulb">
+      <circle cy="6" r="11" fill="url(#halo)"/>
+      <path d="M0 0V5" stroke="#929591" stroke-width="2"/>
+      <ellipse cy="6" rx="2.35" ry="3.25"/>
+    </g>
+  </defs>
+  <path d="M0 0Q80 34 160 0Q240 34 320 0" fill="none" stroke="#929591" stroke-opacity=".45"/>
+  <g fill="#FFD700">
+    <use href="#bulb" transform="translate(16 6) rotate(15)"/>
+    <use href="#bulb" transform="translate(80 17)"/>
+    <use href="#bulb" transform="translate(144 6) rotate(-15)"/>
+    <use href="#bulb" transform="translate(208 14) rotate(8)"/>
+    <use href="#bulb" transform="translate(272 14) rotate(-8)"/>
+  </g>
+  <g fill="#F4F4F1">
+    <use href="#bulb" transform="translate(48 14) rotate(8)"/>
+    <use href="#bulb" transform="translate(112 14) rotate(-8)"/>
+    <use href="#bulb" transform="translate(176 6) rotate(15)"/>
+    <use href="#bulb" transform="translate(240 17)"/>
+    <use href="#bulb" transform="translate(304 6) rotate(-15)"/>
+  </g>
+</svg>

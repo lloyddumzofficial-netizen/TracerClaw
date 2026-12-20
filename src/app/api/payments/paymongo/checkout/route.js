@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminSupabase } from "@/lib/supabase";
 import { getPaymentOffer } from "@/lib/paymentPlans";
+import { UPSCALE_CREDIT_PACK } from "@/lib/standaloneUpscale";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { getPayMongoAuthHeader } from "@/lib/paymongo";
 import { getBearerToken, parseJsonRequest, stringField } from "@/lib/apiValidation";
@@ -41,9 +42,18 @@ export async function POST(request) {
     const parsed = await parseJsonRequest(request, checkoutSchema, { allowUnknown: false });
     if (!parsed.ok) return parsed.response;
 
-    const plan = getPaymentOffer("paymongo", parsed.data.plan);
+    const isUpscalePack = parsed.data.plan === UPSCALE_CREDIT_PACK.key;
+    const plan = isUpscalePack ? UPSCALE_CREDIT_PACK : getPaymentOffer("paymongo", parsed.data.plan);
     if (!plan) {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
+    }
+    if (isUpscalePack) {
+      const { error } = await adminSupabase.from("upscale_credit_balances").select("balance")
+        .eq("user_id", user.id).maybeSingle();
+      if (error) {
+        console.error("[PayMongo Checkout] Upscale wallet unavailable:", error);
+        return NextResponse.json({ error: "Upscale Credit checkout is temporarily unavailable." }, { status: 503 });
+      }
     }
     const payMongoAuthHeader = getPayMongoAuthHeader();
 
@@ -78,7 +88,7 @@ export async function POST(request) {
           attributes: {
             amount: plan.amount,
             currency: plan.currency,
-            description: `DesaynClaw ${plan.label} - ${plan.credits} Claws`,
+            description: isUpscalePack ? `DesaynClaw - ${plan.credits} Upscale Credits` : `DesaynClaw ${plan.label} - ${plan.credits} Claws`,
             statement_descriptor: "DESAYNCLAW",
             payment_method_allowed: ["qrph"],
             metadata: {
@@ -145,6 +155,14 @@ export async function POST(request) {
       return NextResponse.json({ error: message }, { status: paymentMethodResponse.ok ? 502 : paymentMethodResponse.status });
     }
 
+    // Bind the intent before the QR can be paid and its webhook can arrive.
+    if (isUpscalePack) {
+      const { error } = await adminSupabase.from("paymongo_payments")
+        .update({ paymongo_payment_intent_id: paymentIntentId, paymongo_payment_method_id: paymentMethodId })
+        .eq("id", localPayment.id).eq("user_id", user.id);
+      if (error) throw error;
+    }
+
     const attachResponse = await fetch(`https://api.paymongo.com/v1/payment_intents/${paymentIntentId}/attach`, {
       method: "POST",
       headers: {
@@ -182,7 +200,7 @@ export async function POST(request) {
       return NextResponse.json({ error: message }, { status: attachResponse.ok ? 502 : attachResponse.status });
     }
 
-    await adminSupabase
+    if (!isUpscalePack) await adminSupabase
       .from("paymongo_payments")
       .update({
         paymongo_payment_intent_id: paymentIntentId,

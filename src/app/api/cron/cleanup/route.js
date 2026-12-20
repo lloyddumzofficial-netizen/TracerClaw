@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { deleteFromR2, deleteR2Prefix, s3Client, bucketName } from '@/lib/cloudflare';
 import { ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { parseUpscaleJobMarker } from '@/lib/standaloneUpscale';
-import { refundUpscaleJob, settleUpscaleJob } from '@/server/upscale/jobs';
+import { refundUpscaleJob, settleUpscaleJob, UPSCALE_JOB_FIELDS } from '@/server/upscale/jobs';
 import { logger } from '@/lib/logger';
 import { getRecoverableAttemptOutput } from '@/server/billing/recoverAttemptOutput';
 import { reconcileArtworkEdits } from '@/server/artworkEdits/service';
@@ -37,7 +37,7 @@ async function reconcileAbandonedUpscales(results) {
 
   const { data: stale, error: staleErr } = await adminSupabase
     .from('projects')
-    .select('id, user_id, created_at, ai_prompt, credit_deducted, refunded, generated_image_url')
+    .select(UPSCALE_JOB_FIELDS)
     .eq('trace_type', 'upscale')
     .is('generated_image_url', null)
     .eq('refunded', false)
@@ -61,7 +61,8 @@ async function reconcileAbandonedUpscales(results) {
       const job = parseUpscaleJobMarker(project.ai_prompt);
       const snapshot = job
         ? await settleUpscaleJob({ db: adminSupabase, fal, project, refundAction: 'Refund (Abandoned Upscale)' })
-        : { refunded: project.credit_deducted && await refundUpscaleJob(adminSupabase, project, 'Refund (Unsubmitted Upscale)') };
+        : { refunded: Boolean(project.credit_deducted || project.upscale_resolution) &&
+            await refundUpscaleJob(adminSupabase, project, 'Refund (Unsubmitted Upscale)') };
       if (snapshot.status === 'COMPLETED') {
         results.upscalesRecovered++;
         logger.info('[Cron] Recovered abandoned upscale', { projectId: project.id });

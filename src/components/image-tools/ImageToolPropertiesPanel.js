@@ -25,6 +25,9 @@ export default function ImageToolPropertiesPanel({
   onClose,
   closeButtonRef,
   processingStatus,
+  runLabel = tool.runLabel,
+  costLabel = "1 Claw",
+  topUpLabel = "Get more Claws",
 }) {
   const ModeIcon = solarIconsEnabled ? (tool.transparent ? SelectionSlashIcon : CornersOutIcon) : Sparkles;
   const elapsed = useElapsedTime(isProcessing);
@@ -36,8 +39,8 @@ export default function ImageToolPropertiesPanel({
     : resultUrl
       ? tool.completeLabel
       : noCredits
-        ? "Get more Claws"
-        : tool.runLabel;
+        ? topUpLabel
+        : runLabel;
   const rows = outputRows || [
     ["Resolution", outputResolution], ["Format", "Lossless PNG"], ["Scale", tool.outputBadge], ["Color", "Protected"],
   ];
@@ -74,7 +77,7 @@ export default function ImageToolPropertiesPanel({
                 </>
               )}
             </div>
-            <span className={styles.modeCost} title="1 Claw per new generation">1 Claw</span>
+            {costLabel && <span className={styles.modeCost}>{costLabel}</span>}
           </div>
           <p className={styles.sidebarDescription}>{tool.modeDescription}</p>
         </section>
@@ -102,7 +105,7 @@ export default function ImageToolPropertiesPanel({
               <Plus size={14} /><span>New<br />Image</span>
             </button>
           </div>
-          {noCredits && !resultUrl && <p className={styles.creditWarning}>Add 1 Claw to continue.</p>}
+          {noCredits && !resultUrl && <p className={styles.creditWarning}>Requires {costLabel}.</p>}
         </section>
 
         <section className={`${styles.sidebarSection} ${styles.outputSection}`}>

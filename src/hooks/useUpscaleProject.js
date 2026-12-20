@@ -11,7 +11,7 @@ export default function useUpscaleProject(supabase, userId, projectId) {
     (async () => {
       try {
         const result = await supabase.from("projects")
-          .select("id, name, created_at, original_image_url, generated_image_url, ai_prompt, client_request_id, refunded")
+          .select("id, name, created_at, original_image_url, generated_image_url, ai_prompt, client_request_id, refunded, upscale_resolution, upscale_output_width, upscale_output_height")
           .eq("id", projectId).eq("user_id", userId).eq("trace_type", "upscale").maybeSingle();
         if (cancelled) return;
         if (result.error) throw result.error;

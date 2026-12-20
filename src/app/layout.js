@@ -12,6 +12,10 @@ import {
 } from "@/lib/siteMetadata";
 import "./theme.css";
 import "./globals.css";
+import "./christmas.css";
+
+// Set CHRISTMAS_THEME=off and rebuild to remove all seasonal decoration.
+const christmasEnabled = process.env.CHRISTMAS_THEME !== "off";
 
 export const metadata = {
   metadataBase: new URL(siteUrl),
@@ -150,7 +154,7 @@ import { homeViewBootstrap } from "@/lib/homeViewHint";
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-season={christmasEnabled ? "christmas" : undefined} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: homeViewBootstrap }} />
         {/* JSON-LD Structured Data */}

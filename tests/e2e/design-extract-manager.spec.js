@@ -159,9 +159,9 @@ test("Design Extract stays visible through temporary errors and respects explici
   await expect(page.locator('.new-project-category-grid [data-workspace-card]').nth(0)).toHaveAttribute("data-workspace-card", "garment");
   await expect(page.locator('.new-project-category-grid [data-workspace-card="design_extract"]')).toHaveCount(0);
   await expect(page.locator('.desktop-tools-shelf').getByRole('heading', {name:'Design Extract',exact:true})).toHaveCount(0);
-  await expect(page.locator('.new-project-category-grid [data-workspace-card]').nth(1)).toHaveAttribute("data-workspace-card", "logo");
+  await expect(page.locator('.new-project-category-grid [data-workspace-card]').nth(1)).toHaveAttribute("data-workspace-card", "upscale");
   const chooser = page.locator('.new-project-category-grid');
-  await expect(chooser.locator('[data-workspace-card]')).toHaveCount(4);
+  await expect(chooser.locator('[data-workspace-card]')).toHaveCount(5);
   for (const width of [1440, 1000]) {
     await page.setViewportSize({width,height:1000});
     await expect.poll(async () => {

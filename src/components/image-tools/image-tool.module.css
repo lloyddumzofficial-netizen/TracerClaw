@@ -1505,3 +1505,42 @@
 .propertiesPanel .detailRows > div { border-top-color: #333333; }
 .propertiesPanel .sidebarFooter { color: #a3a3a3; background: #0a0a0a; border-top-color: #333333; }
 .propertiesPanel :is(button, select):focus-visible { outline: 2px solid #ffd700; outline-offset: 2px; }
+
+.upscaleCanvas { container: upscale-canvas / inline-size; }
+.upscaleCanvas .stageToolbar {
+  flex-basis: 48px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--uw-panel);
+}
+.upscaleCanvas :is(.stageTools, .singleStage) {
+  display: flex;
+  padding: 0 16px;
+  justify-content: space-between;
+  background: transparent;
+  color: var(--uw-text);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.upscaleCanvas :global(.workspace-zoom) {
+  height: 34px;
+  border: 2px solid var(--uw-line);
+  background: var(--uw-raised);
+  border-radius: 6px;
+}
+.upscaleCanvas :global(.workspace-zoom) :is(button, output) {
+  color: var(--uw-text);
+  font-size: 11px;
+  border-radius: 4px;
+}
+.upscaleCanvas .canvasSurface {
+  background-color: var(--uw-bg);
+  background-image: radial-gradient(circle, #333333 0.75px, transparent 1px);
+}
+@container upscale-canvas (max-width: 790px) {
+  .upscaleCanvas .stageTools small { display: none; }
+  .upscaleCanvas :is(.stageTools, .singleStage) { padding-inline: 9px; gap: 4px; }
+}
+@container upscale-canvas (max-width: 550px) {
+  .upscaleCanvas .stageTools > div:first-child { display: none; }
+  .upscaleCanvas .singleStage small { display: none; }
+}

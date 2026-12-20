@@ -13,8 +13,8 @@ const sourceSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="
   <path fill="#2020e0" d="M768 512h768v512H768z"/>
 </svg>`;
 
-async function setupCrop(page, traceType = "standard", dismissGuide = true) {
-  await page.setViewportSize({ width: 1440, height: 1000 });
+async function setupCrop(page, traceType = "standard", dismissGuide = true, artwork) {
+  await page.setViewportSize(artwork?.viewport ?? { width: 1440, height: 1000 });
   const user = { id: "crop-test-user", email: "crop@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
   const reference = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -34,7 +34,9 @@ async function setupCrop(page, traceType = "standard", dismissGuide = true) {
   await page.route("**/rest/v1/**", route => route.fulfill({ json: route.request().url().includes("/projects")
     ? { id: "crop-test", name: "Crop test", trace_type: traceType, original_image_url: "https://crop.test/source.svg", generated_image_url: null }
     : { credits: 10 } }));
-  await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/svg+xml", body: sourceSvg }));
+  await page.route("**/api/proxy?*", route => route.fulfill(artwork
+    ? { contentType: "image/jpeg", body: artwork.buffer }
+    : { contentType: "image/svg+xml", body: sourceSvg }));
   await page.route("**/crop-guide-*.mp4", route => route.fulfill({ status: 204, body: "" }));
   await page.goto("/workspace/crop-test");
   const guide = page.getByRole("dialog", { name: /Crop it right|Keep the complete logo|Frame the exact pattern/ });
@@ -45,7 +47,44 @@ async function setupCrop(page, traceType = "standard", dismissGuide = true) {
     await proceed.click();
   }
   await expect(page.getByAltText("Crop source", { exact: true })).toBeVisible();
-  await expect(page.locator(".crop-source-meta span")).toContainText("1536 x 1024");
+  await expect(page.locator(".crop-source-meta span")).toContainText(
+    `${artwork?.width ?? sourceWidth} x ${artwork?.height ?? sourceHeight}`
+  );
+}
+
+async function expectCenteredArtwork(page) {
+  await expect.poll(() => page.locator(".crop-canvas-stage").evaluate(stage => {
+    const frame = stage.getBoundingClientRect();
+    const source = stage.querySelector("img");
+    const image = source.getBoundingClientRect();
+    const fit = Math.min(1, (stage.clientWidth - 48) / source.naturalWidth, (stage.clientHeight - 48) / source.naturalHeight);
+    return Math.max(
+      Math.abs(image.left + image.width / 2 - frame.left - frame.width / 2),
+      Math.abs(image.top + image.height / 2 - frame.top - frame.height / 2),
+      Math.abs(image.width - source.naturalWidth * fit * .9),
+      Math.abs(image.height - source.naturalHeight * fit * .9),
+    );
+  })).toBeLessThan(.5);
+}
+
+for (const [width, height, reducedMotion = "no-preference"] of [
+  [640, 480], [640, 480, "reduce"], [8192, 384], [384, 8192], [4096, 4096],
+]) {
+  test(`garment artwork ${width}x${height} stays centered across guide dismissal and resize (motion: ${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    const buffer = await sharp({ create: { width, height, channels: 3, background: "#D98484" } }).jpeg().toBuffer();
+    await setupCrop(page, "mockup", false, { width, height, buffer, viewport: { width: 1376, height: 900 } });
+    await expectCenteredArtwork(page);
+    await page.getByRole("button", { name: "Close crop guide and continue to crop" }).click();
+    await expectCenteredArtwork(page);
+    // A late scroll restoration must never displace the newly opened artwork.
+    await page.locator(".crop-canvas-stage").evaluate(stage => stage.scrollTo(461, 371));
+    await expectCenteredArtwork(page);
+    for (const viewport of [{ width: 880, height: 600 }, { width: 1920, height: 1080 }]) {
+      await page.setViewportSize(viewport);
+      await expectCenteredArtwork(page);
+    }
+  });
 }
 
 async function drawCrop(page) {
@@ -187,14 +226,15 @@ for (const mode of ["mockup", "logo", "pattern"]) {
     expect(Math.abs(before.x - after.x) * sourceWidth).toBeLessThan(3);
     expect(Math.abs(before.y - after.y) * sourceHeight).toBeLessThan(3);
     await modal.getByRole("button", { name: "Pan tool", exact: true }).click();
-    const startScroll = await stage.evaluate(el => ({ x: el.scrollLeft, y: el.scrollTop }));
+    const artwork = modal.getByAltText("Crop source", { exact: true });
+    const beforePan = await artwork.boundingBox();
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
     await page.mouse.move(point.x + 55, point.y + 40, { steps: 10 });
     await page.mouse.up();
-    const endScroll = await stage.evaluate(el => ({ x: el.scrollLeft, y: el.scrollTop }));
-    expect(startScroll.x - endScroll.x).toBeCloseTo(55, 0);
-    expect(startScroll.y - endScroll.y).toBeCloseTo(40, 0);
+    const afterPan = await artwork.boundingBox();
+    expect(afterPan.x - beforePan.x).toBeCloseTo(55, 0);
+    expect(afterPan.y - beforePan.y).toBeCloseTo(40, 0);
     const panned = await selectionInSourcePixels(page);
     for (const key of ["x", "y", "width", "height"]) expect(Math.abs(panned[key] - initial[key])).toBeLessThan(1);
     await modal.getByRole("button", { name: "Crop tool", exact: true }).click();

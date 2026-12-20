@@ -32,6 +32,13 @@ export default function ImageToolSplitWorkspace({
   canRun,
   noCredits,
   processingStatus,
+  runLabel,
+  topUpLabel = "Get more Claws",
+  onResultLoad,
+  sourceHeading,
+  outputHeading,
+  emptyOutput,
+  className = "",
 }) {
   const [zoom, setZoom] = useState(1);
   const [aspectRatio, setAspectRatio] = useState(null);
@@ -72,10 +79,10 @@ export default function ImageToolSplitWorkspace({
   }, []);
 
   return (
-    <section className={styles.splitWorkspace} aria-label={tool.workspaceLabel}>
+    <section className={`${styles.splitWorkspace} ${className}`} aria-label={tool.workspaceLabel}>
       <div className={styles.stageToolbar}>
         <div className={styles.stageTools}>
-          <span className={styles.sourceState}><i aria-hidden="true" /> {isProcessing ? processingStatus || "Processing" : resultUrl ? "Output ready" : "Source ready"}</span>
+          {sourceHeading || <span className={styles.sourceState}><i aria-hidden="true" /> {isProcessing ? processingStatus || "Processing" : resultUrl ? "Output ready" : "Source ready"}</span>}
           <WorkspaceZoomControls
             zoom={zoom}
             min={MIN_ZOOM}
@@ -86,14 +93,13 @@ export default function ImageToolSplitWorkspace({
           />
         </div>
         <div className={styles.singleStage}>
-          <span>1. {tool.stageName}</span>
-          <i aria-hidden="true" />
+          {outputHeading || <><span>1. {tool.stageName}</span><i aria-hidden="true" /></>}
         </div>
       </div>
 
       <div className={styles.canvasPair} style={aspectRatio ? { "--source-aspect": aspectRatio } : undefined} onWheel={handleWheel}>
         <div className={`${styles.canvasPane} ${styles.originalPane}`}>
-          <div className={styles.canvasLabel}>Original</div>
+          {!sourceHeading && <div className={styles.canvasLabel}>Original</div>}
           <div
             ref={leftScrollRef}
             className={styles.canvasSurface}
@@ -104,14 +110,14 @@ export default function ImageToolSplitWorkspace({
         </div>
 
         <div className={styles.canvasPane}>
-          <div className={`${styles.canvasLabel} ${resultUrl ? styles.readyLabel : ""} ${tool.transparent && resultUrl && previewSurface === "light" ? styles.lightLabel : ""}`}>{tool.canvasOutputLabel}</div>
+          {!outputHeading && <div className={`${styles.canvasLabel} ${resultUrl ? styles.readyLabel : ""} ${tool.transparent && resultUrl && previewSurface === "light" ? styles.lightLabel : ""}`}>{tool.canvasOutputLabel}</div>}
           <div
             ref={rightScrollRef}
             className={`${styles.canvasSurface} ${tool.transparent && resultUrl ? styles[`surface_${previewSurface}`] : ""}`}
             onScroll={() => syncScroll(rightScrollRef.current, leftScrollRef.current)}
           >
             {resultUrl ? (
-              <CanvasArtwork src={resultUrl} alt={tool.transparent ? "Artwork with transparent background" : "Upscaled artwork"} zoom={zoom} />
+              <CanvasArtwork src={resultUrl} alt={tool.transparent ? "Artwork with transparent background" : "Upscaled artwork"} zoom={zoom} onLoad={onResultLoad} />
             ) : isProcessing ? (
               <WorkspaceProcessingLoader
                 previewUrl={sourceUrl}
@@ -121,13 +127,13 @@ export default function ImageToolSplitWorkspace({
                 stageLabels={[tool.modeName]}
                 className={styles.outputLoader}
               />
-            ) : (
+            ) : emptyOutput || (
               <div className={styles.outputPlaceholder}>
                 <span className={`${styles.placeholderIcon} ${errorMessage ? styles.errorIcon : ""}`}><ImageIcon size={18} /></span>
                 <strong>{errorMessage ? tool.interruptedLabel : tool.placeholderTitle}</strong>
                 <p>{errorMessage || tool.placeholderDetail}</p>
                 <button type="button" onClick={onRun} disabled={!canRun}>
-                  <Sparkles size={13} /> {noCredits ? "Get more Claws" : errorMessage ? tool.retryLabel : tool.runLabel}
+                  <Sparkles size={13} /> {noCredits ? topUpLabel : runLabel || (errorMessage ? tool.retryLabel : tool.runLabel)}
                 </button>
               </div>
             )}

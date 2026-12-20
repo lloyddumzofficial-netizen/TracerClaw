@@ -687,7 +687,7 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   await newProject.click();
   const workspacePicker = page.getByRole("dialog", { name: "Choose a workspace" });
   expect(await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
-    cards.map(card => card.dataset.workspaceCard))).toEqual(["garment", "design_extract", "logo", "pattern", "bg_remover"]);
+    cards.map(card => card.dataset.workspaceCard))).toEqual(["garment", "design_extract", "upscale", "logo", "pattern", "bg_remover"]);
   const pickerRows = await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
     cards.map(card => card.offsetTop));
   expect(pickerRows[1]).toBe(pickerRows[0]);

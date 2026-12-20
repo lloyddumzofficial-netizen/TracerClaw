@@ -377,7 +377,9 @@ describe("paid AI operation charge boundaries", () => {
     expect(fetchWithRetry).not.toHaveBeenCalled();
   });
 
-  it("Upscale returns INSUFFICIENT_CREDITS without queueing a provider job", async () => {
+  it("Upscale returns insufficient Upscale Credits without queueing a provider job", async () => {
+    adminSupabase.from.mockReturnValue(mockQuery({ data: null, error: null }));
+    sharpInstance.metadata.mockResolvedValueOnce({ width: 1500, height: 1000, format: "png" });
     adminSupabase.rpc.mockResolvedValue({ data: [{ status: "insufficient_credits", credits_remaining: 0 }], error: null });
 
     const { fal } = await import("@fal-ai/client");
@@ -385,38 +387,90 @@ describe("paid AI operation charge boundaries", () => {
     const res = await POST(jsonRequest({
       imageUrl: "https://storage.example/users/user-1/source.png",
       idempotencyKey: "upscale-request-1",
+      resolution: "4K",
     }));
     const body = await res.json();
 
     expect(res.status).toBe(403);
-    expect(body.error).toBe("INSUFFICIENT_CREDITS");
+    expect(body.code).toBe("INSUFFICIENT_UPSCALE_CREDITS");
     expect(fal.queue.submit).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["photo", "High Fidelity V3"], ["logo", "Text Refine"], ["artwork", "CGI"],
-  ])("Upscale queues faithful Topaz %s settings without shrinking the source", async (profile, model) => {
-    sharpInstance.metadata.mockResolvedValueOnce({ width: 1500, height: 1000 });
+  it.each(["2K", "4K"])("Upscale queues Nano Banana 3 at %s without shrinking the source", async resolution => {
+    sharpInstance.metadata.mockResolvedValueOnce({ width: 1500, height: 1000, format: "png" });
     adminSupabase.rpc.mockResolvedValue({ data: [{ status: "claimed", project_id: "project-1" }], error: null });
-    const query = mockQuery({ data: {}, error: null });
+    const query = mockQuery({ data: null, error: null });
     adminSupabase.from.mockReturnValue(query);
     const { fal } = await import("@fal-ai/client");
-    fal.queue.submit.mockResolvedValue({ request_id: "topaz-job", status: "IN_QUEUE" });
+    fal.queue.submit.mockResolvedValue({ request_id: "upscale-job", status: "IN_QUEUE" });
     const { POST } = await import("@/app/api/upscale/route.js");
-    const res = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "topaz-request", profile }));
+    const imageUrl = "https://storage.example/users/user-1/source.png";
+    const res = await POST(jsonRequest({ imageUrl, idempotencyKey: "upscale-request", resolution }));
     expect(res.status).toBe(200);
-    expect(fal.queue.submit).toHaveBeenCalledWith("topaz/upscale/image/precision", {
-      input: expect.objectContaining({ image_url: "https://storage.example/users/user-1/source.png", model, upscale_factor: 4, face_enhancement: false, crop_to_fill: false, output_format: "png", denoise: 0, sharpen: 0.1 }),
+    expect(fal.queue.submit).toHaveBeenCalledWith("google/nano-banana-3/upsample", {
+      input: { image_urls: [imageUrl], resolution, output_format: "png" },
     });
-    expect(query.update).toHaveBeenCalledWith({ ai_prompt: "fal:topaz/upscale/image/precision:topaz-job" });
+    expect(adminSupabase.rpc).toHaveBeenCalledWith("claim_upscale_credits", expect.objectContaining({ target_resolution: resolution }));
+    expect(query.update).toHaveBeenCalledWith({ ai_prompt: "fal:google/nano-banana-3/upsample:upscale-job" });
     expect(sharpInstance.resize).not.toHaveBeenCalled();
-    expect((await res.json()).cost).toMatchObject({ outputSize: "6000x4000", estimatedUsd: 0.08 });
+    expect(await res.json()).toMatchObject({ projectId: "project-1", requestId: "upscale-job" });
   });
 
-  it("Upscale rejects output above 24 MP before claiming credits or queueing", async () => {
-    sharpInstance.metadata.mockResolvedValueOnce({ width: 1501, height: 1000 });
+  it.each([
+    ["2K", "png", 512, 512, 1024, 1024],
+    ["4K", "jpeg", 640, 480, 1024, 768],
+    ["4K", "webp", 8, 16, 512, 1024],
+    ["2K", "gif", 500, 1000, 512, 1024],
+    ["4K", "avif", 1200, 600, 1200, 600],
+  ])("Upscale prepares %s from %s %ix%i and keeps the original", async (resolution, format, width, height, outWidth, outHeight) => {
+    const sharp = (await vi.importActual("sharp")).default;
+    const buffer = await sharp({ create: { width, height, channels: 4, background: "#11131580" } }).toFormat(format).toBuffer();
+    fetchWithSSRFProtection.mockResolvedValueOnce({ buffer });
+    sharpMock.mockImplementationOnce(sharp);
+    adminSupabase.from.mockReturnValue(mockQuery({ data: null, error: null }));
+    adminSupabase.rpc.mockResolvedValueOnce({ data: [{ status: "claimed", project_id: "project-1" }], error: null });
+    const imageUrl = "https://storage.example/users/user-1/original." + format;
+    const preparedUrl = "https://storage.example/projects/project-1/upscale_input.png";
+    uploadToR2.mockResolvedValueOnce(preparedUrl);
+    const { fal } = await import("@fal-ai/client");
+    fal.queue.submit.mockResolvedValueOnce({ request_id: "small-job", status: "IN_QUEUE" });
     const { POST } = await import("@/app/api/upscale/route.js");
-    const res = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "too-large" }));
+    const res = await POST(jsonRequest({ imageUrl, idempotencyKey: "small", resolution }));
+    expect(res.status).toBe(200);
+    expect(adminSupabase.rpc).toHaveBeenCalledExactlyOnceWith("claim_upscale_credits", expect.objectContaining({ source_image_url: imageUrl, target_resolution: resolution }));
+    expect(uploadToR2).toHaveBeenCalledExactlyOnceWith(expect.any(Buffer), "projects/project-1/upscale_input.png", "image/png");
+    const output = await sharp(uploadToR2.mock.calls[0][0]).metadata();
+    expect(output).toMatchObject({ width: outWidth, height: outHeight, format: "png" });
+    if (format === "png") expect(output.hasAlpha).toBe(true);
+    expect(fal.queue.submit).toHaveBeenCalledExactlyOnceWith("google/nano-banana-3/upsample", {
+      input: { image_urls: [preparedUrl], resolution, output_format: "png" },
+    });
+  });
+
+  it("refunds the reservation without calling fal if the working copy cannot be stored", async () => {
+    const sharp = (await vi.importActual("sharp")).default;
+    const buffer = await sharp({ create: { width: 320, height: 240, channels: 3, background: "#111315" } }).png().toBuffer();
+    fetchWithSSRFProtection.mockResolvedValueOnce({ buffer });
+    sharpMock.mockImplementationOnce(sharp);
+    adminSupabase.from.mockReturnValue(mockQuery({ data: null, error: null }));
+    adminSupabase.rpc.mockResolvedValueOnce({ data: [{ status: "claimed", project_id: "small-project" }] })
+      .mockResolvedValueOnce({ data: true });
+    uploadToR2.mockRejectedValueOnce(new Error("Storage unavailable"));
+    const { fal } = await import("@fal-ai/client");
+    const { POST } = await import("@/app/api/upscale/route.js");
+    const res = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "small-image", resolution: "4K" }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ refunded: true, retryable: false });
+    expect(adminSupabase.rpc).toHaveBeenCalledTimes(2);
+    expect(adminSupabase.rpc).toHaveBeenLastCalledWith("refund_upscale_credits", expect.objectContaining({ target_project_id: "small-project" }));
+    expect(fal.queue.submit).not.toHaveBeenCalled();
+  });
+
+  it("Upscale rejects unsupported proportions before claiming credits or queueing", async () => {
+    adminSupabase.from.mockReturnValue(mockQuery({ data: null, error: null }));
+    sharpInstance.metadata.mockResolvedValueOnce({ width: 512, height: 32, format: "png" });
+    const { POST } = await import("@/app/api/upscale/route.js");
+    const res = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "too-small", resolution: "4K" }));
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("UPSCALE_INPUT_LIMIT");
     expect(adminSupabase.rpc).not.toHaveBeenCalled();
@@ -438,7 +492,7 @@ describe("paid AI operation charge boundaries", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ projectId: "project-1", ...snapshot });
     expect(fal.queue.submit).not.toHaveBeenCalled();
-    expect(adminSupabase.rpc).toHaveBeenCalledTimes(1);
+    expect(adminSupabase.rpc).not.toHaveBeenCalled();
   });
 
   it("Upscale status recovers a pending project without requiring the lost queue ID", async () => {
@@ -452,14 +506,15 @@ describe("paid AI operation charge boundaries", () => {
   });
 
   it("does not refund or resubmit a queued job when saving its marker fails", async () => {
+    sharpInstance.metadata.mockResolvedValueOnce({ width: 1500, height: 1000, format: "png" });
     adminSupabase.rpc.mockResolvedValue({ data: [{ status: "claimed", project_id: "project-1" }] });
-    const query = mockQuery({ data: {}, error: null });
+    const query = mockQuery({ data: null, error: null });
     query.then = resolve => resolve({ error: new Error("Database unavailable") });
     adminSupabase.from.mockReturnValue(query);
     const { fal } = await import("@fal-ai/client");
     fal.queue.submit.mockResolvedValue({ request_id: "queued-job" });
     const { POST } = await import("@/app/api/upscale/route.js");
-    const response = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "same-request" }));
+    const response = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "same-request", resolution: "2K" }));
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ projectId: "project-1", refunded: false, retryable: true });
     expect(adminSupabase.rpc).toHaveBeenCalledTimes(1);
@@ -468,19 +523,21 @@ describe("paid AI operation charge boundaries", () => {
   });
 
   it("rejects malformed and animated upscale sources before claiming a credit", async () => {
+    adminSupabase.from.mockReturnValue(mockQuery({ data: null, error: null }));
     const { POST } = await import("@/app/api/upscale/route.js");
     sharpInstance.metadata.mockRejectedValueOnce(new Error("Invalid image"));
-    const invalid = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "invalid" }));
+    const invalid = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "invalid", resolution: "4K" }));
     expect(invalid.status).toBe(400);
-    sharpInstance.metadata.mockResolvedValueOnce({ width: 100, height: 100, pages: 2 });
-    const animated = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "animated" }));
+    sharpInstance.metadata.mockResolvedValueOnce({ width: 1500, height: 1000, pages: 2, format: "webp" });
+    const animated = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "animated", resolution: "4K" }));
     expect(animated.status).toBe(400);
     expect(adminSupabase.rpc).not.toHaveBeenCalled();
   });
 
-  it("Upscale rejects unapproved provider models before charging", async () => {
+  it("Upscale rejects tiers outside the pilot before charging", async () => {
+    adminSupabase.from.mockReturnValue(mockQuery({ data: null, error: null }));
     const { POST } = await import("@/app/api/upscale/route.js");
-    const res = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "bad-model", profile: "Faces" }));
+    const res = await POST(jsonRequest({ imageUrl: "https://storage.example/users/user-1/source.png", idempotencyKey: "bad-tier", resolution: "8K" }));
     expect(res.status).toBe(400);
     expect(adminSupabase.rpc).not.toHaveBeenCalled();
   });

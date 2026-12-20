@@ -43,7 +43,7 @@ export default function CookieConsent() {
         aria-label="Cookie preferences"
       >
         <div className="cookie-consent-icon" aria-hidden="true">
-          <Cookie size={17} />
+          <Cookie size={22} />
         </div>
 
         <div className="cookie-consent-copy">
@@ -64,15 +64,15 @@ export default function CookieConsent() {
           <button type="button" className="cookie-consent-accept" onClick={accept}>
             Accept cookies
           </button>
-          <button
-            type="button"
-            className="cookie-consent-dismiss"
-            onClick={dismiss}
-            aria-label="Dismiss cookie banner"
-          >
-            <X size={17} />
-          </button>
         </div>
+        <button
+          type="button"
+          className="cookie-consent-dismiss"
+          onClick={dismiss}
+          aria-label="Dismiss cookie banner"
+        >
+          <X size={17} aria-hidden="true" />
+        </button>
       </aside>
     </div>
   );

@@ -83,11 +83,13 @@ export const emailTemplates = {
     detailsLabel: "Package Details",
     details: [
       { label: "Plan", value: field(data, "plan") },
-      { label: "Credits Added", value: `+${field(data, "credits", "0")} Traces`, highlight: true },
+      { label: "Credits Added", value: `+${field(data, "credits", "0")} ${data.upscale ? "Upscale Credits" : "Traces"}`, highlight: true },
       { label: "Receipt Number", value: field(data, "receipt") },
       { label: "Payment ID", value: field(data, "paymentId") },
     ],
-    cta: { label: "Start Tracing Now", url: "https://desaynclaw.com" },
+    cta: data.upscale
+      ? { label: "Open Image Upscaler", url: "https://desaynclaw.com/upscale" }
+      : { label: "Start Tracing Now", url: "https://desaynclaw.com" },
   }),
 
   support: supportTemplate,

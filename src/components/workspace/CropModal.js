@@ -81,10 +81,20 @@ function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-// The scroll plane has one viewport of padding on each side. Keep a
-// grabbable part of the image in view, even when it is smaller than 48px.
+// Pan is relative to the center of the canvas. Keep a grabbable part
+// of the artwork visible, including when one dimension is very small.
 function panLimit(imageLength, viewportLength) {
-  return Math.min(48, imageLength / 2, viewportLength / 2);
+  const visible = Math.min(48, imageLength / 2, viewportLength / 2);
+  return (imageLength + viewportLength) / 2 - visible;
+}
+
+function setSurfacePan(surface, frame, image, x, y) {
+  const limitX = panLimit(image.width, frame.width);
+  const limitY = panLimit(image.height, frame.height);
+  const offsetX = clamp(x, -limitX, limitX);
+  const offsetY = clamp(y, -limitY, limitY);
+  surface.style.translate = `${offsetX}px ${offsetY}px`;
+  return { offsetX, offsetY };
 }
 
 function CropGuidePhoto({ title, tips, videoSrc, imageAlt }) {
@@ -225,7 +235,7 @@ const CropModal = memo(function CropModal({
       setImageSize(null);
       setShowCropGuideIntro(!cropRecovery);
     }
-  }, [show, cropRecovery, replacementUrl, stopZoom]);
+  }, [show, cropRecovery, replacementUrl, localSource, project?.original_image_url, stopZoom]);
 
   const handleResetSelection = useCallback(() => {
     setCropResetVersion(version => version + 1);
@@ -271,7 +281,8 @@ const CropModal = memo(function CropModal({
     return () => observer.disconnect();
   }, [show]);
 
-  const fitScale = imageSize && stageSize.width && stageSize.height
+  const imageReady = Boolean(imageSize && stageSize.width && stageSize.height);
+  const fitScale = imageReady
     ? Math.min(
         1,
         Math.max(1, stageSize.width - CROP_STAGE_PADDING * 2) / imageSize.width,
@@ -279,31 +290,20 @@ const CropModal = memo(function CropModal({
       )
     : 1;
 
-  const displayWidth = imageSize ? Math.max(1, imageSize.width * fitScale * cropZoom) : undefined;
-  const displayHeight = imageSize ? Math.max(1, imageSize.height * fitScale * cropZoom) : undefined;
-  // Real scrollable space on all four sides keeps the cursor pinned even
-  // while zooming out below Fit, and lets the Hand tool move a fitted image.
-  const surfaceOffsetX = Math.max(CROP_STAGE_PADDING, stageSize.width);
-  const surfaceOffsetY = Math.max(CROP_STAGE_PADDING, stageSize.height);
+  const displayWidth = imageReady ? Math.max(1, imageSize.width * fitScale * cropZoom) : undefined;
+  const displayHeight = imageReady ? Math.max(1, imageSize.height * fitScale * cropZoom) : undefined;
   const maxZoom = Math.max(MAX_CROP_ZOOM, 4 / fitScale);
   const isPanTool = cropTool === "hand" || spaceHeld;
 
   const applyAnchor = useCallback(anchor => {
     const stage = stageRef.current, image = imgRef.current, surface = surfaceRef.current;
     if (!stage || !image || !surface || !anchor) return;
-    // Browser scroll positions are rounded in some engines. Keep the small
-    // remainder on the surface so the same artwork point stays under the cursor.
-    surface.style.translate = "none";
+    const frame = stage.getBoundingClientRect();
     const rect = image.getBoundingClientRect();
-    const left = stage.scrollLeft + rect.left + rect.width * anchor.x - anchor.clientX;
-    const top = stage.scrollTop + rect.top + rect.height * anchor.y - anchor.clientY;
-    const marginX = panLimit(rect.width, stage.clientWidth);
-    const marginY = panLimit(rect.height, stage.clientHeight);
-    stage.scrollLeft = clamp(left, marginX, stage.scrollWidth - stage.clientWidth - marginX);
-    stage.scrollTop = clamp(top, marginY, stage.scrollHeight - stage.clientHeight - marginY);
-    const remainderX = stage.scrollLeft - left;
-    const remainderY = stage.scrollTop - top;
-    surface.style.translate = `${Math.abs(remainderX) <= 1 ? remainderX : 0}px ${Math.abs(remainderY) <= 1 ? remainderY : 0}px`;
+    // Offset the scaled artwork so the same source point stays under the pointer.
+    setSurfacePan(surface, frame, rect,
+      anchor.clientX - (frame.left + frame.width / 2) - (anchor.x - .5) * rect.width,
+      anchor.clientY - (frame.top + frame.height / 2) - (anchor.y - .5) * rect.height);
   }, []);
 
   const setZoomKeepingPoint = useCallback((nextZoom, anchorPoint, focusPoint) => {
@@ -315,8 +315,8 @@ const CropModal = memo(function CropModal({
     if (typeof nextZoom === "function" && (requested - zoomTarget.current) * (zoomTarget.current - zoomRef.current) < 0) requested = nextZoom(zoomRef.current);
     const target = clamp(requested, MIN_CROP_ZOOM, maxZoom);
     const frame = stage.getBoundingClientRect(), rect = image.getBoundingClientRect();
-    const centerX = frame.left + stage.clientWidth / 2;
-    const centerY = frame.top + stage.clientHeight / 2;
+    const centerX = frame.left + frame.width / 2;
+    const centerY = frame.top + frame.height / 2;
     // When the artwork is panned off center, zoom buttons should still
     // zoom into the visible artwork. Wheel gestures follow the pointer.
     const clientX = anchorPoint?.clientX ?? (focusPoint ? centerX : clamp(centerX, rect.left, rect.right));
@@ -364,12 +364,12 @@ const CropModal = memo(function CropModal({
   }, [maxZoom, imageSize, applyAnchor]);
 
   useLayoutEffect(() => {
-    if (!show || showCropGuideIntro || !imageSize || !stageSize.width || !stageSize.height) return;
+    if (!show || !surfaceRef.current) return;
     stopZoom();
-    const stage = stageRef.current;
-    const rect = stage.getBoundingClientRect();
-    applyAnchor({ x: .5, y: .5, clientX: rect.left + stage.clientWidth / 2, clientY: rect.top + stage.clientHeight / 2 });
-  }, [show, showCropGuideIntro, imageSize, stageSize, stopZoom, applyAnchor]);
+    panGesture.current = null;
+    stageRef.current?.removeAttribute("data-panning");
+    surfaceRef.current.style.removeProperty("translate");
+  }, [show, imageSize, stageSize, stopZoom]);
 
   // Correct after the image is resized, before paint. Keeping the crop in
   // percentage coordinates preserves the same source pixels throughout.
@@ -434,12 +434,13 @@ const CropModal = memo(function CropModal({
     stage.focus({ preventScroll: true });
     stage.setPointerCapture(event.pointerId);
     stage.dataset.panning = "true";
+    const frame = stage.getBoundingClientRect();
     const rect = imgRef.current.getBoundingClientRect();
     panGesture.current = {
       id: event.pointerId, x: event.clientX, y: event.clientY,
-      left: stage.scrollLeft, top: stage.scrollTop,
-      limitX: panLimit(rect.width, stage.clientWidth), limitY: panLimit(rect.height, stage.clientHeight),
-      maxLeft: stage.scrollWidth - stage.clientWidth, maxTop: stage.scrollHeight - stage.clientHeight,
+      frame, rect,
+      offsetX: rect.left + rect.width / 2 - (frame.left + frame.width / 2),
+      offsetY: rect.top + rect.height / 2 - (frame.top + frame.height / 2),
     };
   };
   const handlePanMove = event => {
@@ -447,11 +448,10 @@ const CropModal = memo(function CropModal({
     if (!pan || event.pointerId !== pan.id) return;
     event.preventDefault();
     event.stopPropagation();
-    const left = clamp(pan.left + pan.x - event.clientX, pan.limitX, pan.maxLeft - pan.limitX);
-    const top = clamp(pan.top + pan.y - event.clientY, pan.limitY, pan.maxTop - pan.limitY);
-    stageRef.current.scrollTo(left, top);
+    const offset = setSurfacePan(surfaceRef.current, pan.frame, pan.rect,
+      pan.offsetX + event.clientX - pan.x, pan.offsetY + event.clientY - pan.y);
     // Reverse immediately after reaching an edge.
-    Object.assign(pan, { left, top, x: event.clientX, y: event.clientY });
+    Object.assign(pan, offset, { x: event.clientX, y: event.clientY });
   };
   const handlePanEnd = event => {
     const stage = stageRef.current;
@@ -633,19 +633,10 @@ const CropModal = memo(function CropModal({
               onPointerDownCapture={handlePanStart} onPointerMoveCapture={handlePanMove}
               onPointerUpCapture={handlePanEnd} onPointerCancel={handlePanEnd} onLostPointerCapture={handlePanEnd}
               onAuxClick={event => { if (event.button === 1) event.preventDefault(); }}>
-              {/* Keep the guide preview centered without relying on scroll offsets in an inert dialog. */}
-              <div className={viewportStyles.scrollPlane} style={showCropGuideIntro ? undefined : {
-                width: (displayWidth || 1) + surfaceOffsetX * 2,
-                height: (displayHeight || 1) + surfaceOffsetY * 2,
-              }}>
               <div
                 ref={surfaceRef}
                 className={`crop-zoom-surface ${viewportStyles.imageSurface}`}
-                style={{
-                  width: displayWidth || 1, height: displayHeight || 1,
-                  left: showCropGuideIntro ? undefined : surfaceOffsetX,
-                  top: showCropGuideIntro ? undefined : surfaceOffsetY,
-                }}
+                style={{ width: displayWidth || 1, height: displayHeight || 1 }}
               >
                 <CropSelectionCanvas
                   key={replacementUrl || "original"}
@@ -655,13 +646,12 @@ const CropModal = memo(function CropModal({
                     : localSource ? () => setCropError("This image could not be read. Close the crop modal and choose another file.") : undefined}
                   displayWidth={displayWidth}
                   displayHeight={displayHeight}
-                  imageReady={Boolean(imageSize)}
+                  imageReady={imageReady}
                   resetVersion={cropResetVersion}
                   onImageLoad={handleImageLoad}
                   onCropStart={handleCropStart}
                   onCropComplete={handleCropComplete}
                 />
-              </div>
               </div>
             </div>
           </div>

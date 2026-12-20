@@ -83,6 +83,21 @@
 }
 .top-up-modal-body-plans { overflow-y: hidden !important; }
 
+.top-up-upscale-offer {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  color: #F4F4F1;
+  background: #111315;
+  border: 2px solid #333333;
+  border-radius: 8px;
+}
+.top-up-upscale-offer h2 { display: flex; justify-content: space-between; gap: 10px; margin: 0; font-size: 18px; }
+.top-up-upscale-offer p { margin: 0; color: #929591; }
+.modal-overlay .top-up-modal[data-upscale-pack] .top-up-modal-header {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+}
+
 .top-up-pricing-hero {
   position: relative !important;
   padding: 20px 24px 22px !important;

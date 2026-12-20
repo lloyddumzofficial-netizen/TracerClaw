@@ -65,6 +65,8 @@ test("garment progress waits for actual stage results and shows elapsed time", a
           rect.left < left - 1 || rect.right > right + 1 || item.scrollWidth > item.clientWidth + 1;
       }).map(item => item.textContent.trim());
       if (resolution && (colors.bottom > resolution.top || Math.abs(colors.width - resolution.width) > 1)) outside.push("Stacked settings");
+      const checklistSlot = region.querySelector("aside").parentElement.getBoundingClientRect();
+      if (Math.abs(bottom - checklistSlot.bottom) > 1) outside.push("Unused space below checklist");
       return { overflow: Math.max(0, region.scrollHeight - region.clientHeight - 1), outside };
     }), { message: `Keep Complete Design controls fit at ${height}px` }).toEqual({ overflow: 0, outside: [] });
   };
@@ -78,7 +80,7 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await expect(page.getByRole("button", { name: /Run Auto-Trace.*3 Claws/ })).toBeVisible();
   await page.getByRole("button", { name: /Standard SVG/ }).click();
   await expect(page.getByRole("button", { name: /Run Auto-Trace.*2 Claws/ })).toBeVisible();
-  for (const height of [960, 920, 850, 768, 720, 680, 600]) await verifySidebar(height);
+  for (const height of [1080, 960, 920, 850, 768, 720, 680, 600]) await verifySidebar(height);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(page.getByRole("complementary", { name: "Before printing" })).toHaveCount(0);
   const request = page.waitForRequest("**/api/trace");

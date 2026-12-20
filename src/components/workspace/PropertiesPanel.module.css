@@ -559,11 +559,11 @@
 
 /* Standalone Garment Extract. Paired projects have their own side selector and spacing. */
 .garment :global(.pp-scroll-region) {
-  --section-pad: clamp(7px, 10cqh - 78px, 15px);
+  --section-pad: clamp(8px, 10cqh - 78px, 12px);
   --panel-inset: 16px;
   --tool-height: clamp(33px, 10cqh - 50px, 42px);
 }
-.garment :global(.pp-section) { display: flex; flex-direction: column; justify-content: center; }
+.garment :global(.pp-section) { display: flex; flex-direction: column; justify-content: space-evenly; }
 .garment .artworkActions { margin-bottom: 8px; gap: 8px; }
 .exportHeading {
   grid-column: 1 / -1;
@@ -607,9 +607,14 @@
     color: #F4F4F1 !important;
   }
   .garment :global(.pp-header button) { align-items: center; justify-content: center; }
-  .garment :global(.pp-section) { padding: var(--section-pad) var(--panel-inset) !important; flex-grow: 1 !important; }
-  /* Keep the divider centered between the tools and the print checklist. */
-  .garment :global(.pp-actions-section):has(+ .printChecklistSlot) { flex-grow: 0 !important; }
+  /* Share spare height across controls, with most going to the tool rows. */
+  .garment :global(.pp-section) {
+    padding: var(--section-pad) var(--panel-inset) !important;
+    flex-grow: 1 !important;
+  }
+  .garment :global(.pp-actions-section) {
+    flex-grow: 5 !important;
+  }
   .garment :global(.pp-lbl) {
     color: #F4F4F1 !important;
     font-size: 12px !important;
@@ -679,7 +684,11 @@
   .garment :global(.pp-card.on .pp-plan-icon) { color: #F4F4F1 !important; }
   .garment :global(.pp-card.on .pp-plan-cost) { color: #0B0B0B !important; }
   .garment :global(.pp-trace-btn) { font-size: 12px !important; padding-inline: 6px !important; gap: 6px !important; line-height: 1.3 !important; }
-  .garment .exportGrid { flex-grow: 0 !important; }
+  .garment .exportGrid {
+    flex-grow: 1 !important;
+    grid-auto-rows: minmax(min-content, 1fr);
+    max-height: 207px;
+  }
   .garment .exportFormat {
     min-height: clamp(54px, 7.4cqh, 66px) !important;
     padding-block: 6px !important;
@@ -713,7 +722,7 @@
 }
 @container (max-height: 770px) {
   .garment :global(.pp-scroll-region) { --section-pad: 6px; --panel-inset: 12px; --tool-height: 36px; }
-  .garment .exportGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .garment .exportGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 97px; }
   .garment .rowEnd { display: none; }
   .garment .artworkActions { gap: 5px; margin-bottom: 6px; }
   .garment .exportHeading { margin-top: 2px; font-size: 12px; }

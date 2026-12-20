@@ -1,4 +1,4 @@
-import { GridFourIcon, ImageIcon, PenNibIcon, StackIcon, TShirtIcon } from "@/components/icons";
+import { ArrowsOutSimpleIcon, GridFourIcon, ImageIcon, PenNibIcon, StackIcon, TShirtIcon } from "@/components/icons";
 import LogoLoader from "@/components/ui/LogoLoader";
 import styles from "./WorkspaceChooserIcon.module.css";
 
@@ -63,7 +63,16 @@ function Cutout() {
   );
 }
 
-const artwork = { garment: Garment, design_extract: Layers, logo: Vector, pattern: Pattern, bg_remover: Cutout };
+function Upscale() {
+  return (
+    <>
+      <ArrowsOutSimpleIcon size={24} weight="duotone" />
+      <rect x="8" y="8" width="8" height="8" rx="2" fill="#FFD700" stroke="#111315" strokeWidth="1.4" />
+    </>
+  );
+}
+
+const artwork = { garment: Garment, design_extract: Layers, upscale: Upscale, logo: Vector, pattern: Pattern, bg_remover: Cutout };
 
 export default function WorkspaceChooserIcon({ tool }) {
   const Illustration = artwork[tool];

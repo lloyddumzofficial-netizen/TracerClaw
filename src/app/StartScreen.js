@@ -20,6 +20,7 @@ import { analytics } from "@/lib/analytics";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
 import { checkUploadRateLimit } from "@/lib/uploadRetry";
 import { projectNameFromFilename } from "@/lib/projectNaming";
+import { stageUpscaleFile } from "@/lib/upscaleHandoff";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
 import { safeJson } from "@/lib/safeJson";
 import { getProjectWorkspacePath } from "@/lib/projectNavigation";
@@ -1772,6 +1773,11 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
             } else {
               fileInputRef.current.click();
             }
+          }}
+          onSelectUpscale={() => {
+            if (requireDesktopTool()) return;
+            stageUpscaleFile(pendingFile);
+            router.push("/upscale?new=1");
           }}
           onSelectBgRemover={() => {
             if (requireDesktopTool()) return;

@@ -1,18 +1,96 @@
 "use client";
 
-import ThemedSelect from "@/components/icons/ThemedSelect";
-import ImageToolPropertiesPanel from "@/components/image-tools/ImageToolPropertiesPanel";
+import {
+  ArrowsClockwiseIcon, CaretRightIcon, CheckCircleIcon, CircleNotchIcon,
+  DownloadIcon, PackageIcon, PlusIcon, ShieldCheckIcon, SlidersHorizontalIcon, SparkleIcon, XIcon,
+} from "@/components/icons";
 import { UPSCALE_TOOL } from "@/components/image-tools/toolPresets";
-import { UPSCALE_PROFILES } from "@/lib/standaloneUpscale";
-import styles from "@/components/image-tools/image-tool.module.css";
+import { UPSCALE_RESOLUTIONS } from "@/lib/standaloneUpscale";
+import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
+import styles from "./UpscaleStudio.module.css";
 
-export default function UpscalePropertiesPanel({ profile, onProfileChange, ...props }) {
-  return <ImageToolPropertiesPanel {...props} tool={UPSCALE_TOOL} modeControl={
-    <>
-      {profile ? <ThemedSelect className={styles.profileSelect} aria-label="Image type" value={profile} onChange={event => onProfileChange(event.target.value)} disabled={props.isProcessing || Boolean(props.resultUrl)}>
-        {Object.entries(UPSCALE_PROFILES).map(([value, option]) => <option value={value} key={value}>{option.label}</option>)}
-      </ThemedSelect> : <strong>Precision 4×</strong>}
-      <small>{profile ? "Precision 4× · Face recovery off" : "Saved generation settings"}</small>
-    </>
-  } />;
+export default function UpscalePropertiesPanel({
+  resolution, onResolutionChange, resultDimensions, hasPendingAttempt, fileName, sourceUrl, sourceMeta,
+  credits, isProcessing, hasProcessableSource, noCredits, resultUrl, onRun, onDownload, onReplace,
+  onNewImage, onClose, closeButtonRef, processingStatus, runLabel, topUpLabel,
+}) {
+  const elapsed = useElapsedTime(isProcessing);
+  const locked = isProcessing || hasPendingAttempt || Boolean(resultUrl);
+  const tier = UPSCALE_RESOLUTIONS[resolution];
+  const needsCredits = noCredits && hasProcessableSource && !locked;
+  const status = isProcessing ? processingStatus : resultUrl ? "Complete" : hasPendingAttempt ? "Check status" : null;
+
+  return (
+    <aside className={styles.inspector} aria-label={UPSCALE_TOOL.settingsTitle}>
+      <header>
+        <SlidersHorizontalIcon size={18} /><h2>Upscale settings</h2>
+        <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close settings panel" aria-expanded="true"><XIcon size={17} /></button>
+      </header>
+      <div className={styles.sections}>
+        <section>
+          <h3>Source image</h3>
+          <div className={styles.source}>
+            <img src={sourceUrl} alt="" />
+            <div>
+              <strong title={fileName}>{fileName || "Uploaded artwork"}</strong>
+              <small>{sourceMeta ? `${sourceMeta.format} · ${sourceMeta.fileSize}` : "Reading image…"}</small>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h3 id="upscale-resolution">Output resolution</h3>
+          {tier ? (
+            <div className={styles.options} role="radiogroup" aria-labelledby="upscale-resolution">
+              {Object.entries(UPSCALE_RESOLUTIONS).map(([name, { credits: cost }]) => (
+                <label key={name}>
+                  <input type="radio" name="upscale-resolution" value={name} disabled={locked}
+                    checked={name === resolution} onChange={() => onResolutionChange(name)} />
+                  <span><b>{name}</b>{cost} {cost === 1 ? "credit" : "credits"}</span>
+                </label>
+              ))}
+            </div>
+          ) : <strong>Saved upscale</strong>}
+          {tier && <small className={styles.hint}>Keeps the original aspect ratio.</small>}
+        </section>
+
+        <section>
+          <h3>Output details</h3>
+          <dl className={styles.details}>
+            <div><dt>Original</dt><dd>{sourceMeta ? `${sourceMeta.width} × ${sourceMeta.height} px` : "Reading…"}</dd></div>
+            <div><dt>{resultUrl ? "Output" : "Target edge"}</dt><dd>{resultUrl
+              ? resultDimensions ? `${resultDimensions.width} × ${resultDimensions.height} px` : "Reading…"
+              : tier ? `${tier.pixels.toLocaleString("en-US")} px` : "Saved job"}</dd></div>
+            <div><dt>Format</dt><dd>{tier ? "PNG" : "Saved image"}</dd></div>
+            {tier && <div><dt>Model</dt><dd>{UPSCALE_TOOL.modeName}</dd></div>}
+          </dl>
+        </section>
+
+        <section>
+          <div className={styles.balance} aria-live="polite">
+            {status ? <><span>{status}</span>{isProcessing ? <b>{formatElapsedTime(elapsed)}</b> : resultUrl && <CheckCircleIcon size={16} />}</>
+              : <><span><PackageIcon size={15} />Upscale Credits</span><b>{credits ?? "–"} available</b></>}
+          </div>
+          {resultUrl ? (
+            <button type="button" className={styles.primary} onClick={onDownload}><DownloadIcon size={17} />{UPSCALE_TOOL.downloadLabel}</button>
+          ) : (
+            <button type="button" className={styles.primary} onClick={onRun} disabled={isProcessing || !hasProcessableSource}>
+              {isProcessing ? <><CircleNotchIcon size={17} className="animate-spin" />Processing…</>
+                : needsCredits ? <><PackageIcon size={17} />{topUpLabel}</> : <><SparkleIcon size={17} />{runLabel}</>}
+            </button>
+          )}
+        </section>
+
+        <section>
+          <h3>{resultUrl ? "Image tools" : "Export & tools"}</h3>
+          <div className={styles.tools}>
+            {!resultUrl && <button type="button" disabled><DownloadIcon size={16} />{UPSCALE_TOOL.downloadLabel}</button>}
+            <button type="button" onClick={onReplace} disabled={isProcessing}><ArrowsClockwiseIcon size={16} />Replace source<CaretRightIcon size={13} /></button>
+            <button type="button" onClick={onNewImage} disabled={isProcessing}><PlusIcon size={16} />New image<CaretRightIcon size={13} /></button>
+          </div>
+        </section>
+      </div>
+      <footer><ShieldCheckIcon size={14} />Files auto-delete after 3 days</footer>
+    </aside>
+  );
 }

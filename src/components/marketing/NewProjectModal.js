@@ -117,6 +117,7 @@ const NewProjectModal = memo(function NewProjectModal({
   onClose,
   onSelectImage,
   onSelectBgRemover,
+  onSelectUpscale,
   onSelectDesignExtract,
   designExtractEnabled = false,
   designRefined = false,
@@ -378,6 +379,13 @@ const NewProjectModal = memo(function NewProjectModal({
                     : "Separate logos and graphics from a single image. Move or resize each one, then export a layered Photoshop file (PSD)."}
                 />
               )}
+              <CategoryCard
+                onClick={() => { onSelectUpscale(); handleClose(); }}
+                artwork="upscale"
+                title="Upscale Studio"
+                description="Enlarge a photo or design to 2K or 4K and save it as a PNG."
+                badge="New"
+              />
               <CategoryCard
                 onClick={() => handleCategorySelect("logo")}
                 artwork="logo"

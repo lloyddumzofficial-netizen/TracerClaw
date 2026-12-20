@@ -202,7 +202,10 @@
   box-shadow: var(--selection-edge);
 }
 .navigation button[aria-pressed]:active { filter: none; }
+.integrations { grid-template-columns: minmax(0, 1fr); }
 .navigation .driveLink {
+  width: 100%;
+  min-width: 0;
   min-height: 46px;
   margin-top: 2px;
   padding-inline: 8px;
@@ -213,6 +216,7 @@
   text-decoration: none;
   letter-spacing: -.01em;
 }
+.navigation .driveLink[aria-busy="true"] { opacity: 1; }
 .driveExternal {
   box-sizing: content-box;
   margin-inline-start: auto;
@@ -813,8 +817,8 @@
   flex: 1;
   grid-template-rows: auto auto 1fr;
 }
-.projectName { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--foreground); }
-.projectName strong { overflow: hidden; font-size: 15px; font-weight: 720; letter-spacing: -.015em; text-overflow: ellipsis; white-space: nowrap; }
+.projectName { min-width: 0; color: var(--foreground); }
+.projectName strong { display: block; overflow: hidden; font-size: 15px; font-weight: 720; letter-spacing: -.015em; text-overflow: ellipsis; white-space: nowrap; }
 .projectTool {
   display: flex;
   align-items: center;

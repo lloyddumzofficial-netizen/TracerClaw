@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
 
 const uploadToR2 = vi.fn();
 const fetchWithSSRFProtection = vi.fn();
@@ -30,7 +31,15 @@ function database(project) {
       };
       return query;
     }),
-    rpc: vi.fn(async () => {
+    rpc: vi.fn(async (name, args) => {
+      if (name === "refund_upscale_credits") {
+        if (row.refunded || row.generated_image_url) return { data: false };
+        Object.assign(row, {
+          refunded: true, generated_image_url: "REFUNDED",
+          upscale_output_width: args.output_width, upscale_output_height: args.output_height,
+        });
+        return { data: true };
+      }
       if (row.refunded || row.generated_image_url) return { data: [{ status: "not_eligible" }] };
       row.refunded = true;
       row.generated_image_url = "REFUNDED";
@@ -50,6 +59,28 @@ beforeEach(() => {
 });
 
 describe("durable upscale delivery shared by polling and cron", () => {
+  it.each([["2K", 2048, 1680], ["4K", 4096, 3780]])("persists a valid %s PNG with actual dimensions", async (resolution, width, tokens) => {
+    const buffer = await sharp({ create: { width, height: width / 2, channels: 3, background: "#111315" } }).png().toBuffer();
+    fetchWithSSRFProtection.mockResolvedValue({ response: new Response("", { headers: { "content-type": "image/png" } }), buffer });
+    fal.queue.result.mockResolvedValue({ data: { images: [{ url: "https://provider.test/upscaled.png" }], usage: { output_image_tokens: tokens, cost: 0.1 } } });
+    const { db, row } = database({ ...project, upscale_resolution: resolution, ai_prompt: "fal:google/nano-banana-3/upsample:job-1" });
+    expect(await settleUpscaleJob({ db, fal, project: row })).toMatchObject({ status: "COMPLETED", dimensions: { width, height: width / 2 } });
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it("refunds an undersized 4K result once and records the actual dimensions", async () => {
+    const buffer = await sharp({ create: { width: 2048, height: 2048, channels: 3, background: "#111315" } }).png().toBuffer();
+    fetchWithSSRFProtection.mockResolvedValue({ response: new Response(), buffer });
+    fal.queue.result.mockResolvedValue({ data: { images: [{ url: "https://provider.test/undersized.png", width: 4096, height: 4096 }] } });
+    const { db, row } = database({ ...project, credit_deducted: false, upscale_resolution: "4K", ai_prompt: "fal:google/nano-banana-3/upsample:job-1" });
+    expect(await settleUpscaleJob({ db, fal, project: row })).toMatchObject({ status: "FAILED", refunded: true, error: expect.stringContaining("2048 × 2048") });
+    expect(await settleUpscaleJob({ db, fal, project: row })).toMatchObject({ status: "FAILED", refunded: true });
+    expect(db.rpc).toHaveBeenCalledExactlyOnceWith("refund_upscale_credits", {
+      target_user_id: row.user_id, target_project_id: row.id, output_width: 2048, output_height: 2048,
+    });
+    expect(uploadToR2).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["fal:topaz/upscale/image/precision:job-1", "topaz/upscale/image/precision"],
     ["fal:esrgan:job-1", "fal-ai/esrgan"], ["fal:aura-sr:job-1", "fal-ai/aura-sr"],

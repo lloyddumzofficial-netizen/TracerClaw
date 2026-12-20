@@ -8,6 +8,8 @@ import Image from "next/image";
 import { toast } from "./Toast";
 import { createClient } from "@/utils/supabase/client";
 import { CREDIT_PLANS, DODO_CREDIT_PLANS } from "@/lib/paymentPlans";
+import { UPSCALE_CREDIT_PACK } from "@/lib/standaloneUpscale";
+import useDialogFocus from "@/hooks/useDialogFocus";
 import { SUPPORTED_BILLING_CURRENCIES } from "@/lib/localCurrency";
 import { safeJson } from "@/lib/safeJson";
 import { analytics } from "@/lib/analytics";
@@ -89,7 +91,7 @@ function formatLocalizedPrice(amount, pricing) {
   );
 }
 
-const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supabaseProp, initialTab = "plans", onClose, onLoginRequired }) {
+const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supabaseProp, initialTab = "plans", onClose, onLoginRequired, upscale = false, onCreditsAdded }) {
   const [fallbackSupabase] = useState(() => createClient());
   const supabase = supabaseProp || fallbackSupabase;
   const [step, setStep] = useState(1);
@@ -104,6 +106,9 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
   const [mounted, setMounted] = useState(false);
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef(null);
+  const dialogRef = useRef(null);
+  const payMongoPlan = upscale ? UPSCALE_CREDIT_PACK : CREDIT_PLANS[form.plan];
+  const unitLabel = upscale ? "Upscale Credits" : "Claws";
 
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
   const [localizedPricing, setLocalizedPricing] = useState({
@@ -129,7 +134,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
   }, [initialTab, show]);
 
   useEffect(() => {
-    if (!show) return;
+    if (!show || upscale) return;
     const controller = new AbortController();
     let savedCurrency = "";
     try {
@@ -158,7 +163,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
       });
 
     return () => controller.abort();
-  }, [show]);
+  }, [show, upscale]);
 
   const handleCurrencyChange = useCallback(async (event) => {
     const currency = event.target.value;
@@ -212,7 +217,8 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
 
         if (data.status === "paid") {
           setQrphPayment((current) => current ? { ...current, status: "paid", creditedAt: data.creditedAt, credits: data.credits } : current);
-          toast.success("QRPh payment confirmed. Your claws were added.");
+          toast.success(upscale ? "QR Ph payment confirmed. Your Upscale Credits were added." : "QRPh payment confirmed. Your claws were added.");
+          onCreditsAdded?.();
         } else if (data.status === "failed") {
           setQrphPayment((current) => current ? { ...current, status: "failed" } : current);
         }
@@ -227,7 +233,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [qrphPayment?.localPaymentId, qrphPayment?.status, show, step, supabase, user]);
+  }, [onCreditsAdded, qrphPayment?.localPaymentId, qrphPayment?.status, show, step, supabase, upscale, user]);
 
   const finishClose = useCallback(() => {
     window.clearTimeout(closeTimer.current);
@@ -308,14 +314,14 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ plan: form.plan }),
+        body: JSON.stringify({ plan: payMongoPlan.key }),
       });
 
       const data = await safeJson(response, "Failed to start QRPh payment");
       if (!response.ok) throw new Error(data.error || "Failed to start QRPh payment");
       if (!data.qrImageUrl || !data.localPaymentId) throw new Error("QRPh code is missing");
 
-      analytics.checkoutStarted({ ...getPlanAnalytics(form.plan, "paymongo"), provider: "paymongo_qrph" });
+      analytics.checkoutStarted({ ...getPlanAnalytics(payMongoPlan.key, "paymongo"), provider: "paymongo_qrph" });
       setQrphPayment({
         localPaymentId: data.localPaymentId,
         qrImageUrl: data.qrImageUrl,
@@ -331,7 +337,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
     } finally {
       setIsStartingPayMongo(false);
     }
-  }, [form.plan, onLoginRequired, supabase, user]);
+  }, [form.plan, onLoginRequired, payMongoPlan, supabase, user]);
 
   const showQrPh = !localizedPricing.country || localizedPricing.country === "PH";
   const primaryProvider = localizedPricing.primaryProvider || (showQrPh ? "paymongo" : "dodo");
@@ -356,6 +362,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
     features: PLANS_META[plan.key]?.features || [],
   })), [primaryCatalog]);
 
+  useDialogFocus(upscale && show && mounted, dialogRef, handleClose);
   if (!show || !mounted) return null;
 
   return createPortal(
@@ -380,18 +387,18 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
         justifyContent: 'center',
       }}
     >
-      <div className="modal-content top-up-modal" style={{ "--top-up-plans-height": plansDialogHeight ? `${plansDialogHeight}px` : undefined, maxWidth: '960px', width: '100%', maxHeight: 'calc(100vh - 48px)', padding: '0', overflow: 'hidden', borderRadius: '0', border: '1px solid #444', background: '#262626', display: 'flex', flexDirection: 'column', position: 'relative', zIndex: 1, boxShadow: '0 30px 90px rgba(0,0,0,0.85)' }} onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} role={upscale ? "dialog" : undefined} aria-modal={upscale || undefined} aria-label={upscale ? "Buy Upscale Credits" : undefined} tabIndex={upscale ? -1 : undefined} data-upscale-pack={upscale || undefined} className="modal-content top-up-modal" style={{ "--top-up-plans-height": plansDialogHeight ? `${plansDialogHeight}px` : undefined, maxWidth: upscale && step === 1 ? '480px' : '960px', width: '100%', maxHeight: 'calc(100vh - 48px)', padding: '0', overflow: 'hidden', borderRadius: '0', border: '1px solid #444', background: '#262626', display: 'flex', flexDirection: 'column', position: 'relative', zIndex: 1, boxShadow: '0 30px 90px rgba(0,0,0,0.85)' }} onClick={(e) => e.stopPropagation()}>
         
         {/* Modal Header */}
         <div className="top-up-modal-header" style={{ background: 'linear-gradient(180deg, #171717, #121212)', borderBottom: '1px solid rgba(255,255,255,0.09)', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <div className="top-up-modal-brand" style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
-            <Image className="top-up-modal-claw-icon" src="/new-logo/claw-credit-v2.svg" alt="" width={22} height={22} aria-hidden="true" />
+            {upscale ? <Package size={22} aria-hidden="true" /> : <Image className="top-up-modal-claw-icon" src="/new-logo/claw-credit-v2.svg" alt="" width={22} height={22} aria-hidden="true" />}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <span style={{ fontWeight: '650', fontSize: '14px', color: '#f3f3f3' }}>Get More Traces</span>
-              <span style={{ fontWeight: '500', fontSize: '11px', color: '#929591' }}>One-time Claw packs</span>
+              <span style={{ fontWeight: '650', fontSize: '14px', color: '#f3f3f3' }}>{upscale ? "Upscale Credits" : "Get More Traces"}</span>
+              <span style={{ fontWeight: '500', fontSize: '11px', color: '#929591' }}>{upscale ? "One-time QR Ph payment" : "One-time Claw packs"}</span>
             </div>
           </div>
-          <div className="top-up-modal-tabs" role="tablist" aria-label="Claw account navigation" style={{ display: 'flex', background: '#141414', borderBottom: '1px solid rgba(255,255,255,0.08)', padding: '0 24px', flexShrink: 0 }}>
+          {!upscale && <div className="top-up-modal-tabs" role="tablist" aria-label="Claw account navigation" style={{ display: 'flex', background: '#141414', borderBottom: '1px solid rgba(255,255,255,0.08)', padding: '0 24px', flexShrink: 0 }}>
             <button
               type="button"
               role="tab"
@@ -419,12 +426,21 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
             >
               <History size={15} /> Activity
             </button>
-          </div>
+          </div>}
           <button className="top-up-modal-close" aria-label="Close top-up plans" onClick={handleClose} style={{ background: 'none', border: 'none', color: '#888', cursor: 'var(--dc-cursor-pointer, pointer)', padding: '4px' }}><X size={16} /></button>
         </div>
 
-        <div className={`top-up-modal-body top-up-modal-body-${activeTab === 'history' ? 'activity' : step === 1 ? 'plans' : 'payment'}`} style={{ background: '#262626', padding: '24px', overflowY: 'auto', minHeight: 0 }}>
-          {activeTab === 'history' ? (
+        <div className={`top-up-modal-body top-up-modal-body-${activeTab === 'history' ? 'activity' : step === 1 ? upscale ? 'upscale' : 'plans' : 'payment'}`} style={{ background: '#262626', padding: '24px', overflowY: 'auto', minHeight: 0 }}>
+          {upscale && step === 1 ? (
+            <section className="top-up-upscale-offer">
+              <h2>{UPSCALE_CREDIT_PACK.credits} Upscale Credits <strong>{UPSCALE_CREDIT_PACK.price}</strong></h2>
+              <p>Use 1 credit for a 2K image or 2 credits for a 4K image.</p>
+              <button className="top-up-qrph-button top-up-qrph-button-primary" type="button" disabled={isStartingPayMongo}
+                onClick={() => qrphPayment?.status === "pending" ? setStep("qrph") : handleStartPayMongoCheckout()}>
+                {isStartingPayMongo ? "Preparing QR…" : qrphPayment?.status === "pending" ? "Show payment QR" : "Pay with QR Ph"}
+              </button>
+            </section>
+          ) : activeTab === 'history' ? (
             <div>
               <div className="top-up-activity-heading">
                 <h2>Claw Activity</h2>
@@ -641,10 +657,10 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                 <h2>Scan with GCash or Maya</h2>
                 <p>Open your e-wallet, scan the code, and confirm the exact amount.</p>
                 <div className="top-up-qrph-order" aria-label="Selected package and amount">
-                  <span>{CREDIT_PLANS[form.plan]?.label} package</span>
-                  <strong>{CREDIT_PLANS[form.plan]?.credits} Claws</strong>
+                  {!upscale && <span>{payMongoPlan.label} package</span>}
+                  <strong>{payMongoPlan.credits} {unitLabel}</strong>
                   <span aria-hidden="true">·</span>
-                  <strong>{qrphPayment?.amount ? formatCurrencyFromMinor(qrphPayment.amount, qrphPayment.currency) : CREDIT_PLANS[form.plan]?.price}</strong>
+                  <strong>{qrphPayment?.amount ? formatCurrencyFromMinor(qrphPayment.amount, qrphPayment.currency) : payMongoPlan.price}</strong>
                 </div>
               </div>
 
@@ -679,7 +695,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                     <div className="top-up-qrph-amount">
                       <span>Amount due</span>
                       <strong>
-                        {qrphPayment?.amount ? formatCurrencyFromMinor(qrphPayment.amount, qrphPayment.currency) : CREDIT_PLANS[form.plan]?.price}
+                        {qrphPayment?.amount ? formatCurrencyFromMinor(qrphPayment.amount, qrphPayment.currency) : payMongoPlan.price}
                       </strong>
                     </div>
 
@@ -687,7 +703,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                       {[
                         'Open GCash or Maya and tap Scan QR.',
                         'Scan this code and confirm the exact amount shown.',
-                        'Keep this window open—your Claws are added automatically after confirmation.',
+                        `Your ${unitLabel} are added automatically after confirmation.`,
                       ].map((item, index) => (
                         <div className="top-up-qrph-step" key={item}>
                           <span>{index + 1}</span>
@@ -701,7 +717,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
                     <div className="top-up-qrph-actions">
                     <button
                       type="button"
-                      onClick={() => setStep(2)}
+                      onClick={() => setStep(upscale ? 1 : 2)}
                       className="top-up-qrph-button top-up-qrph-button-secondary"
                     >
                       Back

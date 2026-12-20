@@ -10,7 +10,7 @@ export function restoreUpscaleProject(project, savedAttempt) {
     requestKey: project.client_request_id || `restored-${project.id}`,
     imageUrl: project.original_image_url,
     name: project.name,
-    profile: saved?.profile || null, // Historical rows do not store the profile.
+    resolution: project.upscale_resolution || saved?.resolution || null,
     projectId: project.id,
     requestId: parseUpscaleJobMarker(project.ai_prompt)?.requestId,
     createdAt: new Date(project.created_at).getTime() || Date.now(),
@@ -46,16 +46,17 @@ export async function resolveUpscaleAttempt({ attempt, token, poll, onUpdate }) 
     const response = await fetch("/api/upscale", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ imageUrl: attempt.imageUrl, idempotencyKey: attempt.requestKey, profile: attempt.profile, projectName: attempt.name }),
+      body: JSON.stringify({ imageUrl: attempt.imageUrl, idempotencyKey: attempt.requestKey, resolution: attempt.resolution, projectName: attempt.name }),
     });
     const data = await safeJson(response, "Failed to process image");
     if (data.projectId) {
       Object.assign(attempt, { projectId: data.projectId, requestId: data.requestId });
       onUpdate(attempt);
     }
-    if (data.refunded || data.error === "INSUFFICIENT_CREDITS") {
+    if (data.refunded || data.retryable === false || data.code === "INSUFFICIENT_UPSCALE_CREDITS") {
       const error = new Error(data.error || "Upscale failed and was refunded");
       error.attemptFinished = true;
+      error.code = data.code;
       throw error;
     }
     if (!response.ok) throw new Error(data.error || "Failed to process image");

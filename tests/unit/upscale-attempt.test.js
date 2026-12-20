@@ -11,13 +11,13 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
-const attempt = () => ({ requestKey: "stable-request", imageUrl: "https://storage.test/source.png", profile: "logo", createdAt: Date.now() });
+const attempt = () => ({ requestKey: "stable-request", imageUrl: "https://storage.test/source.png", resolution: "4K", createdAt: Date.now() });
 
 describe("logical upscale attempts", () => {
-  it("restores a historical job without guessing the original generation profile", () => {
+  it("restores a historical job without guessing the original generation resolution", () => {
     const project = { id: "project-1", name: "Saved logo", original_image_url: "https://storage.test/source.png", generated_image_url: "https://storage.test/result.png", client_request_id: "paid-request", ai_prompt: "fal:topaz/upscale/image/precision:paid-job", created_at: new Date().toISOString() };
-    expect(restoreUpscaleProject(project, { ...attempt(), projectId: "another-project" })).toMatchObject({ projectId: "project-1", requestKey: "paid-request", requestId: "paid-job", upscaledUrl: project.generated_image_url, profile: null });
-    expect(restoreUpscaleProject(project, { ...attempt(), projectId: "project-1" }).profile).toBe("logo");
+    expect(restoreUpscaleProject(project, { ...attempt(), projectId: "another-project" })).toMatchObject({ projectId: "project-1", requestKey: "paid-request", requestId: "paid-job", upscaledUrl: project.generated_image_url, resolution: null });
+    expect(restoreUpscaleProject(project, { ...attempt(), projectId: "project-1" }).resolution).toBe("4K");
     expect(restoreUpscaleProject({ ...project, generated_image_url: "REFUNDED" }).upscaledUrl).toBeNull();
   });
   it("isolates users, restores reloads and expires records with retained assets", () => {
@@ -37,7 +37,7 @@ describe("logical upscale attempts", () => {
     expect(() => saveUpscaleAttempt("user-1", attempt())).not.toThrow();
   });
 
-  it("retries an uncertain POST with exactly the same source, key, profile and project name", async () => {
+  it("retries an uncertain POST with exactly the same source, key, resolution and project name", async () => {
     const fetch = vi.fn().mockRejectedValueOnce(new TypeError("Connection lost"))
       .mockResolvedValueOnce(Response.json({ success: true, projectId: "project-1", requestId: "job-1" }));
     vi.stubGlobal("fetch", fetch);
@@ -46,7 +46,7 @@ describe("logical upscale attempts", () => {
     const options = { attempt: value, token: "test", poll, onUpdate: vi.fn() };
     await expect(resolveUpscaleAttempt(options)).rejects.toThrow("Connection lost");
     expect(await resolveUpscaleAttempt(options)).toContain("result.png");
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ projectName: "Club Emblem" });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ projectName: "Club Emblem", resolution: "4K" });
     expect(fetch.mock.calls[0][1].body).toBe(fetch.mock.calls[1][1].body);
     expect(poll).toHaveBeenCalledWith({ projectId: "project-1", requestId: "job-1", token: "test" });
   });
@@ -71,7 +71,7 @@ describe("logical upscale attempts", () => {
     expect(onUpdate).toHaveBeenCalledWith(value);
   });
 
-  it.each([{ refunded: true, error: "Refunded" }, { error: "INSUFFICIENT_CREDITS" }])("allows a new attempt only after a confirmed terminal response: %j", async data => {
+  it.each([{ refunded: true, error: "Refunded" }, { code: "INSUFFICIENT_UPSCALE_CREDITS", error: "Add Upscale Credits to continue." }])("allows a new attempt only after a confirmed terminal response: %j", async data => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(data, { status: 500 })));
     await expect(resolveUpscaleAttempt({ attempt: attempt(), token: "test", poll: vi.fn(), onUpdate: vi.fn() })).rejects.toMatchObject({ attemptFinished: true });
   });

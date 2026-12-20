@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 122">
+  <defs>
+    <linearGradient id="fold" x2="1" y2=".5">
+      <stop stop-color="#F4F4F1"/><stop offset=".78" stop-color="#FFD700"/>
+    </linearGradient>
+    <g id="point" stroke="#FFD700" stroke-width=".9" stroke-linejoin="round">
+      <path d="M50 49 37 31 50 2 63 31Z" fill="url(#fold)"/>
+      <path d="M50 49V2L63 31Z" fill="#FFD700"/>
+      <path d="M50 49V2L63 31Z" fill="#111315" stroke="none" opacity=".24"/>
+      <path d="M50 2V49M37 31H63" stroke="#F4F4F1" opacity=".8"/>
+    </g>
+    <g id="ribbon" fill="url(#fold)">
+      <circle cx="22.4" cy="89" r="2"/>
+      <path d="M22 91Q26 97 18 105Q13 110 14 120Q4 111 14 101Z"/>
+      <path d="M24 92Q32 101 24 112L25 105L20 108Z"/>
+    </g>
+  </defs>
+  <circle cx="50" cy="49" r="38" stroke="#FFD700" stroke-width="1.6" fill="#111315"/>
+  <circle cx="50" cy="49" r="34" stroke="#F4F4F1" stroke-dasharray="1.8 4.3" fill="none"/>
+  <use href="#point"/><use href="#point" transform="rotate(72 50 49)"/>
+  <use href="#point" transform="rotate(144 50 49)"/><use href="#point" transform="rotate(216 50 49)"/>
+  <use href="#point" transform="rotate(288 50 49)"/>
+  <circle cx="50" cy="49" r="7" fill="#F4F4F1" stroke="#FFD700" stroke-width="2"/>
+  <use href="#ribbon"/><use href="#ribbon" transform="translate(100) scale(-1 1)"/>
+</svg>

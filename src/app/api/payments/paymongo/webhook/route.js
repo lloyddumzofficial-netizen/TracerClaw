@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { adminSupabase } from "@/lib/supabase";
 import { getCreditPlan } from "@/lib/paymentPlans";
+import { UPSCALE_CREDIT_PACK } from "@/lib/standaloneUpscale";
 import { logger } from "@/lib/logger";
 import { sendEmail } from "@/lib/email";
 import { verifyPaidAmount } from "@/server/payments/verifyPaidAmount";
@@ -87,18 +88,19 @@ function getProviderPayment(eventData) {
   };
 }
 
-async function sendPayMongoPaymentEmail({ email, plan, credits, paymentId }) {
+async function sendPayMongoPaymentEmail({ email, plan, credits, paymentId, upscale = false }) {
   if (!email) return;
 
   const result = await sendEmail({
     to: email,
-    subject: "QRPh Payment Successful - Credits Added",
+    subject: upscale ? "QR Ph payment confirmed - Upscale Credits added" : "QRPh Payment Successful - Credits Added",
     template: "purchaseReceipt",
     data: {
       plan,
       credits,
       receipt: paymentId || "QRPh",
       paymentId: paymentId || "QRPh",
+      upscale,
     },
   });
 
@@ -134,13 +136,29 @@ async function handlePaymentPaid(eventData) {
     throw new Error("Local PayMongo payment record not found");
   }
 
-  const plan = getCreditPlan(localPayment.plan);
+  const isUpscalePack = localPayment.plan === UPSCALE_CREDIT_PACK.key;
+  const plan = isUpscalePack ? UPSCALE_CREDIT_PACK : getCreditPlan(localPayment.plan);
   if (!plan || plan.credits !== localPayment.credits) {
     throw new Error("Local PayMongo payment plan is invalid");
   }
 
   const providerPayment = getProviderPayment(eventData);
   verifyPaidAmount(localPayment, providerPayment.amount, providerPayment.currency);
+  if (isUpscalePack) {
+    const { data: granted, error: grantError } = await adminSupabase.rpc("grant_paymongo_upscale_credits", {
+      payment_row_id: localPayment.id,
+      provider_payment_id: providerPayment.id,
+      provider_intent_id: providerPayment.intentId,
+      paid_amount: providerPayment.amount,
+      paid_currency: providerPayment.currency,
+    });
+    if (grantError) throw grantError;
+    if (!granted) return { alreadyProcessed: true };
+    await sendPayMongoPaymentEmail({
+      email: localPayment.email, plan: plan.label, credits: plan.credits, paymentId: providerPayment.id, upscale: true,
+    });
+    return { credited: true, credits: plan.credits };
+  }
   const { data: grantRows, error: grantErr } = await adminSupabase
     .rpc("grant_paymongo_payment_credits", {
       payment_row_id: localPayment.id,
