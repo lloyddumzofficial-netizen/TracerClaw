@@ -9,6 +9,10 @@ export default function useEditorShortcuts(actions) {
       if (event.isComposing || event.altKey) return;
       const key = event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey;
       const commands = current.current;
+      if (commands.canvasLocked) {
+        if (mod && key === "s" || !mod && !editingText(event.target) && key === "f") event.preventDefault();
+        return;
+      }
       if (mod && key === "s") { event.preventDefault(); if (!event.repeat && commands.canEdit) commands.save(); return; }
       if (key === "escape") { event.preventDefault(); commands.escape(); return; }
       if (editingText(event.target)) return;

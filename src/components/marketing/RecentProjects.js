@@ -72,7 +72,7 @@ export function isProjectExpiringSoon(project, now) {
   return remaining > 0 && remaining <= 2 * DAY_MS;
 }
 
-function getProjectTool(project) {
+export function getProjectTool(project) {
   if (project.garment_pair_role === "pair" || project.pairDraft) return PROJECT_TOOLS.get("garment_pair");
   if (project.workspaceMode === "refine") return PROJECT_TOOLS.get("design_refined");
   return PROJECT_TOOLS.get(project.trace_type);
@@ -86,10 +86,14 @@ function isCropDraft(project) {
     !project.generated_image_url && !project.upscaled_image_url && !project.svg_url;
 }
 
+export function isProjectUpload(project) {
+  return Boolean(project.original_image_url || project.pairDraft);
+}
+
 function matchesFilter(project, filter, now) {
   if (!filter || filter === "trash") return true;
   if (filter === "expiring") return isProjectExpiringSoon(project, now);
-  if (filter === "uploads") return Boolean(project.original_image_url || project.pairDraft);
+  if (filter === "uploads") return isProjectUpload(project);
   if (filter === "mockup" && project.garment_pair_role === "pair") return true;
   return project.trace_type === filter;
 }
@@ -227,6 +231,7 @@ function ProjectThumbnail({ project, publicArtworkBase }) {
 
 export default function RecentProjects({
   driveStatus,
+  expiryReview,
   isLoadingProjects,
   projectListErrors = [],
   onRetryProjects,
@@ -658,18 +663,24 @@ export default function RecentProjects({
           <h2 id="recent-projects-title" className={filterLabel ? styles.toolContext : styles.screenReader}>{title}</h2>
         </div>
         <div className={styles.libraryEnd}>
-          <span className={styles.projectCount} aria-live="polite">
-            {loading ? "Loading projects…" : viewIncomplete && !filtered.length ? "Projects unavailable" : `${filtered.length} ${filtered.length === 1 ? "project" : "projects"}`}
-          </span>
-          <button type="button" className={styles.viewAll} aria-haspopup="dialog" aria-controls="all-projects-dialog"
-            disabled={!recentProjects.length || filter === "trash"}
-            onClick={() => {
-              setOpenMenuId(null);
-              setExpanded(true);
-              projectsDialog.current.showModal();
-            }}>
-            View all projects <CornersOutIcon size={13} aria-hidden="true" />
-          </button>
+          <div className={styles.librarySummary}>
+            <ExpirationProtection drive={driveStatus} now={now} filter={filter} expiry={expiryReview}
+              matches={term ? new Set(filtered.map(item => item.id)) : null}
+              renderThumbnail={project => <ProjectThumbnail project={project} publicArtworkBase={publicArtworkBase} />}
+              onOpen={project => openProject(project, false)} />
+            <span className={styles.projectCount} aria-live="polite">
+              {loading ? "Loading projects…" : viewIncomplete && !filtered.length ? "Projects unavailable" : `${filtered.length} ${filtered.length === 1 ? "project" : "projects"}`}
+            </span>
+            <button type="button" className={styles.viewAll} aria-haspopup="dialog" aria-controls="all-projects-dialog"
+              aria-label="View all projects" title="View all projects" disabled={!recentProjects.length || filter === "trash"}
+              onClick={() => {
+                setOpenMenuId(null);
+                setExpanded(true);
+                projectsDialog.current.showModal();
+              }}>
+              <span>View all projects</span> <CornersOutIcon size={13} aria-hidden="true" />
+            </button>
+          </div>
           <div className={styles.viewSwitch} role="group" aria-label="Project view">
             <button type="button" aria-pressed={view === "grid"} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}>
               <GridFourIcon size={17} solarVariant={view === "grid" ? "duotone" : "linear"} aria-hidden="true" />
@@ -697,10 +708,6 @@ export default function RecentProjects({
         </div>
       )}
       <div ref={scrollContainer} className={styles.projectScroll} data-home-native-scroll data-project-scroll>
-        <ExpirationProtection drive={driveStatus} now={now} filter={filter} onOpen={project => openProject(project, false)}
-          projects={filtered.filter(item => isProjectExpiringSoon(item, now)).map(item => ({
-            ...item, deadline: getExpiry(item), tool: getProjectTool(item)?.label || "Project",
-          }))} />
         {loading ? (
           <div className={`recent-grid ${styles.projects}`} data-view={view} aria-hidden="true">
             {Array.from({ length: SKELETON_COUNT }, (_, index) => (

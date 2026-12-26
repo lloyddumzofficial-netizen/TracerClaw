@@ -43,11 +43,11 @@ export default function useCanvasNavigation(viewport, enabled, layerDrag, reduce
   }, [maxZoom, setCamera, viewport]);
   useEffect(() => {
     const el = viewport.current;
-    if (!el || !enabled) return;
+    if (!el) return;
     const wheel = event => {
       if (event.target instanceof Element && event.target.closest("[data-design-inspector]")) return;
       event.preventDefault(); event.stopPropagation();
-      if (pan.current || layerDrag.current) return;
+      if (!enabled || pan.current || layerDrag.current) return;
       const rect = el.getBoundingClientRect();
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1);
       zoomAt(value => value * Math.exp(-Math.max(-500, Math.min(500, delta)) * .0015), { x: event.clientX - rect.left, y: event.clientY - rect.top });
@@ -65,7 +65,12 @@ export default function useCanvasNavigation(viewport, enabled, layerDrag, reduce
   }, [enabled]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
   const onPointerDownCapture = event => {
-    if (!enabled || isTyping(event.target) || event.target.closest("[data-design-inspector]")) return;
+    if (isTyping(event.target) || event.target.closest("[data-design-inspector]")) return;
+    if (!enabled) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const element = event.target.closest("[data-design-element]");
     if (event.button !== 1 && !(event.button === 0 && (space.current || !element))) {
       if (event.button === 0 && element) setCamera(current.current, false);
@@ -79,7 +84,7 @@ export default function useCanvasNavigation(viewport, enabled, layerDrag, reduce
   };
   const onPointerMoveCapture = event => {
     const start = pan.current;
-    if (!start || start.pointerId !== event.pointerId) return;
+    if (!enabled || !start || start.pointerId !== event.pointerId) return;
     event.preventDefault(); event.stopPropagation();
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) start.backgroundClick = false;
     setCamera({ ...start.camera, x: start.camera.x + event.clientX - start.x, y: start.camera.y + event.clientY - start.y }, false);

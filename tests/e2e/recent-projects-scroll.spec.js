@@ -59,7 +59,7 @@ test('Google sign-in return shows the opening screen instead of the homepage bef
 test('PSD update fits beside the dashboard title or below it on narrow screens', async ({ page }) => {
   const update = page.getByLabel('PSD export announcement');
   const header = update.locator('..');
-  for (const width of [1920, 1366, 1024, 768, 375]) {
+  for (const width of [1920, 1366, 1025, 1024, 768, 375]) {
     await page.setViewportSize({ width, height: 768 });
     if (width <= 660) await header.scrollIntoViewIfNeeded();
     await expect(update).toBeVisible();
@@ -68,9 +68,11 @@ test('PSD update fits beside the dashboard title or below it on narrow screens',
     expect(banner.x + banner.width).toBeLessThanOrEqual(width);
     if (width > 1024) {
       const title = await header.getByRole('heading').boundingBox();
+      const bell = await header.getByRole('button', { name: /^Notifications/ }).boundingBox();
       const balance = await header.getByRole('button', { name: /Claws available/ }).boundingBox();
       expect(title.x + title.width).toBeLessThanOrEqual(banner.x);
-      expect(banner.x + banner.width).toBeLessThanOrEqual(balance.x);
+      expect(banner.x + banner.width).toBeLessThanOrEqual(bell.x);
+      expect(bell.x + bell.width).toBeLessThanOrEqual(balance.x);
       expect(banner.y).toBeLessThan(title.y + title.height);
     } else {
       const privacy = await header.getByRole('link', { name: 'Privacy policy' }).boundingBox();
@@ -79,6 +81,64 @@ test('PSD update fits beside the dashboard title or below it on narrow screens',
   }
   await update.getByRole('button', { name: 'Dismiss announcement' }).click();
   await expect(update).toHaveCount(0);
+});
+
+test('notifications show active projects only, remember reads and clear at the 24-hour cutoff', async ({ page }) => {
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  const day = 86_400_000;
+  const timestamp = offset => new Date(start + offset).toISOString();
+  const projects = [
+    { id: 'soon', name: 'Tournament jersey', created_at: timestamp(-3 * day + 90_000) },
+    { id: 'upload', name: 'Team logo', created_at: timestamp(-day + 60_000) },
+    { id: 'old', name: 'Older artwork', created_at: timestamp(-day), expires_at: timestamp(day + 120_000) },
+    { id: 'trash', name: 'Discarded', created_at: timestamp(-1000) },
+  ].map(project => ({ ...project, trace_type: 'mockup', original_image_url: '/new-logo/wordmark-logo.png' }));
+  await page.evaluate(() => localStorage.setItem('desaynclaw:project-trash:projects-scroll-user', '["trash"]'));
+  await page.route('**/rest/v1/projects?**', route => route.fulfill({ json: projects }));
+  await page.route('**/api/proxy?*', route => route.fulfill({ path: 'public/new-logo/wordmark-logo.png', contentType: 'image/png' }));
+  await page.reload();
+  const bell = page.getByRole('button', { name: /^Notifications/ });
+  const panel = page.getByRole('region', { name: 'Notifications' });
+  await expect(bell).toHaveAccessibleName('Notifications, 2 unread');
+  await expect(bell.getByText('2', { exact: true })).toBeVisible();
+  await bell.click();
+  await expect(panel).toContainText('1 project expires within 24 hours');
+  await expect(panel).toContainText('1 new upload');
+  await expect(panel).toContainText('Team logo');
+  await expect(bell).toHaveAccessibleName('Notifications');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.recent-card')).toHaveCount(3);
+  await expect(bell).toHaveAccessibleName('Notifications');
+  const search = page.getByRole('searchbox', { name: 'Search recent projects' });
+  await search.fill('Team logo');
+  await bell.click();
+  await panel.getByRole('button', { name: /Tournament jersey/ }).click();
+  await expect(panel).toBeHidden();
+  const review = page.getByRole('dialog', { name: 'Expiring projects' });
+  await expect(review.getByRole('listitem')).toHaveCount(1);
+  await expect(review).toContainText('Tournament jersey');
+  await expect(review.locator('li img')).toHaveAttribute('data-preview-loaded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('Team logo');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await bell.scrollIntoViewIfNeeded();
+  await bell.click();
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await page.clock.fastForward(61_000);
+  await expect(panel).not.toContainText('Team logo');
+  await expect(panel).toContainText('Tournament jersey');
+  await page.clock.fastForward(30_000);
+  await expect(panel).toContainText('No new notifications');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('desaynclaw:notifications-seen:projects-scroll-user'))).toBeNull();
+  await panel.getByRole('button', { name: 'Close notifications' }).click();
+  await page.clock.fastForward(30_000);
+  await expect(bell).toHaveAccessibleName('Notifications, 1 unread');
+  await expect(bell.getByText('1', { exact: true })).toBeVisible();
+  await bell.click();
+  await expect(panel).toContainText('Older artwork');
 });
 
 test('project thumbnails stay clean during refresh and recover failed image requests', async ({ page }) => {
@@ -1251,8 +1311,20 @@ test('expiry reminder limits the review window and can stop after the current Dr
   await expect(dialog.getByText('1 saved to Drive')).toBeVisible();
   expect(sent).toEqual(['item-0']);
   await page.keyboard.press('Escape');
+  const firstCard = page.locator('.recent-card').first();
+  const widths = [320, 390, 1024, 1152, 1366, 1920];
+  const positions = new Map();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(review).toBeVisible();
+    positions.set(width, await firstCard.boundingBox());
+  }
   await page.getByRole('button', { name: 'Dismiss expiry reminder' }).click();
   await expect(review).toHaveCount(0);
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await firstCard.boundingBox(), `Thumbnail moved at ${width}px`).toEqual(positions.get(width));
+  }
   await page.getByRole('button', { name: 'Expiring soon', exact: true }).last().click();
   await review.click();
   await expect(dialog.getByText('Item 9', { exact: true })).toBeVisible();
@@ -1267,7 +1339,7 @@ test('expiry review skips current Drive backups and respects the retry window', 
     google_drive_exported_at: new Date(Date.now() - 60000).toISOString(), google_drive_export_signature: 'gdrive:v2:example',
   };
   await page.route('**/rest/v1/projects*', route => route.fulfill({ json: [
-    { ...project, id: 'saved' }, { ...project, id: 'edited', updated_at: new Date().toISOString() },
+    { ...project, id: 'saved' }, { ...project, id: 'edited', name: 'Edited export', updated_at: new Date().toISOString() },
   ] }));
   await page.route('**/api/integrations/status', route => route.fulfill({ json: { googleDrive: { connected: true } } }));
   await page.route('**/api/integrations/google-drive/export', route => {
@@ -1275,6 +1347,11 @@ test('expiry review skips current Drive backups and respects the retry window', 
     return route.fulfill({ status: 429, headers: { 'Retry-After': '2' }, json: { error: 'Rate limit' } });
   });
   await page.reload();
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  const notice = page.getByRole('region', { name: 'Notifications' });
+  await expect(notice).toContainText('1 project expires within 24 hours');
+  await expect(notice).toContainText('Edited export');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Review projects' }).click();
   const save = page.getByRole('button', { name: 'Save 1 to Drive' });
   await save.click();

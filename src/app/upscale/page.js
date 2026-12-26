@@ -22,6 +22,7 @@ import LogoLoader from "@/components/ui/LogoLoader";
 import DesktopWorkspaceRedirect from "@/components/shared/DesktopWorkspaceRedirect";
 import StudioShell from "@/components/shared/StudioShell";
 import UpscaleSplitWorkspace from "@/components/upscale/UpscaleSplitWorkspace";
+import useUpscaleOutput from "@/components/upscale/useUpscaleOutput";
 import UpscalePropertiesPanel from "@/components/upscale/UpscalePropertiesPanel";
 import UpscaleEntryScreen from "@/components/upscale/UpscaleEntryScreen";
 import { useIsMobileDevice } from "@/hooks/useIsMobileDevice";
@@ -110,6 +111,7 @@ function UpscaleStudio() {
   const [sourceMeta, setSourceMeta] = useState(null);
   const [resolution, setResolution] = useState(DEFAULT_UPSCALE_RESOLUTION);
   const [resultDimensions, setResultDimensions] = useState(null);
+  const output = useUpscaleOutput(upscaledImage, Boolean(getUpscaleTier(resolution)));
   const { settingsOpen, closeSettings, openSettings, closeButtonRef } = useSettingsPanel();
   const [processingStatus, setProcessingStatus] = useState("Enhancing image");
   const { project: requestedProject, error: projectError } = useUpscaleProject(supabase, user?.id, requestedProjectId);
@@ -415,7 +417,7 @@ function UpscaleStudio() {
       save(attempt);
 
       setUpscaledImage(upscaledUrl);
-      toast.success("Upscale complete. Your PNG is ready to download.");
+      toast.success("Upscale complete.");
       fetchCredits();
 
     } catch (err) {
@@ -447,7 +449,7 @@ function UpscaleStudio() {
     const fileName = `upscaled_${Date.now()}.png`;
     const proxyUrl = `/api/proxy?url=${encodeURIComponent(url)}&download=${encodeURIComponent(fileName)}`;
     const a = document.createElement('a');
-    a.href = proxyUrl;
+    a.href = url.startsWith("blob:") ? url : proxyUrl;
     a.download = fileName;
     a.rel = "noopener";
     a.style.display = "none";
@@ -559,7 +561,7 @@ function UpscaleStudio() {
           <>
             <CheckCircle2 size={14} />
             <span>Upscale complete</span>
-            <small>Your image is ready for download.</small>
+            <small>{output.busy ? "Preparing PNG…" : "Your image is ready for download."}</small>
           </>
         ) : (
           <span>{studioStatus}</span>
@@ -598,8 +600,8 @@ function UpscaleStudio() {
                 sourceMeta={sourceMeta}
                 resultDimensions={currentDimensions}
                 sourceUrl={previewImage}
-                resultUrl={upscaledImage}
-                isProcessing={isProcessing}
+                resultUrl={output.url}
+                isProcessing={isProcessing || Boolean(upscaledImage && !output.url)}
                 errorMessage={sourceLimitError || upscaleError}
                 onRun={handleUpscale}
                 canRun={hasProcessableSource && !isProcessing}
@@ -625,7 +627,8 @@ function UpscaleStudio() {
                 noCredits={noCredits}
                 resultUrl={upscaledImage}
                 onRun={handleUpscale}
-                onDownload={() => upscaledImage && handleDownload(upscaledImage)}
+                output={output}
+                onDownload={() => !output.busy && handleDownload(output.url)}
                 onReplace={() => fileInputRef.current?.click()}
                 onNewImage={resetWorkspace}
                 processingStatus={processingStatus}

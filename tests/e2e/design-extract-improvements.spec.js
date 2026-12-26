@@ -67,7 +67,7 @@ test("Design Extract guide loops and only the toolbar submits extraction", async
     if (route.request().method() === "POST") {
       submissions++;
       expect(route.request().postDataJSON().acknowledgedClaws).toBe(2);
-      return route.fulfill({ json: { job: null } });
+      return route.fulfill({ json: { job: { id: "extract", kind: "extract", status: "queued" } } });
     }
     return route.fulfill({ json: { project, job: null, billing } });
   });
@@ -84,9 +84,16 @@ test("Design Extract guide loops and only the toolbar submits extraction", async
   await expect(intro).toBeHidden();
   expect(submissions).toBe(0);
   await page.reload();
-  await intro.getByRole("button", { name: "Got it" }).click();
+  await expect(intro).toBeHidden();
   expect(submissions).toBe(0);
   await page.getByRole("toolbar").getByRole("button", { name: "Extract elements · 2 Claws" }).click();
+  const trace = page.locator('[data-trace="source"]');
+  await expect(trace).toBeVisible();
+  // The display-only fixture must keep showing activity without a made-up outline.
+  await expect(trace.locator("[data-scan]")).toHaveCount(0);
+  await expect(page.locator('[class*="artworkSweep"]')).toHaveCSS("animation-name", /traceWipe/);
+  await expect(trace.locator("[data-pen][transform]")).toHaveCount(2);
+  await expect(trace.locator("[data-pen]").first()).toHaveCSS("opacity", "1");
   await expect.poll(() => submissions).toBe(1);
   await expect(intro).toBeHidden();
 });
@@ -1526,6 +1533,345 @@ test("paid mode shows prices before AI actions and updates the confirmed balance
   await expect(page.getByRole("button", { name: "Split further · AI · 2 Claws", exact: true })).toBeVisible();
 });
 
+async function tryMovingLockedCanvas(page) {
+  const board = page.locator("[data-design-board]");
+  const viewport = page.getByRole("region", { name: "Design canvas" });
+  await expect(viewport).toHaveAttribute("data-tracing", "true");
+  const camera = () => board.evaluate(el => el.style.transform);
+  const original = await camera();
+  for (const name of ["Zoom out", "Zoom in", "Fit", "Composition", "100% detail"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
+  }
+  const rect = await viewport.boundingBox();
+  const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 400);
+  await page.mouse.click(x, y);
+  await page.keyboard.down("Space");
+  await page.mouse.down();
+  await page.mouse.move(x + 100, y - 50, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  await page.keyboard.press("Shift+f");
+  await page.keyboard.press("Escape");
+  await expect(viewport).toHaveAttribute("data-tracing", "true");
+  await expect(viewport).toHaveAttribute("data-panning", "false");
+  expect(await camera()).toBe(original);
+}
+
+test("trace follows the visible artwork through submission, resizing and zoom attempts", async ({ page }) => {
+  await session(page);
+  const project = document([]);
+  Object.assign(project.manifest, { width: 960, height: 640 });
+  project.source_url = "https://preview.r2.cloudflarestorage.com/source.png";
+  // Deliberately off-centre so a generic box or tracing the full canvas fails.
+  const body = await sharp(Buffer.from('<svg width="960" height="640" xmlns="http://www.w3.org/2000/svg"><circle cx="310" cy="260" r="200"/></svg>')).png().toBuffer();
+  await page.route(project.source_url, route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" }, contentType: "image/png", body,
+  }));
+  let dispatch;
+  const waiting = new Promise(resolve => { dispatch = resolve; });
+  await page.route("**/api/design-extract/improvements", async route => {
+    if (route.request().method() === "POST") {
+      await waiting;
+      return route.fulfill({ json: { job: { id: "trace", kind: "extract", status: "processing", retryAfterMs: 30000 } } });
+    }
+    return route.fulfill({ json: { project, job: null } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const guide = page.getByLabel("Getting started with Design Extract");
+  await expect(guide).toBeVisible();
+  await page.getByRole("button", { name: "Extract elements", exact: true }).click();
+  const trace = page.locator('[data-trace="source"]');
+  try {
+    await expect(guide).toHaveCount(0);
+    await expect(trace.locator("[data-line][d]")).toHaveCount(2);
+  } finally { dispatch(); }
+  await expect(page.getByRole("progressbar", { name: "Separating design elements" })).toBeVisible();
+  const board = page.locator("[data-design-board]");
+  const beforeResize = await board.evaluate(el => el.style.transform);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  // Allow the viewport ResizeObserver to fit the new screen before measuring user input.
+  await expect.poll(() => board.evaluate(el => el.style.transform)).not.toBe(beforeResize);
+  await tryMovingLockedCanvas(page);
+  const bounds = await trace.evaluate(async svg => {
+    let error = 0, spill = 0, tipError = 0, finished = false, repeated = false, vanished = false;
+    const until = performance.now() + 3700;
+    while (performance.now() < until) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const frame = svg.previousElementSibling.getBoundingClientRect();
+      const path = svg.querySelector("[data-line]");
+      const pen = svg.querySelector("[data-pen]");
+      if (Number(getComputedStyle(pen).opacity) < .99) vanished = true;
+      if (!path.hasAttribute("d")) continue;
+      const line = path.getBoundingClientRect();
+      error = Math.max(error,
+        Math.abs((line.left - frame.left) / frame.width - 110 / 960),
+        Math.abs((line.top - frame.top) / frame.height - 60 / 640),
+        Math.abs(line.width / frame.width - 400 / 960),
+        Math.abs(line.height / frame.height - 400 / 640));
+      for (const item of svg.querySelectorAll("[data-line][d], [data-pen][transform]")) {
+        const rect = item.getBoundingClientRect();
+        spill = Math.max(spill, frame.left - rect.left, frame.top - rect.top, rect.right - frame.right, rect.bottom - frame.bottom);
+      }
+      const dash = parseFloat(path.getAttribute("stroke-dasharray"));
+      if (finished && dash < .5) repeated = true;
+      if (dash === .5) finished = true;
+      const offsets = new Set();
+      for (const stroke of svg.querySelectorAll("[data-line][d]")) {
+        const cursor = stroke.closest("[data-track]").querySelector("[data-pen]");
+        if (Number(getComputedStyle(cursor).opacity) < .99) vanished = true;
+        const offset = -Number(stroke.getAttribute("stroke-dashoffset"));
+        offsets.add(offset);
+        const tip = new DOMPoint(0, 0).matrixTransform(cursor.getScreenCTM());
+        const fraction = offset + parseFloat(stroke.getAttribute("stroke-dasharray"));
+        const end = stroke.getPointAtLength(stroke.getTotalLength() * fraction).matrixTransform(stroke.getScreenCTM());
+        tipError = Math.max(tipError, Math.hypot(tip.x - end.x, tip.y - end.y));
+      }
+      if (!offsets.has(0) || !offsets.has(.5)) vanished = true;
+    }
+    return { error, spill, tipError, finished, repeated, vanished };
+  });
+  expect(bounds.error).toBeLessThan(.02);
+  expect(bounds.spill).toBeLessThan(1);
+  expect(bounds.tipError).toBeLessThan(1);
+  expect(bounds.finished).toBe(true);
+  expect(bounds.repeated).toBe(true);
+  expect(bounds.vanished).toBe(false);
+});
+
+test("generating loops through every detected mark without losing the cursor", async ({ page }) => {
+  test.setTimeout(45000);
+  await session(page);
+  const project = document([]);
+  Object.assign(project.manifest, { width: 700, height: 200 });
+  project.source_url = "https://preview.r2.cloudflarestorage.com/marks.png";
+  const marks = Array.from({ length: 14 }, (_, i) =>
+    `<rect x="${20 + (i % 7) * 100}" y="${20 + Math.floor(i / 7) * 100}" width="60" height="60"/>`).join("");
+  const body = await sharp(Buffer.from(`<svg width="700" height="200" xmlns="http://www.w3.org/2000/svg">${marks}</svg>`)).png().toBuffer();
+  await page.route(project.source_url, route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" }, contentType: "image/png", body,
+  }));
+  await page.route("**/api/design-extract/improvements**", route => route.fulfill({ json: {
+    project, job: { id: "continuous", status: "processing", kind: "extract", retryAfterMs: 60000 },
+  } }));
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const trace = page.locator('[data-trace="source"]');
+  await expect(trace.locator("[data-line][d]")).toHaveCount(3);
+  const shade = await trace.evaluate(svg => getComputedStyle(svg.parentElement, "::before").opacity);
+  expect(Number(shade)).toBeCloseTo(.24);
+  const progress = await trace.evaluate(async svg => {
+    const tracks = Array.from(svg.querySelectorAll("[data-track]"), track => ({
+      line: track.querySelector("[data-line]"), pen: track.querySelector("[data-pen]"),
+      trail: track.querySelector("[data-completed]"), completed: [], prev: -1, lifted: false,
+    }));
+    let vanished = false, missingStroke = false, maxDrift = 0, maxStep = 0;
+    const deadline = performance.now() + 15000;
+    while (tracks.some(t => t.completed.length < 6) && performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      for (const track of tracks) {
+        if (Number(getComputedStyle(track.pen).opacity) < .95) vanished = true;
+        const dash = parseFloat(track.line.getAttribute("stroke-dasharray"));
+        const length = track.line.getTotalLength();
+        const matrix = track.line.getScreenCTM();
+        const tip = new DOMPoint(0, 0).matrixTransform(track.pen.getScreenCTM());
+        if (track.tip) maxStep = Math.max(maxStep, Math.hypot(tip.x - track.tip.x, tip.y - track.tip.y));
+        track.tip = tip;
+        if (track.pen.hasAttribute("data-lifted")) {
+          track.lifted = true;
+          if (dash !== 0 || !track.trail.getAttribute("d") || Number(getComputedStyle(track.trail).opacity) < .99) missingStroke = true;
+        } else {
+          if (!(dash * length * matrix.a >= 4) || Number(getComputedStyle(track.line).opacity) < .99) missingStroke = true;
+          const end = track.line.getPointAtLength(length * dash).matrixTransform(matrix);
+          maxDrift = Math.max(maxDrift, Math.hypot(end.x - tip.x, end.y - tip.y));
+        }
+        if (dash === 1 && track.prev !== 1) track.completed.push(track.line.getAttribute("d"));
+        track.prev = dash;
+      }
+    }
+    const paths = tracks.flatMap(t => [...new Set(t.completed)]);
+    return { seen: new Set(paths).size, assigned: paths.length, maxStep, lifted: tracks.every(t => t.lifted),
+      looped: tracks.every(t => t.completed.slice(1).includes(t.completed[0])), vanished, missingStroke, maxDrift };
+  });
+  expect(progress).toMatchObject({ seen: 14, assigned: 14, looped: true, lifted: true, vanished: false, missingStroke: false });
+  expect(progress.maxStep).toBeLessThan(45);
+  expect(progress.maxDrift).toBeLessThan(1);
+});
+
+test("live extraction draws each returned piece once, including late images", async ({ page }) => {
+  const fixture = await session(page);
+  const pieces = Array.from({ length: 5 }, (_, i) => ({
+    ...layer, id: `piece-${i}`, name: `Piece ${i}`, url: `https://improvements.test/${i}.png`,
+    layout: { ...layer.layout, x: 300 + 130 * i },
+  }));
+  // Separate marks, a light graphic on a white matte, and display-only
+  // images exercise the real cutout, automatic and no-CORS paths.
+  pieces[0].url = "https://preview.r2.cloudflarestorage.com/type.png";
+  const marks = await sharp(Buffer.from('<svg width="40" height="60" xmlns="http://www.w3.org/2000/svg"><path d="M6 39h4v6H6z M18 39h4v6h-4z M30 39h4v6h-4z"/></svg>')).png().toBuffer();
+  await page.route(pieces[0].url, route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" }, contentType: "image/png", body: marks,
+  }));
+  pieces[1].url = "https://preview.r2.cloudflarestorage.com/white.png";
+  const white = await sharp(Buffer.from('<svg width="40" height="60" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="60" fill="white"/><circle cx="23" cy="22" r="14" fill="#ffef99"/><circle cx="23" cy="22" r="6"/></svg>')).png().toBuffer();
+  await page.route(pieces[1].url, route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" }, contentType: "image/png", body: white,
+  }));
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  await page.route("https://improvements.test/4.png", async route => {
+    await delayed;
+    await route.fulfill({ contentType: "image/png", body: fixture });
+  });
+  let finished = false;
+  await page.route("**/api/design-extract/improvements**", route => {
+    if (route.request().url().endsWith("/sync")) finished = true;
+    return route.fulfill({ json: {
+      project: { ...document(finished ? pieces : []), revision: Number(finished) },
+      job: { id: "live", kind: "extract", status: finished ? "accepted" : "processing" },
+    } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const source = page.locator('[data-trace="source"]');
+  await expect(source).toBeVisible();
+  const traces = page.locator('[data-design-element] [data-trace="layer"]');
+  const glow = page.locator("[data-trace-glow]");
+  // Sample from generation onward so Playwright polling cannot miss the short pulse.
+  const pulse = await glow.evaluate(async node => {
+    const board = node.closest("[data-design-board]");
+    let peak = 0, last = 1;
+    const deadline = performance.now() + 8000;
+    while (node.isConnected && !board.querySelector("[data-reveal]") && performance.now() < deadline) {
+      if (node.hasAttribute("data-finishing")) {
+        last = Number(getComputedStyle(node).opacity);
+        peak = Math.max(peak, last);
+      }
+      await new Promise(requestAnimationFrame);
+    }
+    return { peak, last };
+  });
+  expect(pulse.peak).toBeGreaterThan(.9);
+  expect(pulse.last).toBeLessThan(.05);
+  await expect(traces).toHaveCount(pieces.length);
+  await expect(glow).toHaveCount(0);
+  await expect(traces.first()).toHaveCSS("pointer-events", "none");
+  const playback = await traces.evaluateAll(async svgs => {
+    const viewport = svgs[0].closest('[aria-label="Design canvas"]');
+    const order = [], finished = new Set(), centers = [], strokes = [], errors = [], scans = new Set();
+    const lit = new Set();
+    const board = svgs[0].closest("[data-design-board]");
+    const originalZoom = new DOMMatrix(board.style.transform).a;
+    let peakZoom = 0;
+    const deadline = performance.now() + 12000;
+    while (svgs[0].isConnected && performance.now() < deadline && lit.size < 4) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const zoom = new DOMMatrix(getComputedStyle(board).transform).a;
+      peakZoom = Math.max(peakZoom, zoom);
+      let active = 0;
+      for (const [i, svg] of svgs.entries()) {
+        const tile = svg.parentElement;
+        const image = svg.previousElementSibling;
+        const phase = tile.dataset.reveal;
+        const path = svg.querySelector("[data-line]");
+        if (phase && phase !== "done") active++;
+        if (phase === "trace" && Number(svg.querySelector("[data-scan]").style.opacity) > 0) scans.add(i);
+        if (phase === "trace" && path.hasAttribute("d")) {
+          const frame = image.getBoundingClientRect();
+          const pen = svg.querySelector("[data-pen]").getBoundingClientRect();
+          if (pen.left < frame.left - 1 || pen.right > frame.right + 1 || pen.top < frame.top - 1 || pen.bottom > frame.bottom + 1) errors.push("pen spill");
+          if (parseFloat(path.getAttribute("stroke-dasharray")) === 1) finished.add(path.getAttribute("d"));
+        }
+        const opacity = Number(getComputedStyle(image).opacity);
+        const glow = tile.querySelector("[data-layer-glow]");
+        const light = Number(getComputedStyle(glow).opacity);
+        if (light > 0 && (phase !== "paint" || !opacity)) errors.push("mistimed glow");
+        if (light > .7 && !lit.has(i)) {
+          lit.add(i);
+          // Only inspect readable fixtures. The other images are display-only.
+          if (i < 2) {
+            const ctx = glow.getContext("2d");
+            const alpha = (x, y) => ctx.getImageData(x * glow.width / 40, y * glow.height / 60, 1, 1).data[3];
+            if (alpha(2, 2) || alpha(12, 42)) errors.push("glow outside artwork");
+            if (i === 0 && !alpha(7, 41)) errors.push("missing transparent cutout glow");
+            if (i === 1 && alpha(23, 9) <= alpha(23, 22)) errors.push("missing inner falloff");
+          }
+        }
+        if (opacity > 0 && phase !== "done" && phase !== "paint") errors.push("early reveal");
+        if (phase === "paint" && !order.includes(i)) {
+          order.push(i);
+          const completed = svg.querySelector("[data-completed]");
+          const outline = completed.getAttribute("d") || "";
+          if ([...finished].join("") !== outline) errors.push("unfinished stroke");
+          finished.clear();
+          strokes.push((outline.match(/M/g) || []).length);
+          if (outline) {
+            const rect = completed.getBoundingClientRect();
+            const view = viewport.getBoundingClientRect(); // The Layers dock opens during the first zoom.
+            centers.push(Math.abs(rect.left + rect.width / 2 - view.left - view.width / 2));
+            if (i === 1 && completed.getBBox().width < 26) errors.push("missed light ink");
+          }
+        }
+      }
+      if (active > 1) errors.push("simultaneous layers");
+    }
+    return { order, lit: [...lit], strokes, scans: [...scans], centers, peakZoom, originalZoom, errors: [...new Set(errors)] };
+  });
+  release();
+  expect(playback.errors).toEqual([]);
+  expect(playback.order).toEqual([0, 1, 2, 3]);
+  expect(playback.lit).toEqual([0, 1, 2, 3]);
+  expect(playback.strokes).toEqual([3, 1, 0, 0]);
+  expect(playback.scans).toEqual([2, 3]);
+  expect(Math.max(...playback.centers)).toBeLessThan(6);
+  expect(playback.peakZoom).toBeGreaterThan(playback.originalZoom);
+  const images = page.locator("[data-design-element] > img");
+  await expect(traces).toHaveCount(0, { timeout: 8000 });
+  await expect(images.last()).toHaveCSS("opacity", "1");
+  await expect(page.locator("[data-design-board]")).not.toHaveAttribute("style", /--trace-camera/);
+  await page.reload();
+  await expect(images).toHaveCount(pieces.length);
+  await expect(traces).toHaveCount(0);
+  await expect(images.last()).toHaveCSS("opacity", "1");
+});
+
+test("automatic save keeps previews hidden and locks navigation until the last reveal", async ({ page }) => {
+  await session(page);
+  const pieces = [layer, { ...layer, id: "second", name: "Graphic 2", layout: { ...layer.layout, x: 520 } }];
+  let saved = false;
+  await page.route("**/api/design-extract/improvements**", route => {
+    if (route.request().url().endsWith("/sync")) saved = true;
+    return route.fulfill({ json: {
+      nanoExtraction: true,
+      project: { ...document(saved ? pieces : []), revision: Number(saved) },
+      job: { id: "auto", kind: "extract", status: saved ? "accepted" : "ready",
+        autoAccept: !saved, automaticSeparation: true, result: { layers: pieces } },
+    } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const board = page.locator("[data-design-board]");
+  const images = board.locator("[data-design-element] > img");
+  await expect(images).toHaveCount(2);
+  await expect(images.first()).toBeHidden();
+  await expect(board).toHaveAttribute("style", /--trace-camera/, { timeout: 8000 });
+  const tiles = board.locator("[data-design-element]");
+  await expect(tiles.first()).toHaveAttribute("data-reveal", "trace");
+  await tryMovingLockedCanvas(page);
+  await expect(tiles.last()).toHaveAttribute("data-reveal", "trace");
+  await tryMovingLockedCanvas(page);
+  await expect(board).not.toHaveAttribute("style", /--trace-camera/, { timeout: 8000 });
+  await expect(board.locator("[data-trace], [data-reveal]")).toHaveCount(0);
+  await expect(images.last()).toBeVisible();
+  await expect(images.last()).toHaveCSS("opacity", "1");
+  const original = await board.evaluate(el => el.style.transform);
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(() => board.evaluate(el => el.style.transform)).not.toBe(original);
+  await page.getByRole("button", { name: "Select Graphic 2", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Layer properties", exact: true })).toBeVisible();
+});
+
 test("slow opening stays in editor; animated default, reduced motion, and automatic reconnect", async ({ page }) => {
   test.setTimeout(65000);
   await page.clock.install();
@@ -1533,6 +1879,11 @@ test("slow opening stays in editor; animated default, reduced motion, and automa
   await page.emulateMedia({ reducedMotion: "reduce" });
   const errors = []; page.on("pageerror", error => errors.push(error.message));
   const project = document([]);
+  project.source_url = "https://preview.r2.cloudflarestorage.com/queued.png";
+  const body = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><path d="M6 48L20 8L34 48Z"/></svg>')).png().toBuffer();
+  await page.route(project.source_url, route => route.fulfill({
+    contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body,
+  }));
   let syncs = 0, submissions = 0;
   await page.route("**/api/design-extract/improvements**", async route => {
     if (route.request().url().endsWith("/sync")) {
@@ -1551,28 +1902,86 @@ test("slow opening stays in editor; animated default, reduced motion, and automa
   await expect(page.getByRole("status", { name: "Loading layers" })).toBeVisible();
   const progress = page.getByLabel("Design extraction progress", { exact: true });
   await expect(progress).toBeVisible();
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const pens = page.locator('[data-trace="source"] [data-pen][transform]');
+  await expect(pens).toHaveCount(2);
+  const glow = page.locator('[class*="traceGlow"]');
+  await expect(glow).toBeVisible();
+  const lighting = await glow.evaluate(node => {
+    const beat = getComputedStyle(node);
+    const colours = getComputedStyle(node, "::before");
+    const rim = getComputedStyle(node, "::after");
+    const wipe = getComputedStyle(node.parentElement.querySelector('[class*="artworkSweep"]'));
+    return {
+      beat: beat.animationName, duration: beat.animationDuration,
+      synced: rim.animationName === wipe.animationName && rim.animationDuration === wipe.animationDuration &&
+        rim.animationTimingFunction === wipe.animationTimingFunction && rim.animationDirection === wipe.animationDirection,
+      stationary: colours.animationName === "none" && colours.transform === "none",
+      wipe: wipe.animationName, direction: wipe.animationDirection,
+      inside: node.clientWidth === node.parentElement.clientWidth && node.clientHeight === node.parentElement.clientHeight,
+    };
+  });
+  expect(lighting).toEqual({ beat: expect.stringContaining("traceHeartbeat"), duration: "4.8s", synced: true,
+    stationary: true, wipe: expect.stringContaining("traceWipe"),
+    direction: "alternate", inside: true });
+  const waves = glow.locator("[data-edge]");
+  await expect(waves).toHaveCount(4);
+  await waves.first().evaluate(async edge => {
+    const image = new Image();
+    image.src = getComputedStyle(edge, "::before").backgroundImage.match(/url\("(.+)"\)/)[1];
+    await image.decode();
+  });
+  const positions = () => waves.first().evaluate(edge => ["::before", "::after"].map(pseudo =>
+    new DOMMatrix(getComputedStyle(edge, pseudo).transform).e));
+  const initial = await positions();
+  await expect.poll(async () => {
+    const [front, back] = (await positions()).map((x, i) => x - initial[i]);
+    return front > back && back > 1;
+  }).toBe(true);
+  await expect(page.locator('[data-trace="source"] > rect')).toHaveCount(0);
+  const edgeErrors = await progress.locator('[class*="artworkSweep"]').evaluate(node => {
+    const pass = node.getAnimations().find(animation => animation.animationName?.includes("traceWipe"));
+    const duration = pass.effect.getTiming().duration;
+    const start = pass.currentTime;
+    const gaps = [0, 1, 2].map(turn => {
+      pass.currentTime = turn * duration;
+      const frame = node.parentElement.getBoundingClientRect();
+      const beam = node.getBoundingClientRect();
+      const edge = turn === 1 ? frame.bottom : frame.top;
+      return Math.abs(beam.top + beam.height / 2 - edge);
+    });
+    pass.currentTime = start;
+    return gaps;
+  });
+  expect(Math.max(...edgeErrors)).toBeLessThan(1);
+  await expect(pens.first().locator("path")).toHaveCSS("fill", "rgb(255, 215, 0)");
   const transforms = () => progress.locator('[class*="artworkSweep"]').evaluate(element => getComputedStyle(element).transform);
   const first = await transforms();
   const bar = await progress.getByRole("progressbar").locator("span").evaluate(element => getComputedStyle(element).transform);
-  const spinner = await progress.locator("svg").evaluate(element => getComputedStyle(element).transform);
+  const position = await pens.first().getAttribute("transform");
   const text = progress.getByRole("status");
   await expect(text).toHaveText("Waiting for AI");
   const textPosition = await text.evaluate(element => getComputedStyle(element).backgroundPosition);
   await page.waitForTimeout(250);
   expect(await transforms()).not.toBe(first);
   expect(await progress.getByRole("progressbar").locator("span").evaluate(element => getComputedStyle(element).transform)).not.toBe(bar);
-  expect(await progress.locator("svg").evaluate(element => getComputedStyle(element).transform)).not.toBe(spinner);
+  await expect.poll(() => pens.first().getAttribute("transform")).not.toBe(position);
   expect(await text.evaluate(element => getComputedStyle(element).backgroundPosition)).not.toBe(textPosition);
   await page.getByLabel("Keyboard shortcuts", { exact: true }).click();
   await page.getByLabel("Reduced Motion", { exact: true }).check();
+  await expect(pens).toHaveCount(0);
+  await expect(glow).toHaveCount(0);
   await expect(progress.locator('[class*="artworkSweep"]')).toHaveCSS("animation-name", "none");
   await expect(text).toHaveCSS("animation-name", "none");
   await page.getByLabel("Reduced Motion", { exact: true }).uncheck();
+  await expect(pens).toHaveCount(2);
   await expect(progress.locator('[class*="artworkSweep"]')).not.toHaveCSS("animation-name", "none");
   await page.keyboard.press("Escape");
   await page.clock.fastForward(4000);
   await expect(text).toHaveText("Reconnecting…");
+  await expect(glow).toHaveCount(0);
   await expect(progress).toHaveAttribute("data-paused", "true");
+  await expect(pens).toHaveCount(0);
   await expect(text).toHaveCSS("animation-name", "none");
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   for (const [index, delay] of [8000, 16000, 30000].entries()) {
@@ -1601,6 +2010,7 @@ test("base and enhanced previews preserve placement and acceptance keeps the cho
     return route.fulfill({ json: { project, job } });
   });
   await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   await expect(page.getByRole("button", { name: "Accept layers", exact: true })).toBeVisible();
   await page.getByLabel("Version for Artwork", { exact: true }).selectOption("base");
   const element = page.getByRole("button", { name: "Inspect generated Artwork", exact: true });

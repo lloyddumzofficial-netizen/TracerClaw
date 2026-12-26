@@ -103,6 +103,7 @@
 .progress p { margin: 8px 0; font-size: 13px; line-height: 1.6; }
 .progress small { display: block; color: var(--gw-muted); font-size: 11px; line-height: 1.8; }
 .viewport[aria-busy="true"] { overflow: hidden; }
+.viewport[data-tracing="true"] { overflow: clip; cursor: default; user-select: none; }
 .artworkFrame { position: relative; width: 240px; overflow: hidden; border: 1px solid #333333; border-radius: 6px; background: #1A1C1E; }
 .artworkFrame > img { width: 100%; height: 100%; border: 0; border-radius: 0; object-fit: contain; }
 .artworkProgress { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: stretch; justify-content: center; overflow: hidden; padding: 18px; box-sizing: border-box; color: #F4F4F1; background: #08090Abb; border: 1px solid #F4F4F138; border-radius: inherit; pointer-events: none; }
@@ -1061,5 +1062,207 @@
 .emptyBoardIcon { flex-shrink:0; }
 .emptyBoard .startHint { margin-top:auto; }
 
-.reference .artworkFrame { width:100%; box-sizing:border-box; }
-.artworkFrame:has(.artworkProgress[data-outline="true"]) { container-type: inline-size; }
+.reference .artworkFrame { width:100%; box-sizing:border-box; --trace-pass: 3.2s; }
+.artworkFrame:has(.artworkProgress[data-outline="true"]) {
+  container-type: inline-size;
+}
+
+/* Clip the animation at the artwork boundary, not the editor or its handles. */
+.board[data-preloading="true"] .element { visibility: hidden; }
+.board:has(.element > .extractionTrace) { transform: var(--trace-camera) !important; }
+.element:has(> .extractionTrace):not([data-reveal]) { visibility: hidden; }
+.element:not([data-reveal="done"]) > img:has(+ .extractionTrace),
+.thumbnail[data-waiting="true"] img { opacity: 0; }
+.thumbnail img { transition: opacity .24s ease; }
+.element[data-reveal="focus"] { animation: traceTile .4s ease-out both; }
+@keyframes traceTile { from { opacity: 0; } to { opacity: 1; } }
+.extractionTrace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.traceEyes { transform-box: fill-box; transform-origin: center; animation: traceBlink 2.8s infinite; }
+@keyframes traceBlink {
+  0%, 42%, 49%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(.12); }
+}
+
+/* Dim only the source, below the glow, sweep and cursor tracks. */
+.artworkFrame:has(> .traceGlow)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--dc-bg);
+  opacity: .24;
+  transition: opacity .56s ease-in-out;
+}
+.artworkFrame:has(> .traceGlow[data-finishing])::before { opacity: 0; }
+
+.traceGlow, .layerGlow {
+  --wave-mint: #88FFAE;
+  --wave-gold: #FFE16D;
+  --wave-pink: #FF62A4;
+  --wave-blue: #56D8FF;
+}
+.layerGlow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Keep the centre clear. The rim is brightest at the edge and falls
+   off gradually, even when two sides meet in a corner. */
+.traceGlow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+  --edge: min(26%, 72px);
+  --falloff: #F4F4F1, #F4F4F1CC calc(var(--edge) * .12), #F4F4F16B calc(var(--edge) * .36),
+    #F4F4F11A calc(var(--edge) * .68), transparent var(--edge);
+  mask-image:
+    linear-gradient(to right, var(--falloff)), linear-gradient(to left, var(--falloff)),
+    linear-gradient(to bottom, var(--falloff)), linear-gradient(to top, var(--falloff));
+}
+/* Breathe more slowly than the scanner. The reveal takes over at the last stroke. */
+.shell:not(.reducedMotion) .traceGlow:not([data-finishing]) {
+  animation: traceHeartbeat 4.8s ease-in-out infinite !important;
+}
+.traceGlow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(var(--wave-mint), var(--wave-gold), #FFB8D6, var(--wave-pink),
+    #BF93FF, var(--wave-blue), #19FFE2, var(--wave-mint));
+  opacity: .9;
+}
+/* The colour field stays still. Two overlapping ribbons flow clockwise,
+   with different wavelengths and speeds to vary the shape of the crests. */
+.traceWave {
+  position: absolute;
+  --ribbon: url("./trace-wave.svg");
+  --tint: var(--wave-mint);
+  width: 100cqw;
+  height: min(14cqmin, 44px);
+  overflow: hidden;
+  transform-origin: top left;
+  mask-image: linear-gradient(to right, transparent, #F4F4F1 10% 90%, transparent);
+}
+.traceWave[data-edge="top"] { inset: 0 auto auto 0; }
+.traceWave[data-edge="right"] { left: 100%; top: 0; width: 100cqh; transform: rotate(90deg); --phase: -1.3s; --tint: var(--wave-gold); }
+.traceWave[data-edge="bottom"] { left: 100%; top: 100%; transform: rotate(180deg); --phase: -2.6s; --tint: var(--wave-pink); }
+.traceWave[data-edge="left"] { left: 0; top: 100%; width: 100cqh; transform: rotate(270deg); --phase: -3.9s; --tint: var(--wave-blue); }
+.shell:not(.reducedMotion) .traceWave::before,
+.shell:not(.reducedMotion) .traceWave::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 200%;
+  background: var(--ribbon) left top / 50% 100% repeat-x;
+  animation: traceFlow 5.2s linear var(--phase, 0s) infinite !important;
+}
+.shell:not(.reducedMotion) .traceWave::after {
+  width: 150%;
+  height: 75%;
+  background: var(--tint);
+  mask: var(--ribbon) left top / 33.333333% 100% repeat-x;
+  animation: traceRipple 3.6s linear var(--phase, 0s) infinite !important;
+}
+@keyframes traceFlow { to { transform: translateX(50%); } }
+@keyframes traceRipple { to { transform: translateX(33.333333%); } }
+/* The scanner light shares the rainbow's edge mask. */
+.traceGlow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 30%, #F4F4F11A 41%, #F4F4F180 50%, #F4F4F11A 59%, transparent 70%);
+}
+@keyframes traceHeartbeat {
+  0%, 100% { opacity: .87; }
+  50% { opacity: .91; }
+}
+@keyframes traceWipe {
+  from { transform: translateY(-50%); }
+  to { transform: translateY(50%); }
+}
+/* Add extra contrast behind the live status. */
+.extractionTrace[data-trace="source"],
+.extractionTrace + .artworkProgress[data-outline="true"] {
+  --unit: min(1px * var(--label-scale), .32cqw);
+}
+.extractionTrace[data-trace="source"] {
+  z-index: 2;
+}
+.extractionTrace[data-trace="source"]:has(+ .artworkProgress) {
+  background: linear-gradient(transparent calc(100% - 80 * var(--unit)), #0B0B0BCC calc(100% - 28 * var(--unit)), #0B0B0BE6);
+}
+.extractionTrace + .artworkProgress[data-outline="true"] {
+  z-index: auto;
+  background: transparent;
+  padding: calc(15 * var(--unit));
+  border: 0;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(8 * var(--unit));
+}
+.extractionTrace + .artworkProgress :is(.artworkProgressBody, .artworkProgressFooter, .loadingTrack) { z-index: 3; }
+.shell:not(.reducedMotion) .traceGlow::after,
+.shell.shell:not(.reducedMotion) .extractionTrace + .artworkProgress .artworkSweep {
+  animation: traceWipe var(--trace-pass) cubic-bezier(.37, 0, .63, 1) infinite alternate !important;
+}
+.shell.shell:not(.reducedMotion) .extractionTrace + .artworkProgress .artworkSweep {
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 22% 11% at 0 50%, #A3FFF2BA, transparent),
+    radial-gradient(ellipse 22% 11% at 100% 50%, #FFCFDEBA, transparent),
+    linear-gradient(transparent 41%, #F4F4F10D 46%, #F4F4F138 49%, #F4F4F17A 50%, #F4F4F138 51%, #F4F4F10D 54%, transparent 59%);
+}
+.extractionTrace + .artworkProgress .artworkSweep::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: calc(1.5px * var(--label-scale));
+  transform: translateY(-50%);
+  background: linear-gradient(to right, #A3FFF2, #F4F4F1 22% 78%, #FFCFDE);
+  box-shadow: 0 0 calc(4 * var(--unit)) #F4F4F1, 0 0 calc(14 * var(--unit)) #F4F4F199,
+    0 calc(1 * var(--unit)) calc(3 * var(--unit)) #11131566;
+}
+.extractionTrace + .artworkProgress .artworkProgressBody {
+  display: flex;
+  align-items: center;
+  gap: calc(9 * var(--unit));
+  text-align: left;
+}
+.extractionTrace + .artworkProgress .artworkProgressIcon { margin: 0; }
+.extractionTrace + .artworkProgress .artworkProgressIcon svg { width: calc(26 * var(--unit)); filter: none; }
+.extractionTrace + .artworkProgress .artworkProgressBody h2 { font-size: calc(14 * var(--unit)); }
+.extractionTrace + .artworkProgress .artworkProgressFooter {
+  position: static;
+  white-space: nowrap;
+  font-size: calc(11 * var(--unit));
+  line-height: calc(20 * var(--unit));
+}
+.extractionTrace + .artworkProgress .artworkProgressBody p,
+.extractionTrace + .artworkProgress .artworkProgressFooter span + span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.extractionTrace + .artworkProgress .loadingTrack { height: calc(2px * var(--label-scale)); }
+.reducedMotion .artworkProgress[data-outline="true"] :is(.generatingText, p) {
+  animation: none !important;
+  background: none;
+  color: #F4F4F1;
+}

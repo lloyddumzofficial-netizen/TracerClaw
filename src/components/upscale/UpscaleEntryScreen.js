@@ -2,7 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowsLeftRightIcon, ArrowUpRightIcon, CloudArrowUpIcon, ShieldCheckIcon } from "@/components/icons";
+import {
+  ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon, ColumnsIcon, ImageIcon,
+  PackageIcon, ShieldCheckIcon, UploadSimpleIcon,
+} from "@/components/icons";
 import { formatUploadLimit, resolveImageUploadLimit } from "@/lib/uploadLimits";
 import { UPSCALE_RESOLUTIONS } from "@/lib/standaloneUpscale";
 import { UPSCALE_TOOL } from "@/components/image-tools/toolPresets";
@@ -12,37 +15,52 @@ export default function UpscaleEntryScreen({ comparePosition, onChooseFile, onCo
   return (
     <div className={styles.start}>
       <section className={styles.upload} aria-label="Choose artwork to upscale">
-        <div>
-          <h2>{UPSCALE_TOOL.headline}<br /><span>{UPSCALE_TOOL.subheadline}</span></h2>
-          <p>Enlarge logos, photos, or print artwork and download a high-resolution PNG.</p>
-        </div>
+        <header>
+          <h2>{UPSCALE_TOOL.headline}</h2>
+          <p>{UPSCALE_TOOL.description}</p>
+        </header>
         <button className={styles.drop} type="button" onClick={onChooseFile} aria-label="Browse image" aria-describedby="upscale-formats">
-          <CloudArrowUpIcon size={34} solarVariant="duotone" />
+          <span className={styles.uploadArt} aria-hidden="true">
+            <ImageIcon size={36} solarVariant="duotone" />
+          </span>
           <strong>Drop your image here</strong>
-          <span id="upscale-formats">PNG, JPG, WebP, AVIF or still GIF<br />Up to {formatUploadLimit(resolveImageUploadLimit())} · Small images supported</span>
-          <b>Browse image <ArrowUpRightIcon size={16} /></b>
+          <span className={styles.formats} id="upscale-formats">
+            PNG, JPG, WebP, AVIF or still GIF · Up to {formatUploadLimit(resolveImageUploadLimit())}
+          </span>
+          <b><UploadSimpleIcon size={17} aria-hidden="true" /> Browse image</b>
         </button>
-        <div className={styles.prices}>
-          <strong>Choose 2K or 4K after upload</strong>
-          <div>{Object.entries(UPSCALE_RESOLUTIONS).map(([tier, { credits }]) => (
-            <span key={tier}><b>{tier}</b> {credits} {credits === 1 ? "credit" : "credits"}</span>
-          ))}</div>
-        </div>
-        <small><ShieldCheckIcon size={15} />Private · Files auto-delete after 3 days</small>
+        <section className={styles.prices} aria-labelledby="upscale-tiers">
+          <header>
+            <h3 id="upscale-tiers">Output resolution</h3>
+            <span>{UPSCALE_TOOL.uploadHint}</span>
+          </header>
+          <dl>
+            {Object.entries(UPSCALE_RESOLUTIONS).map(([tier, { credits, pixels }]) => (
+              <div key={tier}>
+                <dt><b>{tier}</b>{pixels.toLocaleString("en-US")} px long edge</dt>
+                <dd><PackageIcon size={16} aria-hidden="true" />{credits} {credits === 1 ? "credit" : "credits"}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <footer>
+          <span><ShieldCheckIcon size={16} aria-hidden="true" />Private · Auto-deletes after 3 days</span>
+          <Link href="/bg-remover" className={styles.switchTool}>
+            Background Remover <ArrowUpRightIcon size={14} aria-hidden="true" />
+          </Link>
+        </footer>
       </section>
       <section className={styles.example} aria-label="Image upscale sample">
-        <header><strong>Detail comparison</strong><span>Simulated preview</span></header>
         <div className={styles.compare} style={{ "--position": comparePosition + "%" }}>
           <Image src={UPSCALE_TOOL.sample.image} alt={UPSCALE_TOOL.sample.alt} fill unoptimized />
           <div aria-hidden="true"><Image src={UPSCALE_TOOL.sample.image} alt="" fill unoptimized /></div>
           <span>Original</span><span>Upscaled</span>
-          <i aria-hidden="true"><ArrowsLeftRightIcon size={19} /></i>
+          <i aria-hidden="true"><CaretLeftIcon size={16} /><CaretRightIcon size={16} /></i>
           <input type="range" min="5" max="95" value={comparePosition} onChange={onCompareChange}
             aria-label="Compare sample before and after image upscale" />
         </div>
-        <footer><ArrowsLeftRightIcon size={16} />Drag to compare detail</footer>
+        <footer><span><ColumnsIcon size={16} aria-hidden="true" />Drag to compare</span>Simulated preview</footer>
       </section>
-      <Link href="/bg-remover" className={styles.switchTool}>Background Remover <ArrowUpRightIcon size={14} /></Link>
     </div>
   );
 }

@@ -44,5 +44,6 @@ export default function UpscaleSplitWorkspace({
   );
 
   return <ImageToolSplitWorkspace {...props} tool={UPSCALE_TOOL} className={shared.upscaleCanvas}
+    outputPixels={resultDimensions}
     sourceHeading={sourceHeading} outputHeading={outputHeading} emptyOutput={emptyOutput} />;
 }

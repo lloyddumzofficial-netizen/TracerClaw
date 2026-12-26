@@ -1507,6 +1507,26 @@
 .propertiesPanel :is(button, select):focus-visible { outline: 2px solid #ffd700; outline-offset: 2px; }
 
 .upscaleCanvas { container: upscale-canvas / inline-size; }
+.pixelSpace {
+  display: grid;
+  place-items: center;
+  min-width: 100%;
+  min-height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.pixelSpace:active { cursor: grabbing; }
+.pixelSpace img { display: block; max-width: none; max-height: none; object-fit: contain; user-select: none; }
+.actualSize {
+  padding: 5px 9px;
+  border: 2px solid var(--uw-line);
+  border-radius: 6px;
+  background: var(--uw-raised);
+  color: var(--uw-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+.actualSize:hover { border-color: var(--uw-muted); }
 .upscaleCanvas .stageToolbar {
   flex-basis: 48px;
   grid-template-columns: repeat(2, minmax(0, 1fr));

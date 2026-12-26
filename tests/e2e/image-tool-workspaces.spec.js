@@ -53,7 +53,7 @@ test("background remover uses the shared onboarding, split workspace, processing
   });
   await page.goto("/bg-remover");
   await expect(page.getByRole("heading", { name: /Keep the subject\.\s*Remove the rest\./ })).toBeVisible();
-  await expect(page.getByAltText("Cora, the DesaynClaw Cutout Agent")).toBeVisible();
+  await expect(page.getByAltText("DesaynClaw emblem cutout sample")).toBeVisible();
   await expect(page.getByText("20MB", { exact: false })).toBeVisible();
   await page.screenshot({ path: "scratch/bg-remover-entry.png" });
   await page.locator('input[type="file"]').setInputFiles({ name: "Cora source.png", mimeType: "image/png", buffer: fixture.source });
@@ -61,7 +61,7 @@ test("background remover uses the shared onboarding, split workspace, processing
   expect(fixture.requests.storage).toBe(1);
   expect(fixture.requests.uploads[0]).toMatchObject({ traceType: "bg_remover", imageUrl: `${assetHost}/source.png` });
   const panel = page.getByRole("complementary", { name: "Background Removal Settings", exact: true });
-  await expect(panel.getByText("Cora", { exact: true })).toBeVisible();
+  await expect(panel.locator("strong").filter({ hasText: /^Transparent cutout$/ })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Download Transparent PNG" })).toBeDisabled();
   await panel.getByRole("button", { name: "Close settings panel" }).click();
   await expect(panel).toHaveCount(0);
@@ -145,8 +145,10 @@ test("Image Upscaler shows both credit costs and submits the selected resolution
   });
   await page.route("**/api/upscale?projectId=*", route => route.fulfill({ json: { success: true, status: "COMPLETED", upscaledUrl: `${assetHost}/cutout.png` } }));
   await page.goto("/upscale");
-  await expect(page.getByRole("heading", { name: /Recover detail\.\s*Keep the design\./ })).toBeVisible();
-  await expect(page.getByText("Choose 2K or 4K after upload")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Upscale your image" })).toBeVisible();
+  const tiers = page.getByRole("region", { name: "Output resolution" });
+  await expect(tiers.getByText("Choose after upload")).toBeVisible();
+  await expect(tiers.getByRole("definition")).toHaveText(["1 credit", "2 credits"]);
   const smallSource = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.locator('input[type="file"]').setInputFiles({ name: "source.png", mimeType: "image/png", buffer: smallSource });
   await expect(page.getByText("Upscale preview")).toBeVisible();
@@ -174,6 +176,12 @@ test("upscale controls fit laptop and desktop screens with zero credits", async 
     await page.setViewportSize({ width, height });
     await expect(page.getByRole("button", { name: "Browse image" })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("link", { name: "Background Remover" })).toBeInViewport({ ratio: 1 });
+    const upload = await page.getByRole("region", { name: "Choose artwork to upscale" }).boundingBox();
+    const example = await page.getByRole("region", { name: "Image upscale sample" }).boundingBox();
+    expect(example.x).toBeGreaterThan(upload.x + upload.width);
+    expect(example.y).toBeCloseTo(upload.y, 0);
+    expect(example.height).toBeCloseTo(upload.height, 0);
+    await expect(slider).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: `scratch/upscale-entry-${width}.png` });
   }
   await page.locator('input[type="file"]').setInputFiles("public/marketing/features/upscale-sample.webp");
@@ -275,6 +283,68 @@ test("recent upscale projects open the correct saved result without another gene
   await page.getByRole("button", { name: /New Image/i }).click();
   await expect(page).toHaveURL(/\/upscale$/);
   await expect(page.getByRole("button", { name: "Browse image" })).toBeVisible();
+});
+
+test("saved 4K upscale shows true pixels and downloads the selected sharpness without a new job", async ({ page }) => {
+  await setup(page);
+  const source = await sharp(Buffer.from('<svg width="828" height="828"><rect width="828" height="828" fill="white"/><path fill="#222" d="M0 0H414V828H0Z"/></svg>')).png().toBuffer();
+  const raw = await sharp(source).resize(4096).blur(3).png().toBuffer();
+  await page.route(`${assetHost}/source.png`, route => route.fulfill({ contentType: "image/png", body: source }));
+  await page.route(`${assetHost}/upscaled_result.png`, route => route.fulfill({ contentType: "image/png", body: raw, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await page.route("**/rest/v1/projects*", route => route.fulfill({ json: {
+    id: "crisp", name: "Poster", trace_type: "upscale", upscale_resolution: "4K",
+    original_image_url: `${assetHost}/source.png`, generated_image_url: `${assetHost}/upscaled_result.png`,
+    created_at: new Date().toISOString(),
+  } }));
+  let submissions = 0;
+  await page.route("**/api/upscale", route => { submissions++; return route.abort(); });
+  await page.goto("/upscale?projectId=crisp");
+  const image = page.getByAltText("Upscaled artwork", { exact: true });
+  const download = page.getByRole("button", { name: "Download Upscaled PNG" });
+  await expect(download).toBeEnabled();
+  await expect(image).toBeVisible();
+  const fitWidth = (await image.boundingBox()).width;
+  expect(fitWidth).toBeLessThan(828);
+  await expect(page.getByLabel("Canvas zoom controls").locator("output")).toHaveText(Math.round(fitWidth / 4096 * 100) + "%");
+  await page.getByRole("button", { name: "View output at actual size" }).click();
+  await expect(image).toHaveCSS("width", "4096px");
+  const original = page.getByAltText("Original uploaded artwork");
+  await expect(original).toHaveCSS("width", "4096px");
+  const start = await image.boundingBox();
+  await page.mouse.move(start.x + 2048, start.y + 2048);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 2148, start.y + 2048, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await image.boundingBox()).x - start.x)).toBe(100);
+  await expect.poll(async () => original.evaluate(img => img.parentElement.parentElement.scrollLeft))
+    .toBeCloseTo(await image.evaluate(img => img.parentElement.parentElement.scrollLeft), -1);
+  const save = async () => {
+    const event = page.waitForEvent("download");
+    await download.click();
+    return readFile(await (await event).path());
+  };
+  const enhanced = await save();
+  expect(await sharp(enhanced).metadata()).toMatchObject({ width: 4096, height: 4096, format: "png" });
+  const edge = async file => {
+    const data = await sharp(file).extract({ left: 2046, top: 2048, width: 4, height: 1 }).greyscale().raw().toBuffer();
+    return data[3] - data[0];
+  };
+  expect(await edge(enhanced)).toBeGreaterThan(await edge(raw));
+  await page.getByRole("checkbox", { name: "Sharpen details" }).uncheck();
+  expect((await save()).equals(raw)).toBe(true);
+  await page.getByRole("button", { name: "Fit artwork to canvas" }).click();
+  await expect(image).toHaveCSS("width", fitWidth + "px");
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (data, ...args) {
+      if (data instanceof Blob) throw new Error("Worker unavailable");
+      return send.call(this, data, ...args);
+    };
+  });
+  await page.reload();
+  await expect(page.getByText("Sharpening unavailable · Original output")).toBeVisible();
+  expect((await save()).equals(raw)).toBe(true);
+  expect(submissions).toBe(0);
 });
 
 test("a missing saved upscale offers recovery without starting a generation", async ({ page }) => {

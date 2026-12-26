@@ -12,7 +12,7 @@ import styles from "./UpscaleStudio.module.css";
 export default function UpscalePropertiesPanel({
   resolution, onResolutionChange, resultDimensions, hasPendingAttempt, fileName, sourceUrl, sourceMeta,
   credits, isProcessing, hasProcessableSource, noCredits, resultUrl, onRun, onDownload, onReplace,
-  onNewImage, onClose, closeButtonRef, processingStatus, runLabel, topUpLabel,
+  onNewImage, onClose, closeButtonRef, processingStatus, runLabel, topUpLabel, output,
 }) {
   const elapsed = useElapsedTime(isProcessing);
   const locked = isProcessing || hasPendingAttempt || Boolean(resultUrl);
@@ -68,11 +68,17 @@ export default function UpscalePropertiesPanel({
 
         <section>
           <div className={styles.balance} aria-live="polite">
-            {status ? <><span>{status}</span>{isProcessing ? <b>{formatElapsedTime(elapsed)}</b> : resultUrl && <CheckCircleIcon size={16} />}</>
+            {resultUrl && tier ? (
+              output.unavailable ? <span>Sharpening unavailable · Original output</span> :
+              <label className={styles.sharpen}>
+                <input type="checkbox" checked={output.sharpen} onChange={event => output.setSharpen(event.target.checked)} />
+                Sharpen details
+              </label>
+            ) : status ? <><span>{status}</span>{isProcessing ? <b>{formatElapsedTime(elapsed)}</b> : resultUrl && <CheckCircleIcon size={16} />}</>
               : <><span><PackageIcon size={15} />Upscale Credits</span><b>{credits ?? "–"} available</b></>}
           </div>
           {resultUrl ? (
-            <button type="button" className={styles.primary} onClick={onDownload}><DownloadIcon size={17} />{UPSCALE_TOOL.downloadLabel}</button>
+            <button type="button" className={styles.primary} disabled={output.busy} onClick={onDownload}><DownloadIcon size={17} />{output.busy ? "Preparing PNG…" : UPSCALE_TOOL.downloadLabel}</button>
           ) : (
             <button type="button" className={styles.primary} onClick={onRun} disabled={isProcessing || !hasProcessableSource}>
               {isProcessing ? <><CircleNotchIcon size={17} className="animate-spin" />Processing…</>

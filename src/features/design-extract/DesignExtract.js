@@ -9,6 +9,7 @@ import Image from "next/image";
 import { createClient } from "@/utils/supabase/client";
 import StudioShell from "@/components/shared/StudioShell";
 import ExtractionProgress from "./ExtractionProgress";
+import ExtractionTrace, { TraceImage, useLayerReveal } from "./ExtractionTrace";
 import ExtractionActions from "./ExtractionActions";
 import ExtractionIntro from "./ExtractionIntro";
 import WorkspaceNotice from "./WorkspaceNotice";
@@ -111,11 +112,11 @@ export default function DesignExtract({ projectId }) {
   const exportAbort = useRef(null);
   const backgroundAbort = useRef(null);
   const stage = useRef(null);
+  const board = useRef(null);
   const startGuide = useRef(null);
   const framedReview = useRef(null);
   const shortcuts = useRef(null);
   const operationPending = Boolean(job && activeStatuses.includes(job.status));
-  const disabled = access !== "allowed" || busy || saving || operationPending || maskEditing;
   const autoSavingLayers = job?.status === "ready" && (job.autoAccept || job.kind === "refine" || job.kind === "extract" && !job.qualityReview && !job.automaticSeparation);
   const reviewing = job?.status === "ready" && !autoSavingLayers;
   const pilotReview = reviewing && job.qualityReview;
@@ -162,9 +163,21 @@ export default function DesignExtract({ projectId }) {
   const progressStatus = startingExtraction || awaitingDispatch ? "starting" : job?.fillingBackground ? "filling" : job?.separatingTargets ? "processing" : enhancing ? "enhancing" : autoSavingLayers ? "saving" : job?.status;
   const progressPaused = Boolean(!startingExtraction && job?.pollingPaused);
   const connectionLabel = startingExtraction ? null : job?.syncStopped ? "Could not check request" : progressPaused ? "Waiting for connection" : job?.syncFailures ? "Reconnecting…" : null;
+  const motionEnabled = !refinedWorkspace && !reducedMotion && view === "layout";
+  const drawing = motionEnabled && !connectionLabel;
+  const { revealing, shown, focus } = useLayerReveal({
+    board, viewport: stage, projectId, enabled: motionEnabled, generating: sourceProcessing, paused: Boolean(connectionLabel),
+    ready: !processing && canvasLayers.length > 0 && (reviewing || job?.status === "accepted" || !job),
+  });
+  const canvasLocked = revealing || (drawing && sourceProcessing);
+  const showSourceGlow = (drawing && sourceProcessing) || (revealing && focus < 0 && shown === 0);
+  const canNavigate = access === "allowed" && !canvasLocked;
+  const saveBlocked = access !== "allowed" || busy || saving || operationPending || maskEditing;
+  const disabled = saveBlocked || canvasLocked;
+  const revealLayer = revealing && canvasLayers[focus];
   const maxZoom = pilotReview && focusedLayer ? Math.max(4, 1 / focusedLayer[view].scale) : 4;
   const deselectLayer = () => { setSelected(null); setReviewSelected(null); };
-  const navigation = useCanvasNavigation(stage, access === "allowed", drag, reducedMotion, maxZoom, () => {
+  const navigation = useCanvasNavigation(stage, canNavigate, drag, reducedMotion, maxZoom, () => {
     if (!maskEditing) deselectLayer();
   });
   const { camera, setCamera, setZoom } = navigation;
@@ -353,10 +366,10 @@ export default function DesignExtract({ projectId }) {
     }
   };
   useEffect(() => {
-    if (!project || disabled || error || saveError || drag.current || saved.current === JSON.stringify(layers)) return;
+    if (!project || saveBlocked || error || saveError || drag.current || saved.current === JSON.stringify(layers)) return;
     const timer = setTimeout(() => persist(layers).catch(err => setSaveError({ message: layerSaveMessage(err) })), 1500);
     return () => clearTimeout(timer);
-  }, [project, layers, disabled, persist, error, saveError, historyVersion]);
+  }, [project, layers, saveBlocked, persist, error, saveError, historyVersion]);
   useEffect(() => {
     const warn = event => { if (access === "allowed" && remote.current && saved.current !== JSON.stringify(layers)) { event.preventDefault(); event.returnValue = ""; } };
     window.addEventListener("beforeunload", warn);
@@ -616,7 +629,7 @@ export default function DesignExtract({ projectId }) {
     return () => { window.removeEventListener("resize", close); window.removeEventListener("pointerdown", outside); };
   }, []);
   useEditorShortcuts({
-    canEdit: !disabled && !maskEditing, canDelete: Boolean(selection && !selection.locked), hasSelection: Boolean(focusedLayer),
+    canvasLocked, canEdit: !disabled && !maskEditing, canDelete: Boolean(selection && !selection.locked), hasSelection: Boolean(focusedLayer),
     save: () => saveLayers(), travel, fit, focus: () => focusLayer(focusedLayer), remove: deleteSelection,
     escape: () => { setMaskEditing(false); setCompare(false); setSelected(null); setReviewSelected(null); if (shortcuts.current) shortcuts.current.open = false; if (drag.current) { setLayers(drag.current.before); drag.current = null; } },
   });
@@ -625,16 +638,16 @@ export default function DesignExtract({ projectId }) {
     if (target < 0 || target >= layers.length) return;
     const next = [...layers]; [next[index], next[target]] = [next[target], next[index]]; change(next);
   };
-  const showStartGuide = access === "allowed" && view === "layout" && !layers.length && !operationPending && (refinedWorkspace ? canRefine : !extractionComplete);
+  const showStartGuide = access === "allowed" && view === "layout" && !layers.length && !operationPending && !startingExtraction && (refinedWorkspace ? canRefine : !extractionComplete);
   const introHeight = Math.max(400, 240 * project.manifest.height / project.manifest.width);
   const introWidth = introHeight * project.manifest.width / project.manifest.height;
-  return <StudioShell className={"garment-workspace-ui " + styles.shell + (reducedMotion ? " " + styles.reducedMotion : "")} title={refinedWorkspace ? "Design Refined" : "Design Extract"} onHome={() => saveLayers("/")} showCredits credits={pricing?.balance} onCreditsClick={() => saveLayers("/#pricing")} commandBarPosition="bottom" statusLeft={<><span className={styles.documentStatus}>{(busy || saving || exporting) && <Loader2 size={12} className={styles.spinner} />}{access === "checking" ? "Loading document" : exporting ? `Exporting ${exporting.toUpperCase()}…` : saving ? "Saving…" : busy ? "Working…" : job && activeStatuses.includes(job.status) ? connectionLabel || (autoSavingLayers ? (refinedWorkspace ? "Saving options…" : "Saving layers…") : enhancing ? `Enhancing layers · ${enhancementFinished}/${enhancementItems.length}` : (refinedWorkspace && job.status === "processing" ? "Refining design" : refinedWorkspace && job.status === "saving" ? "Saving previews" : operationLabels[job.status])) : (project ? (saved.current === JSON.stringify(layers) ? "All changes saved" : "Unsaved changes") : "Ready to upload")}</span>{project && <span className={styles.navigationHint}>Scroll to zoom · Space + drag to pan · F to focus · Shift+F to fit</span>}</>} statusRight={null} commandBar={project && <div className={styles.toolbar} role="toolbar" aria-label="Design editing tools">
+  return <StudioShell className={"garment-workspace-ui " + styles.shell + (reducedMotion ? " " + styles.reducedMotion : "")} title={refinedWorkspace ? "Design Refined" : "Design Extract"} onHome={() => saveLayers("/")} showCredits credits={pricing?.balance} onCreditsClick={() => saveLayers("/#pricing")} commandBarPosition="bottom" statusLeft={<><span className={styles.documentStatus}>{(busy || saving || exporting) && <Loader2 size={12} className={styles.spinner} />}{access === "checking" ? "Loading document" : exporting ? `Exporting ${exporting.toUpperCase()}…` : saving ? "Saving…" : busy ? "Working…" : job && activeStatuses.includes(job.status) ? connectionLabel || (autoSavingLayers ? (refinedWorkspace ? "Saving options…" : "Saving layers…") : enhancing ? `Enhancing layers · ${enhancementFinished}/${enhancementItems.length}` : (refinedWorkspace && job.status === "processing" ? "Refining design" : refinedWorkspace && job.status === "saving" ? "Saving previews" : operationLabels[job.status])) : (project ? (saved.current === JSON.stringify(layers) ? "All changes saved" : "Unsaved changes") : "Ready to upload")}</span>{project && <span className={styles.navigationHint}>{canvasLocked ? "Auto view · Canvas locked" : "Scroll to zoom · Space + drag to pan · F to focus · Shift+F to fit"}</span>}</>} statusRight={null} commandBar={project && <div className={styles.toolbar} role="toolbar" aria-label="Design editing tools">
     {refinedWorkspace ? canRefine && <button className={styles.refineButton} disabled={disabled || awaitingRefinementSettlement} onClick={() => start("refine")}><Sparkles size={16} />{processing ? "Refining design…" : "Refine design · 2 Claws"}</button> : <ExtractionActions disabled={disabled} processing={processing} paused={Boolean(connectionLabel)} progressLabel={connectionLabel || ( job?.fillingBackground ? "Filling background…" : autoSavingLayers ? "Saving layers…" : enhancing ? "Enhancing layers…" : "Extracting…")} reviewing={reviewing} extractionComplete={extractionComplete} pricing={pricing} guided={guidedCutouts} onExtract={() => start("extract")} />}
-    <div className={styles.viewSwitch} role="group" aria-label="Canvas view"><button title="Overview" aria-label="Overview" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "layout"} onClick={() => setView("layout")}><LayoutGrid solarVariant="duotone" size={16} /></button><button title="Composition" aria-label="Composition" disabled={access !== "allowed" || maskEditing} aria-pressed={view === "composition"} onClick={() => setView("composition")}><Combine solarVariant="duotone" size={16} /></button></div>
+    <div className={styles.viewSwitch} role="group" aria-label="Canvas view"><button title="Overview" aria-label="Overview" disabled={!canNavigate || maskEditing} aria-pressed={view === "layout"} onClick={() => setView("layout")}><LayoutGrid solarVariant="duotone" size={16} /></button><button title="Composition" aria-label="Composition" disabled={!canNavigate || maskEditing} aria-pressed={view === "composition"} onClick={() => setView("composition")}><Combine solarVariant="duotone" size={16} /></button></div>
     <div className={styles.controlGroup} role="group" aria-label="Edit history"><button title="Undo" aria-label="Undo" disabled={disabled || !history.current.past.length} onClick={() => travel("undo")}><Undo2 size={15} /></button><button title="Redo" aria-label="Redo" disabled={disabled || !history.current.future.length} onClick={() => travel("redo")}><Redo2 size={15} /></button></div>
     <button className={`${styles.saveAction} ${styles.iconAction}`} aria-label={saving ? "Saving…" : "Save changes"} title="Save changes · Ctrl / ⌘ S" disabled={disabled} aria-busy={saving} onClick={() => saveLayers()}>{saving ? <Loader2 size={14} className={styles.spinner} /> : <Save size={14} />}</button>
-    <button disabled={access !== "allowed" || maskEditing || !canvasLayers.length} aria-pressed={compare} onClick={toggleCompare}>Compare</button><button disabled={access !== "allowed"} onClick={detailView}>100% detail</button><span className={styles.toolbarMeta}>{project.manifest.width} × {project.manifest.height} px · {canvasLayers.length} {reviewing ? "layers to review" : "layers"}</span>
-    <button type="button" aria-expanded={layersPanelOpen} aria-controls="design-layers" disabled={processing || layersPanelRequired} onClick={() => setLayersPanelPreference(!layersPanelOpen)}><Layers3 solarVariant="duotone" size={15} aria-hidden="true" />Layers</button>
+    <button disabled={!canNavigate || maskEditing || !canvasLayers.length} aria-pressed={compare} onClick={toggleCompare}>Compare</button><button disabled={!canNavigate} onClick={detailView}>100% detail</button><span className={styles.toolbarMeta}>{project.manifest.width} × {project.manifest.height} px · {canvasLayers.length} {reviewing ? "layers to review" : "layers"}</span>
+    <button type="button" aria-expanded={layersPanelOpen} aria-controls="design-layers" disabled={canvasLocked || processing || layersPanelRequired} onClick={() => setLayersPanelPreference(!layersPanelOpen)}><Layers3 solarVariant="duotone" size={15} aria-hidden="true" />Layers</button>
     {automaticExtraction && <button aria-label={exporting === "zip" ? "Exporting ZIP…" : "Quick download ZIP"} disabled={disabled || previewing || !layers.length} aria-busy={exporting === "zip"} onClick={() => exportFile("zip")}>
       {exporting === "zip" ? <Loader2 size={16} className={styles.spinner} /> : <Download size={16} />}<span>Download ZIP</span>
     </button>}
@@ -642,7 +655,7 @@ export default function DesignExtract({ projectId }) {
       {exporting === "psd" ? <Loader2 size={18} className={styles.spinner} /> : <Image src="/brand-logos/adobe-photoshop.svg" width={20} height={20} alt="" aria-hidden="true" />}
       <span>{exporting === "psd" ? "Exporting…" : "Export PSD"}</span><Download size={14} />
     </button>
-    <div className={styles.zoomGroup} role="group" aria-label="Canvas zoom"><button aria-label="Zoom out" disabled={access !== "allowed"} onClick={() => setZoom(value => value / 1.2)}><Minus size={14} /></button><span>{Math.round(zoom * 100)}%</span><button aria-label="Zoom in" disabled={access !== "allowed"} onClick={() => setZoom(value => value * 1.2)}><Plus size={14} /></button><button aria-label="Fit" disabled={access !== "allowed" || maskEditing} title="Fit all artwork (Shift+F)" onClick={fit}><Scan size={16} /></button><button aria-label="Focus layer" title="Focus selected layer (F)" disabled={processing || access !== "allowed" || !focusedLayer || !layerVisible(focusedLayer,view)} onClick={() => focusLayer(focusedLayer)}><Focus size={15} /></button></div>
+    <div className={styles.zoomGroup} role="group" aria-label="Canvas zoom"><button aria-label="Zoom out" disabled={!canNavigate} onClick={() => setZoom(value => value / 1.2)}><Minus size={14} /></button><span>{canvasLocked ? "Auto" : `${Math.round(zoom * 100)}%`}</span><button aria-label="Zoom in" disabled={!canNavigate} onClick={() => setZoom(value => value * 1.2)}><Plus size={14} /></button><button aria-label="Fit" disabled={!canNavigate || maskEditing} title="Fit all artwork (Shift+F)" onClick={fit}><Scan size={16} /></button><button aria-label="Focus layer" title="Focus selected layer (F)" disabled={processing || !canNavigate || !focusedLayer || !layerVisible(focusedLayer,view)} onClick={() => focusLayer(focusedLayer)}><Focus size={15} /></button></div>
     <button className={styles.iconAction} aria-label="Reset layout" title="Reset layout · Restore overview arrangement" disabled={disabled} onClick={() => change(arrangeOverview(layers, project.manifest))}><RotateCcw size={16} /></button>
     <details className={styles.shortcutMenu} ref={shortcuts} onToggle={event => {
       if (!event.currentTarget.open) return;
@@ -672,15 +685,15 @@ export default function DesignExtract({ projectId }) {
     </dialog>}
     <main className={styles.workspace} data-history-version={historyVersion}>
       <div className={styles.canvasShell}>
-      <div className={styles.viewport} ref={stage} aria-busy={processing || access === "checking"} role="region" aria-label="Design canvas" tabIndex={0} data-review-background={pilotReview && view === "layout" && !compare ? reviewBackground : undefined} data-panning={navigation.panning} data-pan-ready={navigation.spaceHeld} {...navigation.handlers}>
+      <div className={styles.viewport} ref={stage} data-tracing={canvasLocked} aria-busy={revealing || processing || access === "checking"} role="region" aria-label="Design canvas" tabIndex={0} data-review-background={pilotReview && view === "layout" && !compare ? reviewBackground : undefined} data-panning={navigation.panning} data-pan-ready={navigation.spaceHeld} {...navigation.handlers}>
 
         {project && (
           <div className={styles.canvasDetails} data-canvas-details aria-live="polite">
-              <strong>{focusedLayer?.name || "Source artwork"}</strong>
-              <span>{focusedLayer?.kind === "svg" ? "SVG · " : ""}{focusedLayer?.width || project.manifest.width} × {focusedLayer?.height || project.manifest.height} px</span>
+              <strong>{revealLayer?.name || focusedLayer?.name || "Source artwork"}</strong>
+              <span>{revealLayer ? `Layer ${focus + 1} of ${canvasLayers.length}` : <>{focusedLayer?.kind === "svg" ? "SVG · " : ""}{focusedLayer?.width || project.manifest.width} × {focusedLayer?.height || project.manifest.height} px</>}</span>
           </div>
         )}
-        {focusedLayer && !maskEditing && !compare && <LayerInspector
+        {focusedLayer && !revealing && !maskEditing && !compare && <LayerInspector
           key={focusedLayer.id}
           refinement={refinedWorkspace}
           layer={focusedLayer}
@@ -739,8 +752,20 @@ export default function DesignExtract({ projectId }) {
         {job?.status === "submitting" && !awaitingDispatch && !startingExtraction && <div className={styles.progress} role="status"><strong>Check submission</strong><p>{progressMessage}</p></div>}
 
         <div>
-          <div data-design-board className={`${styles.board} ${view === "composition" ? styles.composition : ""}`} style={{ "--label-scale": 1 / zoom, width: view === "composition" ? project.manifest.width : 1600, height: view === "composition" ? project.manifest.height : Math.max(700, Math.ceil(layers.length / 4) * 300), transform: `translate(${camera.x}px, ${camera.y}px) scale(${zoom})` }}>
-            {(view === "layout" || sourceProcessing) && <figure style={showStartGuide ? { width: introWidth } : undefined} className={styles.reference}><div className={styles.artworkFrame} style={{ aspectRatio: `${project.manifest.width} / ${project.manifest.height}` }}>{referencePreview && project.source_url && <img className={styles.referencePreview} src={referencePreview} alt="" aria-hidden="true" />}<img onLoad={() => setReferencePreview(null)} hidden={!project.source_url} src={project.source_url || undefined} alt="Original flat design" draggable={false} />{sourceProcessing && <ExtractionProgress refinement={refinedWorkspace} status={progressStatus} detail={enhancementProgress} operationId={job?.id} startedAt={job?.created_at} paused={Boolean(connectionLabel)} connectionLabel={connectionLabel} />}</div></figure>}
+          <div ref={board} inert={revealing} data-design-board data-preloading={motionEnabled && sourceProcessing && previewing} className={`${styles.board} ${view === "composition" ? styles.composition : ""}`} style={{ "--label-scale": 1 / zoom, width: view === "composition" ? project.manifest.width : 1600, height: view === "composition" ? project.manifest.height : Math.max(700, Math.ceil(layers.length / 4) * 300), transform: `translate(${camera.x}px, ${camera.y}px) scale(${zoom})` }}>
+            {(view === "layout" || sourceProcessing) && <figure style={showStartGuide ? { width: introWidth } : undefined} className={styles.reference}>
+              <div className={styles.artworkFrame} style={{ aspectRatio: `${project.manifest.width} / ${project.manifest.height}` }}>
+                {referencePreview && project.source_url && <img className={styles.referencePreview} src={referencePreview} alt="" aria-hidden="true" />}
+                {showSourceGlow && <span aria-hidden="true" data-trace-glow="" className={styles.traceGlow}>
+                  {["top", "right", "bottom", "left"].map(edge =>
+                    <span key={edge} data-edge={edge} className={styles.traceWave} />
+                  )}
+                </span>}
+                <TraceImage onLoad={() => setReferencePreview(null)} hidden={!project.source_url} src={project.source_url || undefined} alt="Original flat design" draggable={false} />
+                {(sourceProcessing && drawing || revealing) && <ExtractionTrace source />}
+                {sourceProcessing && <ExtractionProgress refinement={refinedWorkspace} status={progressStatus} detail={enhancementProgress} operationId={job?.id} startedAt={job?.created_at} paused={Boolean(connectionLabel)} connectionLabel={connectionLabel} reducedMotion={reducedMotion} />}
+              </div>
+            </figure>}
             {showStartGuide && <section style={{ left: introWidth + 60, height: introHeight }} className={styles.emptyBoard} ref={startGuide} aria-label={refinedWorkspace ? "Getting started with Design Refined" : "Getting started with Design Extract"}>
               <span className={styles.emptyBoardIcon}><Layers3 solarVariant="duotone" size={22} /></span>
               <span className={styles.eyebrow}>Start with your artwork</span>
@@ -795,7 +820,11 @@ export default function DesignExtract({ projectId }) {
                 drag.current = null;
                 setHistoryVersion(value => value + 1);
               }}>
-              <img src={layer.url} alt={layer.name} draggable={false} style={{ filter: layer.kind === "svg" ? undefined : layerColorFilter(layer.colorAdjustments) }} />
+              <TraceImage src={layer.url} alt={layer.name} draggable={false} style={{ filter: layer.kind === "svg" ? undefined : layerColorFilter(layer.colorAdjustments) }} />
+              {revealing && <>
+                <ExtractionTrace index={index} />
+                <canvas data-layer-glow="" aria-hidden="true" width="1" height="1" className={styles.layerGlow} />
+              </>}
               {selected === layer.id && !previewing && !compare && !disabled && !layer.locked &&
                 ["nw", "ne", "sw", "se"].map(corner => <span key={corner} className={styles.resizeHandle} data-resize-corner={corner} aria-hidden="true" />)}
               {upscaling === layer.id && <ExtractionProgress status="upscaling" operationId={`upscale-${layer.id}`} compact />}
@@ -807,7 +836,7 @@ export default function DesignExtract({ projectId }) {
         </div>
       </div>
       </div>
-      <div className={styles.layersDock} data-retracted={!layersPanelOpen} inert={!layersPanelOpen}>
+      <div className={styles.layersDock} data-retracted={!layersPanelOpen} inert={!layersPanelOpen || revealing}>
       <aside id="design-layers" className={styles.panel} data-recovery={recoveryView} aria-label="Layers">
         <header className={styles.panelHeading}>
           <h2><Layers3 solarVariant="duotone" size={18} />Layers</h2>
@@ -880,7 +909,7 @@ export default function DesignExtract({ projectId }) {
         </div>}
         {!previewing && layers.length > 0 && <div className={`${styles.layerListViewport} ${styles.scrollableLayerList}`} ref={layerListViewport} data-layer-scroll role="region" aria-label="Layer list" tabIndex={0}><div className={styles.layerList}>{filteredLayers.map(layer => <div key={layer.id} data-layer-row={layer.id} className={selected === layer.id ? styles.activeRow : styles.row}>
           <button className={styles.layerSelect} disabled={maskEditing} title="Select layer; double-click to focus on canvas" aria-pressed={selected === layer.id} aria-busy={upscaling === layer.id || removingBackground === layer.id} onClick={() => selectLayer(layer.id)} onDoubleClick={() => focusLayer(layer)}>
-            <span className={styles.thumbnail}><img src={layer.kind === "svg" ? layer.previewUrl : layer.url} alt="" />
+            <span className={styles.thumbnail} data-waiting={revealing && canvasLayers.indexOf(layer) >= shown}><img src={layer.kind === "svg" ? layer.previewUrl : layer.url} alt="" />
               {(upscaling === layer.id || removingBackground === layer.id) && <span className={styles.thumbnailProgress} aria-hidden="true"><Loader2 size={16} className={styles.spinner} /></span>}
             </span>
             <span className={styles.layerCopy}><strong>{layer.name}</strong><small>{layer.kind === "svg" ? "SVG · " : ""}{layer.width} × {layer.height} px{layer.enhancement ? ` · ${Number(layer.enhancement.scale.toFixed(2))}× enhanced` : ""}{layer.locked ? " · Locked" : ""}</small></span>

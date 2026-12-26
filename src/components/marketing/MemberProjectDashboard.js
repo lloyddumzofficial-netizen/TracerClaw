@@ -37,8 +37,10 @@ import {
 } from "@/components/icons";
 import GoogleDriveMark from "../workspace/integrations/GoogleDriveMark";
 import DashboardFeatures from "./DashboardFeatures";
+import DashboardNotifications from "./DashboardNotifications";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
-import RecentProjects, { getExpiry, isProjectExpiringSoon, WORKSPACE_FILTERS } from "./RecentProjects";
+import RecentProjects, { getExpiry, getProjectTool, isProjectExpiringSoon, WORKSPACE_FILTERS } from "./RecentProjects";
+import { useExpiryReview } from "./ExpirationProtection";
 import styles from "./ProjectDashboard.module.css";
 
 const FOLDER_LIFETIME = 3 * 24 * 60 * 60 * 1000;
@@ -290,8 +292,10 @@ export default function MemberProjectDashboard({
     return project.garment_pair_role !== "front" && project.garment_pair_role !== "back" &&
       (!Number.isFinite(expiry) || expiry > now);
   });
-  const trashCount = dashboardProjects.filter(project => trashedIds.includes(project.id)).length;
-  const projects = dashboardProjects.filter(project => trashedIds.includes(project.id) === (filter === "trash"));
+  const trash = new Set(trashedIds);
+  const activeProjects = dashboardProjects.filter(project => !trash.has(project.id));
+  const trashCount = dashboardProjects.length - activeProjects.length;
+  const projects = filter === "trash" ? dashboardProjects.filter(project => trash.has(project.id)) : activeProjects;
   function saveTrash(next) {
     setTrashedIds(next);
     try { localStorage.setItem(trashKey, JSON.stringify(next)); } catch {}
@@ -304,7 +308,11 @@ export default function MemberProjectDashboard({
     setFavoriteIds(next);
     try { localStorage.setItem(favoritesKey, JSON.stringify(next)); } catch {}
   }
-  const expiringCount = dashboardProjects.filter(project => !trashedIds.includes(project.id) && isProjectExpiringSoon(project, now)).length;
+  const expiringProjects = activeProjects.filter(project => isProjectExpiringSoon(project, now));
+  const expiringCount = expiringProjects.length;
+  const expiryReview = useExpiryReview(expiringProjects.map(project => ({
+    ...project, deadline: getExpiry(project), tool: getProjectTool(project)?.label || "Project",
+  })), now);
   const name = user.user_metadata?.full_name?.trim().split(/\s+/)[0] || user.email?.split("@")[0] || "Your";
   const workspaceName = name === "Your" ? "Your workspace" : `${name}’s workspace`;
   const workspaceFilter = WORKSPACE_FILTERS.find(workspace => workspace.id === filter);
@@ -545,16 +553,33 @@ export default function MemberProjectDashboard({
               </button>
             </aside>
           )}
-          <button
-            className={`${styles.balance} home-credit-pill`}
-            type="button"
-            onClick={onTopUp}
-            aria-label={`${balance === "—" ? "Claw balance unavailable" : `${credits} Claws available`}${unreadReferralRewards > 0 ? `. ${unreadReferralRewards} new referral reward${unreadReferralRewards === 1 ? "" : "s"}` : ". Add more Claws"}`}
-          >
-            <Image src="/new-logo/claw-credit-v2.svg" alt="" width={16} height={16} unoptimized />
-            <strong>{balance}</strong> <span>Claws</span>
-            {unreadReferralRewards > 0 && <span className={styles.reward} aria-hidden="true">+{unreadReferralRewards}</span>}
-          </button>
+          <div className={styles.headerActions}>
+            <DashboardNotifications
+              key={user.id}
+              userId={user.id}
+              projects={activeProjects}
+              expiryReview={expiryReview}
+              loading={projectManager.isLoadingProjects}
+              incomplete={projectManager.projectListErrors?.length > 0}
+              now={now}
+              onRefresh={setNow}
+              onSelect={nextFilter => {
+                setQuery("");
+                setFilter(nextFilter);
+                projectScroll.current?.scrollTo({ top: 0 });
+              }}
+            />
+            <button
+              className={`${styles.balance} home-credit-pill`}
+              type="button"
+              onClick={onTopUp}
+              aria-label={`${balance === "—" ? "Claw balance unavailable" : `${credits} Claws available`}${unreadReferralRewards > 0 ? `. ${unreadReferralRewards} new referral reward${unreadReferralRewards === 1 ? "" : "s"}` : ". Add more Claws"}`}
+            >
+              <Image src="/new-logo/claw-credit-v2.svg" alt="" width={16} height={16} unoptimized />
+              <strong>{balance}</strong> <span>Claws</span>
+              {unreadReferralRewards > 0 && <span className={styles.reward} aria-hidden="true">+{unreadReferralRewards}</span>}
+            </button>
+          </div>
         </header>
 
         <div className={styles.toolbar}>
@@ -615,6 +640,7 @@ export default function MemberProjectDashboard({
           </form>
         <RecentProjects
           {...projectManager}
+          expiryReview={expiryReview}
           driveStatus={driveStatus}
           returnPosition={initialPosition}
           onRestorePosition={onRestorePosition}

@@ -1,9 +1,9 @@
 export const UPSCALE_TOOL = {
   id: "upscale",
-  uploadHint: "Choose 2K or 4K after upload",
+  uploadHint: "Choose after upload",
   eyebrow: "2K and 4K Image Upscale",
-  headline: "Recover detail.", subheadline: "Keep the design.",
-  description: "Enlarge photos, logos, and patterns with restrained detail enhancement and lossless PNG output.",
+  headline: "Upscale your image",
+  description: "Enlarge logos, photos, and artwork to 2K or 4K. Download a PNG with the original proportions.",
   previewName: "image upscale", modeName: "Nano Banana 3",
   modeDescription: "Output keeps the source aspect ratio.",
   stageName: "Image Upscale", settingsTitle: "Image Upscale Settings", modeLabel: "Output Resolution",

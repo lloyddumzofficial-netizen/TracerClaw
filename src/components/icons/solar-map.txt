@@ -11,6 +11,7 @@ ArrowsClockwise refresh
 ArrowsLeftRight transfer-horizontal
 ArrowsOutCardinal move
 ArrowsOutSimple maximize
+Bell bell
 BezierCurve pen-tool
 Camera camera
 CaretDown alt-arrow-down
