@@ -1062,7 +1062,12 @@
 .emptyBoardIcon { flex-shrink:0; }
 .emptyBoard .startHint { margin-top:auto; }
 
-.reference .artworkFrame { width:100%; box-sizing:border-box; --trace-pass: 3.2s; }
+.reference .artworkFrame { width:100%; box-sizing:border-box; }
+.artworkFrame { --trace-pass: 3.2s; }
+.traceHost { --label-scale: 1; }
+.traceHost.reducedMotion :is(.artworkSweep, .traceEyes, .loadingTrack > span, .generatingText) {
+  animation: none !important;
+}
 .artworkFrame:has(.artworkProgress[data-outline="true"]) {
   container-type: inline-size;
 }
@@ -1134,7 +1139,7 @@
     linear-gradient(to bottom, var(--falloff)), linear-gradient(to top, var(--falloff));
 }
 /* Breathe more slowly than the scanner. The reveal takes over at the last stroke. */
-.shell:not(.reducedMotion) .traceGlow:not([data-finishing]) {
+:is(.shell, .traceHost):not(.reducedMotion) .traceGlow:not([data-finishing]) {
   animation: traceHeartbeat 4.8s ease-in-out infinite !important;
 }
 .traceGlow::before {
@@ -1161,8 +1166,8 @@
 .traceWave[data-edge="right"] { left: 100%; top: 0; width: 100cqh; transform: rotate(90deg); --phase: -1.3s; --tint: var(--wave-gold); }
 .traceWave[data-edge="bottom"] { left: 100%; top: 100%; transform: rotate(180deg); --phase: -2.6s; --tint: var(--wave-pink); }
 .traceWave[data-edge="left"] { left: 0; top: 100%; width: 100cqh; transform: rotate(270deg); --phase: -3.9s; --tint: var(--wave-blue); }
-.shell:not(.reducedMotion) .traceWave::before,
-.shell:not(.reducedMotion) .traceWave::after {
+:is(.shell, .traceHost):not(.reducedMotion) .traceWave::before,
+:is(.shell, .traceHost):not(.reducedMotion) .traceWave::after {
   content: "";
   position: absolute;
   inset: 0 0 0 auto;
@@ -1170,7 +1175,7 @@
   background: var(--ribbon) left top / 50% 100% repeat-x;
   animation: traceFlow 5.2s linear var(--phase, 0s) infinite !important;
 }
-.shell:not(.reducedMotion) .traceWave::after {
+:is(.shell, .traceHost):not(.reducedMotion) .traceWave::after {
   width: 150%;
   height: 75%;
   background: var(--tint);
@@ -1216,11 +1221,11 @@
   gap: calc(8 * var(--unit));
 }
 .extractionTrace + .artworkProgress :is(.artworkProgressBody, .artworkProgressFooter, .loadingTrack) { z-index: 3; }
-.shell:not(.reducedMotion) .traceGlow::after,
-.shell.shell:not(.reducedMotion) .extractionTrace + .artworkProgress .artworkSweep {
+:is(.shell, .traceHost):not(.reducedMotion) .traceGlow::after,
+:is(.shell.shell, .traceHost):not(.reducedMotion) .extractionTrace + .artworkProgress .artworkSweep {
   animation: traceWipe var(--trace-pass) cubic-bezier(.37, 0, .63, 1) infinite alternate !important;
 }
-.shell.shell:not(.reducedMotion) .extractionTrace + .artworkProgress .artworkSweep {
+:is(.shell.shell, .traceHost):not(.reducedMotion) .extractionTrace + .artworkProgress .artworkSweep {
   z-index: 1;
   background:
     radial-gradient(ellipse 22% 11% at 0 50%, #A3FFF2BA, transparent),

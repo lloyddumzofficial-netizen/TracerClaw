@@ -1,10 +1,37 @@
 "use client";
 
-import { CheckCircleIcon as CheckCircle2, TimerIcon } from "@/components/icons";
+import { useEffect, useRef } from "react";
+import ExtractionTrace, { SourceGlow } from "@/features/design-extract/ExtractionTrace";
+import { createTraceSequence } from "@/features/design-extract/traceSequence";
+import trace from "@/features/design-extract/designExtract.module.css";
+import { CheckCircleIcon as CheckCircle2 } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import { ArtworkProgressOverlay } from "@/features/design-extract/ExtractionProgress";
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
 import styles from "./WorkspaceProcessingLoader.module.css";
+
+function GarmentProgress({ previewUrl, label, detail, scannerSize, elapsed, reducedMotion }) {
+  const frame = useRef(null);
+  // Like Design Extract, use the workspace preference for the tracing preview.
+  const motion = !reducedMotion;
+
+  useEffect(() => {
+    if (!motion || !previewUrl) return;
+    const player = createTraceSequence(frame.current);
+    return () => player.dispose();
+  }, [motion, previewUrl]);
+
+  return (
+    <div className={`${styles.scanner} ${trace.traceHost} ${motion ? "" : trace.reducedMotion}`}>
+      <div ref={frame} className={`${styles.scannerFrame} ${trace.artworkFrame}`} style={scannerSize}>
+        {motion && previewUrl && <SourceGlow />}
+        {previewUrl && <img src={previewUrl} alt="" referrerPolicy="no-referrer" decoding="async" draggable={false} />}
+        <ExtractionTrace key={motion ? "tracing" : "still"} source />
+        <ArtworkProgressOverlay title={label} detail={detail} elapsed={elapsed} label={`${label} progress`} outline reducedMotion={!motion} />
+      </div>
+    </div>
+  );
+}
 
 export default function WorkspaceProcessingLoader({
   previewUrl,
@@ -15,41 +42,14 @@ export default function WorkspaceProcessingLoader({
   stageLabels = [],
   className = "",
   scannerSize,
+  reducedMotion = false,
 }) {
-  const elapsed = useElapsedTime(true, stageIndex);
-  const stage = "Stage " + (stageIndex + 1) + " of " + stageCount;
-
+  const elapsed = useElapsedTime(true, scannerSize ? previewUrl : stageIndex);
   if (scannerSize) {
-    return (
-      <div className={styles.scanner}>
-        <div className={styles.scannerFrame} style={scannerSize}>
-          {previewUrl && <img src={previewUrl} alt="" referrerPolicy="no-referrer" decoding="async" />}
-          <ArtworkProgressOverlay title={`${label}…`} detail={detail} elapsed={elapsed} label={`${label} progress`} outline filledMark />
-        </div>
-        <div className={styles.timeline}>
-          <div className={styles.timer}>
-            <strong role="status" aria-label={`${stage} · ${label}`}>
-              <span className={styles.signal} aria-hidden="true"><i /><i /><i /></span>
-              {stage}
-            </strong>
-            <span className={styles.time}><TimerIcon size={14} aria-hidden="true" />{formatElapsedTime(elapsed)} elapsed</span>
-          </div>
-          <ol aria-label="Trace progress">
-            {stageLabels.map((name, index) => (
-              <li key={name} data-done={index < stageIndex} aria-current={index === stageIndex ? "step" : undefined}>
-                <span className={styles.track} aria-hidden="true" />
-                <span className={styles.stageName}>
-                  {index < stageIndex && <CheckCircle2 size={13} aria-label="Completed" />}
-                  {name}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
-    );
+    return <GarmentProgress {...{ previewUrl, label, detail, scannerSize, elapsed, reducedMotion }} />;
   }
 
+  const stage = "Stage " + (stageIndex + 1) + " of " + stageCount;
   return (
     <div className={`processing-blueprint-stage ${className}`.trim()} role="status" aria-live="polite">
       <div className="processing-blueprint-bg" />

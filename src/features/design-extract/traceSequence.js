@@ -130,7 +130,7 @@ function moveCamera(board, from, to, t, distance, size) {
 
 // One timeline owns the camera, pen and opacity. It never starts a second
 // piece on a timer or charges time spent waiting on a late image to a stroke.
-export function createTraceSequence(board, viewport, onStep, finish) {
+export function createTraceSequence(board, viewport, onStep, finish = () => {}) {
   let frame, disposed = false, origin, begin, camera, focusedBounds;
   const results = new Promise(resolve => { begin = resolve; });
   const size = () => ({ width: viewport.clientWidth, height: canvasFitHeight(viewport) });
@@ -165,15 +165,15 @@ export function createTraceSequence(board, viewport, onStep, finish) {
       // A scan indicates activity on flat or display-only images without
       // inventing an object boundary. Keep clear of the status at the bottom.
       const scan = svg.querySelector("[data-scan]");
-      const pen = tracks[0].querySelector("[data-pen]");
-      const second = source && tracks[1].querySelector("[data-pen]");
+      const pens = Array.from(tracks).slice(0, source && viewport ? 2 : tracks.length)
+        .map(track => track.querySelector("[data-pen]"));
       let down = true;
       do {
         await animate(source ? 1900 : duration * .6, t => {
           const y = height * mix(.14, .81, ease(down ? t : 1 - t));
           const unit = penUnit(svg, width, height);
-          placePen(pen, width, height, { x: width * (source ? .25 : .5), y }, 1, Infinity, unit);
-          if (second) placePen(second, width, height, { x: width * .75, y }, 1, Infinity, unit);
+          pens.forEach((pen, index) => placePen(pen, width, height,
+            { x: width * (index + .5) / pens.length, y }, 1, Infinity, unit));
           // The source already has a full-height CSS sweep.
           if (scan) {
             scan.setAttribute("transform", `translate(0 ${y})`);
@@ -187,13 +187,17 @@ export function createTraceSequence(board, viewport, onStep, finish) {
     }
     if (source) {
       const groups = sourceGroups(shapes, width, height);
-      const span = shapes.length === 1 ? .5 : 1;
+      // On simple garment panels share the largest real contour between
+      // extra pens. Each pen draws a distinct arc, even on a single shape.
+      if (!viewport && groups.length < tracks.length) groups.push(groups[0]);
       const cursors = groups.map((group, i) => ({
         line: tracks[i].querySelector("[data-line]"),
         pen: tracks[i].querySelector("[data-pen]"),
         trail: tracks[i].querySelector("[data-completed]"),
         paths: group.map(points => outline(points, width, height)),
-        index: i, step: -1, progress: 1,
+        parts: groups.filter(other => other === group).length,
+        index: groups.slice(0, i).filter(other => other === group).length,
+        step: -1, progress: 1,
       }));
       // Advance every tip and its stroke in the same frame. At a handoff,
       // fade only the previous outline, never the current stroke.
@@ -204,6 +208,7 @@ export function createTraceSequence(board, viewport, onStep, finish) {
         const unit = penUnit(svg, width, height);
         for (const cursor of cursors) {
           const { line, pen, trail, paths } = cursor;
+          const span = 1 / cursor.parts;
           cursor.delta = delta;
           if (cursor.progress === 1) {
             if (origin) continue;
@@ -213,7 +218,7 @@ export function createTraceSequence(board, viewport, onStep, finish) {
               trail.setAttribute("stroke-dasharray", `${span} ${1 - span}`);
             }
             cursor.step++;
-            cursor.start = span === 1 ? 0 : ((cursor.step + cursor.index) % 2) * span;
+            cursor.start = ((cursor.step + cursor.index) % cursor.parts) * span;
             line.setAttribute("d", paths[cursor.step % paths.length]);
             line.setAttribute("stroke-dashoffset", -cursor.start);
             cursor.length = line.getTotalLength();
@@ -296,6 +301,8 @@ export function createTraceSequence(board, viewport, onStep, finish) {
       while (!origin && !image.naturalWidth) await nextFrame();
       if (!origin && image.naturalWidth) await trace(source, artworkContours(image, true).paths, 0, true);
     }
+    // Standalone garment previews only loop the source until unmount.
+    if (!viewport) return;
     await results;
     if (disposed) return;
     // Finish the source contours first. Ease out from the current brightness

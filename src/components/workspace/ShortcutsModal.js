@@ -31,7 +31,7 @@ const SHORTCUTS = [
   },
 ];
 
-const ShortcutsModal = memo(function ShortcutsModal({ show, onClose }) {
+const ShortcutsModal = memo(function ShortcutsModal({ show, onClose, reduceTraceMotion, onTraceMotionChange }) {
   if (!show) return null;
 
   return (
@@ -80,6 +80,13 @@ const ShortcutsModal = memo(function ShortcutsModal({ show, onClose }) {
               </div>
             ))}
           </div>
+          {onTraceMotionChange && (
+            <label className={styles.motionPreference}>
+              <input type="checkbox" checked={reduceTraceMotion} onChange={event => onTraceMotionChange(event.target.checked)} />
+              Reduced Motion
+              <span>Hide tracing animation</span>
+            </label>
+          )}
         </div>
 
         <footer className={styles.footer}>

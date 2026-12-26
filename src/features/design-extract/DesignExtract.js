@@ -9,7 +9,7 @@ import Image from "next/image";
 import { createClient } from "@/utils/supabase/client";
 import StudioShell from "@/components/shared/StudioShell";
 import ExtractionProgress from "./ExtractionProgress";
-import ExtractionTrace, { TraceImage, useLayerReveal } from "./ExtractionTrace";
+import ExtractionTrace, { SourceGlow, TraceImage, useLayerReveal } from "./ExtractionTrace";
 import ExtractionActions from "./ExtractionActions";
 import ExtractionIntro from "./ExtractionIntro";
 import WorkspaceNotice from "./WorkspaceNotice";
@@ -756,11 +756,7 @@ export default function DesignExtract({ projectId }) {
             {(view === "layout" || sourceProcessing) && <figure style={showStartGuide ? { width: introWidth } : undefined} className={styles.reference}>
               <div className={styles.artworkFrame} style={{ aspectRatio: `${project.manifest.width} / ${project.manifest.height}` }}>
                 {referencePreview && project.source_url && <img className={styles.referencePreview} src={referencePreview} alt="" aria-hidden="true" />}
-                {showSourceGlow && <span aria-hidden="true" data-trace-glow="" className={styles.traceGlow}>
-                  {["top", "right", "bottom", "left"].map(edge =>
-                    <span key={edge} data-edge={edge} className={styles.traceWave} />
-                  )}
-                </span>}
+                {showSourceGlow && <SourceGlow />}
                 <TraceImage onLoad={() => setReferencePreview(null)} hidden={!project.source_url} src={project.source_url || undefined} alt="Original flat design" draggable={false} />
                 {(sourceProcessing && drawing || revealing) && <ExtractionTrace source />}
                 {sourceProcessing && <ExtractionProgress refinement={refinedWorkspace} status={progressStatus} detail={enhancementProgress} operationId={job?.id} startedAt={job?.created_at} paused={Boolean(connectionLabel)} connectionLabel={connectionLabel} reducedMotion={reducedMotion} />}

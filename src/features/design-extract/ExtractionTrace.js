@@ -48,6 +48,14 @@ export function TraceImage({ src, ...props }) {
     onError={readable ? () => setDisplayOnly(true) : undefined} src={src} />;
 }
 
+export function SourceGlow() {
+  return <span aria-hidden="true" data-trace-glow="" className={styles.traceGlow}>
+    {["top", "right", "bottom", "left"].map(edge =>
+      <span key={edge} data-edge={edge} className={styles.traceWave} />
+    )}
+  </span>;
+}
+
 function TraceTrack() {
   return <g data-track="">
     <g fill="none" stroke="#FFD700" strokeLinecap="round" strokeLinejoin="round">

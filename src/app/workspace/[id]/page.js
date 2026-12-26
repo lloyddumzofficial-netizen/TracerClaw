@@ -102,6 +102,21 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   const { settingsOpen, closeSettings, openSettings, closeButtonRef } = useSettingsPanel();
   const [showTopUpModal, setShowTopUpModal] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [reduceTraceMotion, setReduceTraceMotion] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem("garment-reduced-motion") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const updateTraceMotion = useCallback(reduce => {
+    setReduceTraceMotion(reduce);
+    try {
+      localStorage.setItem("garment-reduced-motion", String(reduce));
+    } catch {
+      // The preference still works for this session when storage is blocked.
+    }
+  }, []);
   const [isSavingCrop, setIsSavingCrop] = useState(false);
   const [showArtworkEditor, setShowArtworkEditor] = useState(false);
   const refreshEditCredits = useCallback(async () => {
@@ -531,6 +546,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
             <SplitViewCanvas
               project={project}
               traceState={displayedTraceState}
+              reduceTraceMotion={reduceTraceMotion}
               nodeErrors={nodeErrors}
               onRecrop={canRecropAfterDecline && !isBusy ? () => setShowCropModal(true) : undefined}
               commandBar={workspaceCommandBar}
@@ -678,6 +694,8 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
 
       <ShortcutsModal
         show={showShortcuts}
+        reduceTraceMotion={reduceTraceMotion}
+        onTraceMotionChange={garmentWorkspace ? updateTraceMotion : undefined}
         onClose={() => setShowShortcuts(false)}
       />
 

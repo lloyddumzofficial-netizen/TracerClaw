@@ -325,7 +325,7 @@ export default function MemberProjectDashboard({
     <section className={styles.shell} aria-label="Project dashboard">
       <aside className={styles.sidebar} aria-label="Dashboard navigation">
         <div className={styles.rail} role="group" aria-label="Dashboard shortcuts" data-home-native-scroll>
-          <a className={styles.railBrand} data-rail-emblem href="#start" aria-label="DesaynClaw dashboard" title="DesaynClaw dashboard">
+          <a className={styles.railBrand} href="#start" aria-label="DesaynClaw dashboard" title="DesaynClaw dashboard">
             <Image src="/new-logo/SVG/emblem.svg" alt="" width={26} height={17} unoptimized priority />
           </a>
           <a className={styles.railCurrent} href="#recent-projects" aria-label="Projects library" title="Projects">
@@ -531,7 +531,7 @@ export default function MemberProjectDashboard({
 
       <div className={styles.mainColumn}>
       <div className={styles.content}>
-        <header className={styles.header} data-projects-header="">
+        <header className={styles.header}>
           <h1>Projects</h1>
           <p className="recent-privacy-note">
             <ShieldCheckIcon size={16} solarVariant="duotone" aria-hidden="true" />

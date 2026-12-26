@@ -480,7 +480,9 @@ export async function runTrace(request, trustedOwnerId) {
           throw new Error("fal.ai did not return a valid image URL.");
         }
 
-        ({ generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(result.data.images[0], metadata, project.trace_type, providerInput.resolution));
+        ({ generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(
+          result.data.images[0], metadata, project.trace_type, providerInput.resolution, rawSourceBuffer,
+        ));
         geminiThinking = `Generated via fal.ai ${flatExtractionModel}`;
 
       } catch (err) {

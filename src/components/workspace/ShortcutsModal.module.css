@@ -3,6 +3,7 @@
   inset: 0;
   z-index: 100000;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
   background: rgba(3, 4, 5, 0.62);
@@ -13,7 +14,8 @@
 
 .dialog {
   width: min(470px, 100%);
-  overflow: hidden;
+  max-height: 100%;
+  overflow: auto;
   color: #f5f5f3;
   background:
     radial-gradient(circle at 88% 0%, rgba(255, 255, 255, 0.065), transparent 34%),
@@ -113,6 +115,20 @@
 .shortcutList {
   display: grid;
 }
+
+.motionPreference {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dc-border, #333333);
+  font-size: 12px;
+  font-weight: 600;
+  color: #F4F4F1;
+  cursor: pointer;
+}
+.motionPreference input { accent-color: #F4F4F1; }
+.motionPreference span { margin-left: auto; color: #929591; font-size: 11px; font-weight: 500; }
 
 .shortcutRow {
   min-height: 66px;

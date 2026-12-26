@@ -32,56 +32,92 @@ describe("garment flat extraction provider input", () => {
 });
 
 describe("trace prompt source fidelity", () => {
-  it("only appends garment guidance without removing existing instructions", () => {
-    const digest = value => createHash("sha256").update(value).digest("hex");
-    const baseline = {
-      ERASE_LOGOS: {
-        promptHash: "926c15ffe889fd90e98c86bc783a28e62f06919a445c3de34511e1da632d21dd",
-        promptLength: 31561,
-        systemHash: "9159235fd4ce03cf882355f28d247065f4709151390702136e6f32b41d0b997a",
-        systemLength: 1985,
-      },
-      PRESERVE_LOGOS: {
-        promptHash: "d25ee7246d05c8bd5460dce1a7b09321e3b02e88963386035526936b6e2db015",
-        promptLength: 28551,
-        systemHash: "07bcf885bd5f2d843f4db42ccdcfaed749470aade4deabb7fd6222a44bedf3f7",
-        systemLength: 2080,
-      },
-    };
-    const appendices = [];
-    for (const [mode, original] of Object.entries(baseline)) {
-      const system = buildNanoBananaSystemPrompt(mode);
-      expect(digest(buildNanoBananaPrompt(mode).slice(0, original.promptLength))).toBe(original.promptHash);
-      expect(digest(system.slice(0, original.systemLength))).toBe(original.systemHash);
-      const appendix = system.slice(original.systemLength);
-      expect(appendix).toMatch(/^\n\n== NECKLINE REPAIR/);
-      expect(appendix).toContain("Remove the entire collar AND the area inside its opening");
-      expect(appendix).toContain("nearest proven TORSO base field");
-      expect(appendix).toContain("two-sided visible-evidence rule");
-      expect(appendix).toContain("Genuine printed curves");
-      expect(appendix).toContain("do not crop, zoom, move, stretch, recolor, or redesign");
-      appendices.push(appendix);
-    }
-    expect(appendices[0]).toBe(appendices[1]);
-    expect(buildNanoBananaSystemPrompt(undefined)).toBe(buildNanoBananaSystemPrompt("PRESERVE_LOGOS"));
+  describe.each(["ERASE_LOGOS", "PRESERVE_LOGOS"])("%s garment instructions", mode => {
+    const prompt = buildNanoBananaPrompt(mode);
+    const system = buildNanoBananaSystemPrompt(mode);
+
+    it("keeps a single compact set of instructions with fidelity ahead of cleanup and repair", () => {
+      expect(system).toMatch(/1\. Preserve the visible print[\s\S]*2\. Undo physical distortion[\s\S]*3\. Repair only gaps/);
+      expect(system).toContain("Never change visible artwork to accommodate a guess");
+      expect(system).toContain("shared displacement");
+      expect(prompt.match(/Trace each stripe/g)).toHaveLength(1);
+      expect(prompt.length + system.length).toBeLessThan(5000);
+    });
+
+    it("protects the polo chest band from added turns, mirrored detail and duplicate trim", () => {
+      expect(prompt).toContain("both edges independently");
+      expect(prompt).toContain("number and order of color bands");
+      expect(prompt).toContain("border color and thickness");
+      expect(prompt).toContain("exact sequence of corners and curves");
+      expect(prompt).toContain("Never mirror one side");
+      expect(prompt).toContain("If a band only turns at the sides, keep its center continuous");
+      expect(prompt).toContain("Do not add a center notch, step, outline or parallel stripe");
+      expect(prompt).toContain("Preserve any such feature already visible");
+      expect(prompt).toContain("Keep a thin colored trim in place");
+      expect(prompt).toContain("Check the upper chest, center spans and side transitions");
+    });
+
+    it("excludes the surrounding scene and garment construction while keeping real print", () => {
+      expect(prompt).toContain("torso seams, independently of the crop edges");
+      expect(prompt).toContain("Never combine panels");
+      expect(prompt).toContain("Exclude sleeves, cuffs, inner neck labels, hanger and backdrop even where their colors match");
+      expect(prompt).toContain("Keep genuine printed bands and all print colors, including white, gray and black");
+      expect(prompt).toContain("neck opening including its interior, binding, placket, buttons, seams and hem stitching");
+      expect(prompt).toContain("without cropping, stretching or repositioning the print");
+      expect(prompt).toContain("Never borrow sleeve or collar artwork");
+    });
+
+    it("closes physical cutouts without inventing missing graphics or tiling the panel", () => {
+      expect(prompt).toContain("Fill the neck gap on every garment");
+      expect(prompt).toContain("close both armhole gaps through the corners");
+      expect(prompt).toContain("nearest proven torso base field");
+      expect(prompt).toContain("only between matching fragments on opposite sides");
+      expect(prompt).toContain("A single endpoint is insufficient");
+      expect(prompt).toContain("Otherwise use the local base field");
+      expect(prompt).toContain("one uncut rectangle without tiling");
+      expect(prompt.endsWith("Return one image only.")).toBe(true);
+    });
+
+    it("distinguishes lighting and folds from printed shading and texture", () => {
+      expect(prompt).toContain("Remove perspective, weave, wrinkles, cast shadows, glare and lighting falloff");
+      expect(prompt).toContain("printed shading confined to a motif");
+      expect(prompt).toContain("base colors from unshaded parts of the same region");
+      expect(prompt).toContain("smooth anti-aliasing");
+      expect(prompt).toContain("Preserve printed gradients, textures, halftone spacing");
+    });
   });
 
-  it.each(["ERASE_LOGOS", "PRESERVE_LOGOS"])("ends %s with an uncut sando print contract while preserving the current system prompt", mode => {
-    const prompt = buildNanoBananaPrompt(mode);
-    const length = mode === "ERASE_LOGOS" ? 31561 : 28551;
-    const addition = prompt.slice(length);
-    expect(addition).toMatch(/^\n\n== REQUIRED DELIVERABLE: UNCUT RECTANGULAR TORSO PRINT/);
-    expect(addition).toContain("sando, sleeveless basketball jersey");
-    expect(addition).toContain("both complete armhole curves");
-    expect(addition).toContain("inner neck tape and its label lettering");
-    expect(addition).toContain("Close the neck gap and BOTH armhole gaps");
-    expect(addition).toContain("Do not erase genuine white print");
-    expect(addition).toContain("NOT a repeating tile");
-    expect(addition.endsWith("Return one image only.")).toBe(true);
-    const systemHash = mode === "ERASE_LOGOS"
-      ? "cd5ea7edc72b48a2ecb4ed2261839779e0fefbd7026bc508bd7288894fb195ea"
-      : "9750ffc951a89478244036d563b45800aab2f7152820547823bf4f13a972228c";
-    expect(createHash("sha256").update(buildNanoBananaSystemPrompt(mode)).digest("hex")).toBe(systemHash);
+  it("changes only the identity edit between the two garment modes", () => {
+    const clean = buildNanoBananaPrompt("ERASE_LOGOS");
+    const keep = buildNanoBananaPrompt("PRESERVE_LOGOS");
+    expect(clean).toMatch(/^Clean Pattern Only\nRemove only logos .* text and numbers/);
+    expect(clean).toContain("Keep standalone mascots, character art");
+    expect(clean).toContain("Remove an icon embedded in a small identifying badge");
+    expect(clean).toContain("Preserve independent stripes and borders");
+    expect(clean).not.toContain("Keep Complete Design");
+    expect(keep).toMatch(/^Keep Complete Design\nPreserve every printed torso element/);
+    expect(keep).toContain("player names, numbers, sponsor marks, logos, crests, mascots");
+    expect(keep).toContain("Never retype, autocorrect, translate or guess");
+    expect(keep).not.toContain("Remove only logos");
+    expect(clean.split("\n\n").slice(1)).toEqual(keep.split("\n\n").slice(1));
+    expect(buildNanoBananaSystemPrompt("ERASE_LOGOS")).toBe(buildNanoBananaSystemPrompt("PRESERVE_LOGOS"));
+  });
+
+  it.each([undefined, null, "legacy", "constructor"])("keeps all artwork for unknown mode %s", mode => {
+    expect(buildNanoBananaPrompt(mode)).toBe(buildNanoBananaPrompt("PRESERVE_LOGOS"));
+    expect(buildNanoBananaSystemPrompt(mode)).toBe(buildNanoBananaSystemPrompt("PRESERVE_LOGOS"));
+  });
+
+  it.each(["1K", "2K", "4K"])("retains the selected %s tier and one source image for both modes", resolution => {
+    for (const aiPrompt of ["ERASE_LOGOS", "PRESERVE_LOGOS"]) {
+      const sourceUrl = "https://example.test/torso.jpg";
+      const { input, model } = buildFlatTraceRequest({ traceType: "mockup", aiPrompt, sourceUrl, resolution });
+      expect(model).toBe("google/nano-banana-3/edit");
+      expect(input).toMatchObject({
+        image_urls: [sourceUrl], resolution, output_format: "png", num_images: 1, enable_web_search: false,
+        prompt: buildNanoBananaPrompt(aiPrompt), system_prompt: buildNanoBananaSystemPrompt(aiPrompt),
+      });
+    }
   });
 
   it("keeps unrelated logo and flat-pattern prompts byte-for-byte unchanged", () => {
@@ -94,68 +130,6 @@ describe("trace prompt source fidelity", () => {
     for (const [mode, [promptHash, systemHash]] of Object.entries(expected)) {
       expect(digest(buildNanoBananaPrompt(mode))).toBe(promptHash);
       expect(digest(buildNanoBananaSystemPrompt(mode))).toBe(systemHash);
-    }
-  });
-
-  it.each([
-    ["ERASE_LOGOS", 4042, "e3d1ea6426cfe93612bb4d9309782df1d436305f7be4b5bebecfc1eb82f2d721"],
-    ["PRESERVE_LOGOS", 4137, "cc39ac8c755749abeed534526a362eac722dfaa7b0e480c07e9296f9d670ffd1"],
-  ])("adds backdrop exclusion without changing the existing %s instructions", (mode, length, hash) => {
-    const system = buildNanoBananaSystemPrompt(mode);
-    expect(createHash("sha256").update(system.slice(0, length)).digest("hex")).toBe(hash);
-    const addition = system.slice(length);
-    expect(addition).toMatch(/^\n\n== TORSO OWNERSHIP/);
-    expect(addition).toContain("not by color similarity");
-    expect(addition).toContain("not a garment mask");
-    expect(addition).toContain("Do not copy external side strips");
-    expect(addition).toContain("Preserve genuine gray, black, white");
-    expect(addition).toContain("Do not remove a color globally");
-    expect(addition).toContain("two-sided evidence");
-  });
-
-  it.each(["ERASE_LOGOS", "PRESERVE_LOGOS"])(
-    "excludes crop margins and physical construction without changing print identity in %s",
-    (mode) => {
-      const prompt = buildNanoBananaPrompt(mode);
-      const system = buildNanoBananaSystemPrompt(mode);
-
-      expect(prompt).toContain("CROP-MARGIN TEST");
-      expect(prompt).toContain("STRUCTURE VS PRINT");
-      expect(prompt).toContain("physical neck/armhole binding");
-      expect(prompt).toContain("buttons, or hem stitching even if it occupies only a few pixels");
-      expect(prompt).toContain("White that belongs to the torso design remains white artwork");
-      expect(prompt).toContain("do not crop away retained artwork or borrow sleeve colors");
-      expect(prompt).toContain("nine corresponding positions within the selected TORSO ARTWORK");
-      expect(prompt).toContain("never combine front and back artwork");
-      expect(prompt).toContain("Genuine printed bands within the torso remain artwork");
-      expect(system).toContain("crop");
-      expect(system).toContain("placket");
-      expect(system).toContain("buttons");
-
-      // These former clauses encouraged copying the mockup's framing or
-      // bleeding every interior motif to the edges rather than flattening it.
-      expect(prompt).not.toContain("that crop is the whole subject");
-      expect(prompt).not.toContain("Every color zone, stripe, and facet bleeds fully to all four edges");
-      expect(prompt).not.toContain("visually indistinguishable from the input");
-      expect(prompt).not.toContain("reproduce ONLY the front panel");
-      expect(prompt).not.toContain("a repeating artwork panel");
-    },
-  );
-
-  it("preserves the different removal contracts and existing garment settings", () => {
-    const clean = buildNanoBananaPrompt("ERASE_LOGOS");
-    const preserve = buildNanoBananaPrompt("PRESERVE_LOGOS");
-    expect(clean).toContain("This mode removes EXACTLY THREE THINGS");
-    expect(clean).toContain("THE MASCOT AND ALL CHARACTER ARTWORK");
-    expect(preserve).toContain("KEEP COMPLETE DESIGN preserves the print");
-    expect(preserve).toContain("Do not remove player names");
-    expect(preserve).toContain("Do not remove player numbers");
-    expect(preserve).toContain("Exclude lettering confined to an incidental sleeve");
-    expect(buildNanoBananaPrompt(undefined)).toBe(preserve);
-    for (const mode of ["ERASE_LOGOS", "PRESERVE_LOGOS"]) {
-      expect(getNanoBananaInputTuning(mode)).toEqual({
-        resolution: "2K", output_format: "png", num_images: 1, enable_web_search: false,
-      });
     }
   });
 
@@ -183,26 +157,6 @@ describe("trace prompt source fidelity", () => {
     expect(resolveTracePromptMode("mockup", "ERASE_LOGOS")).toBe("ERASE_LOGOS");
   });
 
-  it.each(["ERASE_LOGOS", "PRESERVE_LOGOS"])(
-    "locks visible garment artwork before inferring missing areas in %s mode",
-    (mode) => {
-      const prompt = buildNanoBananaPrompt(mode);
-
-      expect(prompt).toContain("SOURCE AUTHORITY — COPY FIRST, INFER LAST");
-      expect(prompt).toContain("OBSERVED ZONE");
-      expect(prompt).toContain("MISSING ZONE");
-      expect(prompt).toContain("VISIBLE-EVIDENCE OVERRIDE");
-      expect(prompt).toContain("EDGE INTEGRITY — CLEAN WITHOUT REDESIGN");
-      expect(prompt).toContain("PHOTOGRAPHIC LIGHT REMOVAL — ZERO SHADOWS OR REFLECTIONS");
-      expect(prompt).toContain("dark pools near the waist or hem");
-      expect(prompt).toContain("LIGHTING-DETECTION TEST");
-      expect(prompt).toContain("Recover each region's base print color");
-      expect(prompt).toContain("zero evidence of a camera or light source");
-      expect(prompt).toContain("Do not create stair-step jaggies");
-      expect(prompt).toContain("Do not remove anti-aliasing so aggressively");
-    },
-  );
-
   it("keeps logo editing source-bound instead of requesting a redraw", () => {
     const prompt = buildNanoBananaPrompt("LOGO_FLATTEN");
     const systemPrompt = buildNanoBananaSystemPrompt("LOGO_FLATTEN");
@@ -217,32 +171,5 @@ describe("trace prompt source fidelity", () => {
     expect(prompt).not.toContain("vector-style copy");
     expect(prompt).not.toContain("Mentally overlay a 10 x 10 grid");
     expect(prompt.length).toBeLessThan(2500);
-  });
-
-  it("keeps Clean Pattern Only torso reconstruction conservative", () => {
-    const prompt = buildNanoBananaPrompt("ERASE_LOGOS");
-    const systemPrompt = buildNanoBananaSystemPrompt("ERASE_LOGOS");
-
-    expect(prompt).toContain("Detect the torso/body-panel boundary");
-    expect(prompt).toContain("Do not pull artwork from the collar or sleeves");
-    expect(prompt).toContain("One visible endpoint is not enough evidence");
-    expect(prompt).toContain("all visible sides of the removed element are the same plain color");
-    expect(prompt).toContain("pattern-edge inventory must equal the visible source inventory");
-    expect(prompt).toContain("Upper-chest audit");
-    expect(prompt).toContain("a source area that is otherwise plain must remain plain");
-    expect(prompt).not.toContain("carry the edge across at the same angle until it meets the next shape");
-    expect(systemPrompt).toContain("CLEAN PATTERN ONLY");
-    expect(systemPrompt).toContain("TORSO ONLY");
-    expect(systemPrompt).toContain("ZERO NEW GEOMETRY");
-    expect(systemPrompt).toContain("One endpoint is never permission");
-  });
-
-  it("makes literal source fidelity the system-level priority", () => {
-    const prompt = buildNanoBananaSystemPrompt("PRESERVE_LOGOS");
-
-    expect(prompt).toContain("SOURCE IDENTITY LOCK");
-    expect(prompt).toContain("OBSERVED BEFORE INFERRED");
-    expect(prompt).toContain("Photographic shadows, reflections, highlights");
-    expect(prompt).toContain("If \"cleaner\" conflicts with \"closer to the source,\"");
   });
 });

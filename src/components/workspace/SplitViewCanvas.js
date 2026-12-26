@@ -156,6 +156,7 @@ function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader }) {
 const SplitViewCanvas = memo(function SplitViewCanvas({
   project,
   traceState,
+  reduceTraceMotion,
   nodeErrors,
   onRecrop,
   failureActions,
@@ -696,13 +697,14 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       const layerState = traceState === "step1" ? 0 : traceState === "step2" ? 1 : 2;
       return (
         <WorkspaceProcessingLoader
-          key={traceState}
+          key={isGarmentWorkspace ? proxyOriginal : traceState}
           previewUrl={proxyOriginal}
           label={stepMeta.label}
           detail={stepMeta.detail}
           stageIndex={layerState}
           stageLabels={stageLabels}
           scannerSize={isGarmentWorkspace ? scannerSize : undefined}
+          reducedMotion={reduceTraceMotion}
         />
       );
     }

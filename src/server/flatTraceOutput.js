@@ -2,8 +2,9 @@ import sharp from "sharp";
 import { fetchWithSSRFProtection, getAllowedProviderHosts } from "@/lib/ssrf";
 import { getFlatExtractMaxBytes } from "@/lib/traceAssetLimits";
 import { logger } from "@/lib/logger";
+import { matchGarmentContrast } from "./garmentContrast";
 
-export async function prepareFlatTraceOutput(image, metadata, traceType, resolution) {
+export async function prepareFlatTraceOutput(image, metadata, traceType, resolution, sourceBuffer) {
   const outputUrl = image.url;
   const { response: imgRes, buffer: generatedBuffer } = await fetchWithSSRFProtection(outputUrl, {
     allowedHosts: getAllowedProviderHosts(),
@@ -60,6 +61,14 @@ export async function prepareFlatTraceOutput(image, metadata, traceType, resolut
     } catch (registrationErr) {
       // Non-fatal: a slightly mis-registered image still beats a failed generation.
       console.warn("[Trace] Aspect re-registration skipped:", registrationErr.message);
+    }
+  }
+  if (traceType === "mockup" && sourceBuffer && generatedMimeType === "image/png") {
+    try {
+      generatedImageBuffer = await matchGarmentContrast(sourceBuffer, generatedImageBuffer);
+    } catch (error) {
+      // An optional tone adjustment must never invalidate a paid extraction.
+      logger.warn("[Trace] Skipped garment contrast matching", { reason: error.name });
     }
   }
   return { generatedImageBuffer, generatedMimeType };

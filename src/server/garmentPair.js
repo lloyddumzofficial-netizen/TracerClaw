@@ -20,7 +20,7 @@ export function checked(result) {
   return result.data;
 }
 
-export async function readGarmentCrop(url) {
+async function loadGarmentCrop(url) {
   const { buffer } = await fetchWithSSRFProtection(url, {
     allowedHosts: getAllowedStorageHosts(), allowedContentTypes: ["image/"], maxBytes: 10 * 1024 * 1024,
   });
@@ -28,7 +28,11 @@ export async function readGarmentCrop(url) {
   if (!metadata.width || !metadata.height || metadata.width > 1536 || metadata.height > 1536) {
     throw new Error("Invalid crop dimensions");
   }
-  return metadata;
+  return { metadata, buffer };
+}
+
+export async function readGarmentCrop(url) {
+  return (await loadGarmentCrop(url)).metadata;
 }
 
 async function refundFailedSide(attempt, errorCode) {
@@ -97,7 +101,7 @@ export async function advanceGarmentPairSide(attemptId) {
     return refund(AI_CONTENT_BLOCKED, requestId);
   };
   if (!attempt.provider_request_id && attempt.error_code === "SUBMITTING") return "unconfirmed";
-  const metadata = await readGarmentCrop(project.original_image_url);
+  const { metadata, buffer } = await loadGarmentCrop(project.original_image_url);
   const { model, input } = buildFlatTraceRequest({
     traceType: project.trace_type, aiPrompt: project.ai_prompt, sourceUrl: project.original_image_url, metadata,
   });
@@ -137,7 +141,9 @@ export async function advanceGarmentPairSide(attemptId) {
     return "pending";
   }
   if (!image?.url) return refund("MISSING_OUTPUT");
-  const { generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(image, metadata, project.trace_type);
+  const { generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(
+    image, metadata, project.trace_type, input.resolution, buffer,
+  );
   const extension = generatedMimeType === "image/jpeg" ? "jpg" : "png";
   const url = await uploadToR2(generatedImageBuffer, `projects/${project.id}/generated_flat_${attemptId}.${extension}`, generatedMimeType);
   checked(await db.from("projects").update({ generated_image_url: url }).eq("id", project.id).eq("user_id", attempt.user_id));
