@@ -200,7 +200,6 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     !retained && project?.upscaled_image_url,
     project?.svg_url,
   ].map((url, i) => isGarmentWorkspace && i < stageIndex && Boolean(url && url !== "REFUNDED"));
-  const canRevealResult = completed[2] && !reduceTraceMotion && !Object.values(nodeErrors ?? {}).some(Boolean);
   const [activeTab, setActiveTab] = useState("generated");
   const [zoomLevel, setZoomLevel] = useState(1);
   const [canvasViewport, setCanvasViewport] = useState({ width: 0, height: 0 });
@@ -238,7 +237,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   const [previewBackdropUrl, setPreviewBackdropUrl] = useState(null);
   const [failedPreviewUrl, setFailedPreviewUrl] = useState(null);
   const [previewRetry, setPreviewRetry] = useState(0);
-  const wasProcessingRef = useRef(false);
+  const previousRastersRef = useRef(null);
   const [resultLightUrl, setResultLightUrl] = useState(null);
   const finishResultLight = useCallback(() => setResultLightUrl(null), []);
   const [completionRevealKey, setCompletionRevealKey] = useState("");
@@ -635,6 +634,8 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   else if (activeTab === "upscaled") activeUrl = proxyUpscaled;
   else if (activeTab === "svg") activeUrl = proxySvg;
 
+  const finishedRaster = completed[1] ? proxyUpscaled : completed[0] ? proxyGenerated : null;
+
   // Follow the running stage, then prefer the finished HD artwork for garments.
   useLayoutEffect(() => {
     if (traceState === "step1") setActiveTab("generated");
@@ -650,23 +651,25 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
   useLayoutEffect(() => {
     if (traceState !== "idle") {
-      wasProcessingRef.current = true;
+      previousRastersRef.current ??= [proxyGenerated, proxyUpscaled];
       setResultLightUrl(null);
       return;
     }
-    // Arm only the finished garment raster. The active tab can still be SVG
-    // on this render, before the workspace switches to the final HD preview.
-    if (wasProcessingRef.current && canRevealResult) {
-      setResultLightUrl(proxyUpscaled || proxyGenerated);
-    }
     if (!activeUrl) return;
+
+    // A saved raster can be ready even when SVG needs a retry. Only light
+    // the new image, never a previous result after an SVG-only retry.
+    const before = previousRastersRef.current;
+    previousRastersRef.current = null;
+    if (before && finishedRaster && !reduceTraceMotion && !before.includes(finishedRaster)) {
+      setResultLightUrl(finishedRaster);
+    }
 
     const previousUrl = previousActiveUrlRef.current;
     previousActiveUrlRef.current = activeUrl;
     if (previousUrl !== activeUrl) setFailedPreviewUrl(null);
 
-    const shouldReveal = wasProcessingRef.current || (previousUrl && previousUrl !== activeUrl);
-    wasProcessingRef.current = false;
+    const shouldReveal = before !== null || (previousUrl && previousUrl !== activeUrl);
 
     if (!shouldReveal) return;
 
@@ -678,7 +681,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     previewTransitionStartedRef.current = performance.now();
     setCompletionRevealKey(transitionKey);
     setPreviewTransitionPhase("loading");
-  }, [activeUrl, activeTab, canRevealResult, isGarmentWorkspace, proxyGenerated, proxyOriginal, proxyUpscaled, traceState]);
+  }, [activeUrl, activeTab, finishedRaster, isGarmentWorkspace, proxyGenerated, proxyOriginal, proxyUpscaled, reduceTraceMotion, traceState]);
 
   useEffect(() => () => {
     clearTimeout(previewTransitionTimerRef.current);
@@ -968,7 +971,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                     <OutputRaster
                       key={activeUrl}
                       showLoader={!completionRevealKey}
-                      onRevealEnd={canRevealResult && resultLightUrl === activeUrl && previewTransitionPhase !== "loading" ? finishResultLight : undefined}
+                      onRevealEnd={!reduceTraceMotion && resultLightUrl === activeUrl && previewTransitionPhase !== "loading" ? finishResultLight : undefined}
                       magnify={isGarmentWorkspace && activeTab === "upscaled"}
                       proxyUrl={activeUrl}
                       directUrl={activeTab === "generated" ? project?.generated_image_url : project?.upscaled_image_url}

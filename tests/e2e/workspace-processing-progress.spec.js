@@ -4,7 +4,7 @@ import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 const source = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><path fill="#404a52" d="M0 0h600v800H0z"/><path fill="#ddd" d="M0 500L600 200v160L0 660z"/><circle fill="#FFD700" cx="180" cy="160" r="85"/><circle fill="#FFD700" cx="410" cy="640" r="85"/></svg>';
 
-test("garment progress waits for actual stage results and shows elapsed time", async ({ page }) => {
+async function setupGarment(page) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
@@ -29,6 +29,59 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/svg+xml", body: source }));
   await page.route("**/progress.test/**", route => route.fulfill({ contentType: "image/svg+xml", body: source }));
   await page.route("**/crop-guide-*.mp4", route => route.fulfill({ status: 204, body: "" }));
+}
+
+async function openGarment(page) {
+  await page.goto("/workspace/progress-test");
+  await expect(page.getByRole("button", { name: "Refine design", exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue to crop', exact: true }).click();
+  await page.getByRole("button", { name: "Close crop modal" }).click();
+  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
+}
+
+test("a new HD garment gets its rainbow reveal even when SVG needs a retry", async ({ page }) => {
+  await setupGarment(page);
+  await page.route("**/api/trace", route => {
+    const step = route.request().postDataJSON().step;
+    return route.fulfill({ json: { persisted: true, fileUrl: `https://progress.test/step-${step}.svg`, mimeType: "image/png" } });
+  });
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  await page.route("**/api/trace-step3", async route => {
+    await pending;
+    await route.fulfill({ status: 503, json: { error: "Vector service unavailable", retryable: true } });
+  });
+  await openGarment(page);
+  await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
+  await expect(page.getByLabel("Vector SVG progress")).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
+  finish();
+  await expect(page.getByRole("button", { name: /Retry SVG/ })).toBeVisible();
+  const output = page.getByRole("img", { name: "Output", exact: true });
+  await expect(output).toHaveAttribute("src", /step-2\.svg$/);
+  await expect(output).toHaveCSS("opacity", "1");
+  const glow = page.locator('.workspace-output-raster canvas[class*="layerGlow"]');
+  await page.clock.runFor(350);
+  await expect(glow).toHaveAttribute("height", "768");
+  await page.clock.runFor(400);
+  expect(await glow.evaluate(el => Number(el.style.opacity))).toBeGreaterThan(.5);
+  await page.clock.runFor(1200);
+  await expect(glow).toHaveCount(0);
+  const vector = page.getByRole("button", { name: "3. VECTOR SVG", exact: true });
+  await expect(vector).not.toHaveAttribute("aria-description", "Complete");
+
+  // A later SVG-only retry reuses the HD image and must not replay its glow.
+  await page.route("**/api/trace-step3", route => route.fulfill({ json: { svg_url: "https://progress.test/final.svg" } }));
+  await page.getByRole("button", { name: /Retry SVG/ }).click();
+  await expect(vector).toHaveAttribute("aria-description", "Complete");
+  await expect(output).toHaveCSS("opacity", "1");
+  await page.clock.runFor(650);
+  await expect(page.getByRole("status", { name: "Preparing preview" })).toHaveCount(0);
+  await expect(glow).toHaveCount(0);
+});
+
+test("garment progress waits for actual stage results and shows elapsed time", async ({ page }) => {
+  await setupGarment(page);
   const releases = [];
   const stages = [0, 1, 2].map(index => new Promise(resolve => { releases[index] = resolve; }));
   await page.route("**/api/trace", async route => {
@@ -41,11 +94,7 @@ test("garment progress waits for actual stage results and shows elapsed time", a
     await stages[2];
     await route.fulfill({ json: { svg_url: "https://progress.test/final.svg" } });
   });
-  await page.goto("/workspace/progress-test");
-  await expect(page.getByRole("button", { name: "Refine design", exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Continue to crop', exact: true }).click();
-  await page.getByRole("button", { name: "Close crop modal" }).click();
-  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
+  await openGarment(page);
   await expect(page.getByLabel("Maya, your garment panel agent")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download all (ZIP)" })).toBeVisible();
   const beforeTracing = page.getByRole("complementary", { name: "Before tracing" });
