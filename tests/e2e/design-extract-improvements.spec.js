@@ -377,8 +377,10 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   const sidebar = page.locator('.garment-settings-dock[aria-label="AI Trace Settings"]');
   await expect(sidebar).not.toHaveAttribute("data-retracted", "true");
   await expect(page.getByLabel("Front Flat Extract progress")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Completed steps" })).toBeEmpty();
   await expect(sidebar).toHaveAttribute("data-retracted", "true");
   await expect(page.getByLabel("Back Flat Extract progress")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Completed steps" })).toHaveText("Front");
   await expect(sidebar.getByRole("link", { name: "Download front" })).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   const backDownload = sidebar.getByRole("link", { name: "Download back" });
@@ -459,11 +461,15 @@ test("paired workspace shows automatic HD and SVG progress without a resume clic
     ] } });
   });
   await page.goto("/garment-pair/automatic-finishing");
+  const checks = page.getByRole("group", { name: "Completed steps" });
   const dock = page.locator(".garment-settings-dock");
   await expect(page.getByLabel("HD Upscale progress")).toBeVisible();
+  await expect(checks).toHaveText("Extracted");
   await expect(dock).toHaveAttribute("data-retracted", "true");
-  await expect(page.getByLabel("HD Upscale progress").locator("svg:has(linearGradient) path").first()).toHaveCSS("fill", /url\(/);
+  // The shared tracing overlay paints the gradient on the emblem's outline.
+  await expect(page.getByLabel("HD Upscale progress").locator("svg:has(linearGradient) path").first()).toHaveCSS("stroke", /url\(/);
   await expect(page.getByLabel("Vector SVG progress")).toBeVisible();
+  await expect(checks.locator("span")).toHaveText(["Extracted", "Upscaled"]);
   await expect(dock).toHaveAttribute("data-retracted", "true");
   await expect(page.getByRole("button", { name: "Export as SVG" })).toBeEnabled();
   await expect(dock).not.toHaveAttribute("data-retracted", "true");
@@ -1239,6 +1245,7 @@ test('selected layer conversion inserts SVG and exports editable PSD shapes',asy
     await route.fulfill({json:{project,layerId:'svg-element'}});
   });
   await page.goto('/design-extract/improvements');
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   await page.getByRole('button',{name:'Select Artwork',exact:true}).click();
   const inspector=page.getByRole('complementary',{name:'Layer properties'});
   await inspector.getByRole('button',{name:'Convert to SVG',exact:true}).click();
@@ -1246,7 +1253,12 @@ test('selected layer conversion inserts SVG and exports editable PSD shapes',asy
   const progress=page.getByRole('region',{name:'SVG conversion progress',exact:true});await expect(progress).toBeVisible();
   const label=progress.getByRole('status');await expect(label).toHaveText('Generating SVG…');await expect(label).toHaveCSS('position','static');
   const shimmer=await label.evaluate(el=>getComputedStyle(el).backgroundPosition);await expect.poll(()=>label.evaluate(el=>getComputedStyle(el).backgroundPosition)).not.toBe(shimmer);
-  const sweep=progress.locator('[class*="artworkSweep"]');const initial=await sweep.evaluate(el=>getComputedStyle(el).transform);await expect.poll(()=>sweep.evaluate(el=>getComputedStyle(el).transform)).not.toBe(initial);
+  const sweep = progress.locator('[class*="artworkSweep"]');
+  await expect(sweep).toHaveCSS("animation-name", /traceWipe/);
+  await expect(sweep).toHaveCSS("animation-duration", "4.4s");
+  expect(await sweep.evaluate(el => getComputedStyle(el, "::after").backgroundImage)).toContain("linear-gradient");
+  const initial = await sweep.evaluate(el => getComputedStyle(el).transform);
+  await expect.poll(() => sweep.evaluate(el => getComputedStyle(el).transform)).not.toBe(initial);
   finish();await expect(page.getByRole('button',{name:'Select Artwork · SVG',exact:true})).toBeVisible();await expect(progress).toHaveCount(0);
   await expect(inspector.getByRole('button',{name:'Download SVG',exact:true})).toBeEnabled();await expect(inspector.getByRole('button',{name:'Download SVG',exact:true}).locator('[data-premium-crown]')).toHaveCount(0);await expect(inspector.getByRole('button',{name:'Refine mask',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Select Artwork',exact:true})).toBeVisible();
@@ -1917,13 +1929,13 @@ test("slow opening stays in editor; animated default, reduced motion, and automa
       synced: rim.animationName === wipe.animationName && rim.animationDuration === wipe.animationDuration &&
         rim.animationTimingFunction === wipe.animationTimingFunction && rim.animationDirection === wipe.animationDirection,
       stationary: colours.animationName === "none" && colours.transform === "none",
-      wipe: wipe.animationName, direction: wipe.animationDirection,
+      wipe: wipe.animationName, direction: wipe.animationDirection, pass: wipe.animationDuration,
       inside: node.clientWidth === node.parentElement.clientWidth && node.clientHeight === node.parentElement.clientHeight,
     };
   });
   expect(lighting).toEqual({ beat: expect.stringContaining("traceHeartbeat"), duration: "4.8s", synced: true,
     stationary: true, wipe: expect.stringContaining("traceWipe"),
-    direction: "alternate", inside: true });
+    direction: "normal", pass: "4.4s", inside: true });
   const waves = glow.locator("[data-edge]");
   await expect(waves).toHaveCount(4);
   await waves.first().evaluate(async edge => {
@@ -1939,21 +1951,26 @@ test("slow opening stays in editor; animated default, reduced motion, and automa
     return front > back && back > 1;
   }).toBe(true);
   await expect(page.locator('[data-trace="source"] > rect')).toHaveCount(0);
-  const edgeErrors = await progress.locator('[class*="artworkSweep"]').evaluate(node => {
+  const sweep = await progress.locator('[class*="artworkSweep"]').evaluate(node => {
     const pass = node.getAnimations().find(animation => animation.animationName?.includes("traceWipe"));
     const duration = pass.effect.getTiming().duration;
     const start = pass.currentTime;
-    const gaps = [0, 1, 2].map(turn => {
-      pass.currentTime = turn * duration;
-      const frame = node.parentElement.getBoundingClientRect();
-      const beam = node.getBoundingClientRect();
-      const edge = turn === 1 ? frame.bottom : frame.top;
-      return Math.abs(beam.top + beam.height / 2 - edge);
+    const samples = [0, .25, .5, .75, .95, 1].map(fraction => {
+      pass.currentTime = fraction * duration;
+      const style = getComputedStyle(node);
+      const matrix = new DOMMatrix(style.transform);
+      return { y: matrix.f / node.offsetHeight + .5, tilt: matrix.b, opacity: Number(style.opacity) };
     });
     pass.currentTime = start;
-    return gaps;
+    return samples;
   });
-  expect(Math.max(...edgeErrors)).toBeLessThan(1);
+  expect(sweep.every(sample => sample.tilt === 0)).toBe(true);
+  expect(sweep[0].y).toBeLessThan(0);
+  expect(sweep[4].y).toBeGreaterThan(1);
+  expect(sweep.slice(1, 5).every((sample, i) => sample.y > sweep[i].y)).toBe(true);
+  expect(sweep[2].opacity).toBe(1);
+  expect([sweep[0].opacity, sweep[4].opacity, sweep[5].opacity]).toEqual([0, 0, 0]);
+  expect(sweep[5].y).toBeCloseTo(sweep[0].y);
   await expect(pens.first().locator("path")).toHaveCSS("fill", "rgb(255, 215, 0)");
   const transforms = () => progress.locator('[class*="artworkSweep"]').evaluate(element => getComputedStyle(element).transform);
   const first = await transforms();

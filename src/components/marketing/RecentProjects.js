@@ -60,7 +60,34 @@ const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const expiryDetails = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 function revealProjectMenu(menu) {
-  menu?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  if (!menu) return;
+  // The menu belongs to the card for keyboard navigation, but must never
+  // extend the scrollable area or move the grid to bring itself into view.
+  const trigger = menu.previousElementSibling;
+  const region = trigger.closest("dialog, [data-project-scroll]");
+  const bounds = region.getBoundingClientRect();
+  const anchor = trigger.getBoundingClientRect();
+  const viewport = document.documentElement;
+  const inset = 12;
+  const gap = 6;
+  const regionLeft = bounds.left + region.clientLeft;
+  const left = Math.max(inset, regionLeft);
+  const right = Math.min(viewport.clientWidth - inset, regionLeft + region.clientWidth);
+  const width = Math.min(PROJECT_MENU_WIDTH, right - left);
+  const start = anchor.left + width <= right ? anchor.left : anchor.right - width;
+  menu.style.width = `${width}px`;
+  menu.style.left = `${Math.max(left, Math.min(start, right - width))}px`;
+  menu.showPopover?.();
+
+  const inDialog = region.tagName === "DIALOG";
+  const top = inDialog ? Math.max(0, bounds.top) : 0;
+  const bottom = inDialog ? Math.min(viewport.clientHeight, bounds.bottom) : viewport.clientHeight;
+  const below = bottom - anchor.bottom - gap - inset;
+  const above = anchor.top - top - gap - inset;
+  const flip = menu.offsetHeight > below && above > below;
+  menu.style.top = flip ? "auto" : `${anchor.bottom + gap}px`;
+  menu.style.bottom = flip ? `${viewport.clientHeight - anchor.top + gap}px` : "auto";
+  menu.style.setProperty("--menu-room", `${flip ? above : below}px`);
 }
 
 export function getExpiry(project) {
@@ -274,7 +301,6 @@ export default function RecentProjects({
   const preview = previewId && recentProjects.find(item => item.id === previewId);
   const [expanded, setExpanded] = useState(Boolean(returnPosition?.inDialog));
   const restoredPosition = useRef(false);
-  const [menuPosition, setMenuPosition] = useState(null);
   const [copyFeedback, setCopyFeedback] = useState(null);
   const [moveFailure, setMoveFailure] = useState(null);
   const [moveMessage, setMoveMessage] = useState("");
@@ -329,13 +355,19 @@ export default function RecentProjects({
       if (!event.target.closest?.(`.${styles.projectMenu}`)) setOpenMenuId(null);
     }
     document.addEventListener("pointerdown", closeOnOutsideClick);
-    const closeOnResize = () => setOpenMenuId(null);
-    window.addEventListener("resize", closeOnResize);
+    const region = expanded ? projectsDialog.current : scrollContainer.current;
+    const close = () => setOpenMenuId(null);
+    function closeOnScroll(event) {
+      if (event.target.contains?.(region)) close();
+    }
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", closeOnScroll, true);
     return () => {
       document.removeEventListener("pointerdown", closeOnOutsideClick);
-      window.removeEventListener("resize", closeOnResize);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", closeOnScroll, true);
     };
-  }, [openMenuId, setOpenMenuId]);
+  }, [openMenuId, setOpenMenuId, expanded, scrollContainer]);
   const incomplete = projectListErrors.length > 0;
   const knownEmpty = activeFolder ? !activeFolder.projectIds.length
     : filter === "favorites" ? !favoriteIds.length
@@ -387,19 +419,11 @@ export default function RecentProjects({
     setPreviewId(project.id);
   }
 
-  function toggleProjectMenu(event, projectId) {
+  function toggleProjectMenu(projectId) {
     if (openMenuId === projectId) {
       setOpenMenuId(null);
       return;
     }
-    const trigger = event.currentTarget;
-    const { left } = trigger.getBoundingClientRect();
-    const dialog = trigger.closest("dialog");
-    const regionStart = dialog ? dialog.getBoundingClientRect().left + dialog.clientLeft : 0;
-    const regionWidth = dialog?.clientWidth ?? document.documentElement.clientWidth;
-    const width = Math.min(PROJECT_MENU_WIDTH, regionWidth - 24);
-    const start = Math.min(Math.max(left, regionStart + 12), regionStart + regionWidth - width - 12);
-    setMenuPosition({ width, left: start - left });
     setCopyFeedback(null);
     setOpenMenuId(projectId);
   }
@@ -566,14 +590,14 @@ export default function RecentProjects({
                       event.preventDefault();
                       event.stopPropagation();
                       setOpenMenuId(null);
-                      event.currentTarget.firstElementChild.focus();
+                      event.currentTarget.firstElementChild.focus({ preventScroll: true });
                     }}>
                     <button className={`dots-btn ${styles.menuTrigger}`} type="button"
                       aria-label="Project actions" aria-describedby={nameId} aria-expanded={menuOpen}
-                      onClick={event => toggleProjectMenu(event, project.id)}>
+                      onClick={() => toggleProjectMenu(project.id)}>
                       <DotsThreeVerticalIcon size={17} weight="bold" aria-hidden="true" />
                     </button>
-                    {menuOpen && <div className={styles.menu} style={menuPosition} data-home-native-scroll
+                    {menuOpen && <div className={styles.menu} popover="manual" data-home-native-scroll
                       ref={revealProjectMenu}>
                       <div className={styles.projectMenuHeader}>
                         {filter !== "trash" && <button className={styles.menuPreview} type="button"

@@ -88,12 +88,22 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   expect((await request).postDataJSON()).toMatchObject({ step: 1, resolution: "4K" });
   const trace = page.locator('[data-trace="source"]');
   const active = page.locator('section[aria-label$=" progress"] h2[role="status"]');
+  const checks = page.getByRole("group", { name: "Completed steps" });
   const bar = page.getByRole("progressbar");
   await expect(active).toHaveText("Flat Extract");
   await expect(page.getByRole("list", { name: "Trace progress" })).toHaveCount(0);
   await expect(page.getByText(/Stage \d+ of \d+/)).toHaveCount(0);
   // System reduced motion must not silently disable the workspace preview.
   await expect(page.locator("[data-trace-glow]")).toBeVisible();
+  const sweep = page.locator('[class*="artworkSweep"]');
+  await expect(sweep).toHaveCSS("animation-name", /traceWipe/);
+  await expect(sweep).toHaveCSS("animation-duration", "4.4s");
+  await expect(sweep).toHaveCSS("animation-direction", "normal");
+  await expect(sweep).toHaveCSS("animation-iteration-count", "infinite");
+  expect(await sweep.evaluate(node => {
+    const matrix = new DOMMatrix(getComputedStyle(node).transform);
+    return [matrix.b, matrix.c, matrix.e];
+  })).toEqual([0, 0, 0]);
   await expect(trace.locator("[data-pen][transform]")).toHaveCount(3);
   await expect(trace.locator("[data-line][d]")).toHaveCount(3);
   const positions = () => trace.locator("[data-pen]").evaluateAll(pens => pens.map(pen => pen.getAttribute("transform")));
@@ -107,6 +117,7 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
   const reduce = page.getByRole("checkbox", { name: /Reduced Motion/ });
   await reduce.check();
+  await expect(sweep).toHaveCSS("animation-name", "none");
   await expect(page.locator("[data-trace-glow]")).toHaveCount(0);
   await expect(trace.locator("[data-pen][transform]")).toHaveCount(0);
   await reduce.uncheck();
@@ -115,11 +126,15 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.clock.fastForward(300000);
   await expect(active).toHaveText("Flat Extract");
+  await expect(checks).toBeEmpty();
   releases[0]();
   await expect(active).toHaveText("HD Upscale");
+  await expect(checks).toHaveText("Extracted");
   await expect(trace).toBeVisible();
   releases[1]();
   await expect(active).toHaveText("Vector SVG");
+  // Native-size recovery didn't actually upscale the artwork.
+  await expect(checks).toHaveText("Extracted");
   await expect(trace).toBeVisible();
   const vectorTab = page.getByRole("button", { name: "3. VECTOR SVG", exact: true });
   const hdTab = page.getByRole("button", { name: "2. NATIVE SIZE", exact: true });
@@ -127,15 +142,35 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await expect(bar).not.toHaveAttribute("aria-valuenow");
   await page.clock.fastForward(300000);
   await expect(active).toHaveText("Vector SVG");
+  const resultLight = page.locator('.workspace-output-raster canvas[class*="layerGlow"]');
+  await expect(resultLight).toHaveCount(0);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
   releases[2]();
   await expect(trace).toHaveCount(0);
   await expect(bar).toHaveCount(0);
   await expect(hdTab).toHaveAttribute("aria-pressed", "true");
+  await expect(hdTab).not.toHaveAttribute("aria-description", "Complete");
+  await expect(vectorTab).toHaveAttribute("aria-description", "Complete");
   await expect(page.getByRole("img", { name: "Output", exact: true })).toHaveAttribute("src", /step-1\.svg$/);
+  await expect(page.getByRole("img", { name: "Output", exact: true })).toHaveCSS("opacity", "1");
+  await page.clock.runFor(350);
+  await expect(resultLight).toHaveAttribute("height", "768");
+  await page.clock.runFor(320);
+  await expect(resultLight).toBeVisible();
+  expect(await resultLight.evaluate(canvas => {
+    const ctx = canvas.getContext("2d");
+    const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
+    return Number(canvas.style.opacity) > .5 && alpha(1, 1) > alpha(canvas.width / 2, canvas.height / 2);
+  })).toBe(true);
+  await page.clock.runFor(900);
+  await expect(resultLight).toHaveCount(0);
+  await page.clock.resume();
   await expect(page.getByRole("button", { name: "Close comparison", exact: true })).toHaveCount(0);
   await vectorTab.click();
   await expect(vectorTab).toHaveAttribute("aria-pressed", "true");
   await hdTab.click();
+  await expect(page.getByRole("status", { name: "Preparing preview" })).toHaveCount(0);
+  await expect(resultLight).toHaveCount(0);
   for (const name of ["Export as SVG", "Export as PSD", "Download all (ZIP)"]) {
     await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
   }

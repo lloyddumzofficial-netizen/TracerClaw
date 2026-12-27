@@ -10,7 +10,7 @@ import { ArtworkProgressOverlay } from "@/features/design-extract/ExtractionProg
 import useElapsedTime, { formatElapsedTime } from "@/hooks/useElapsedTime";
 import styles from "./WorkspaceProcessingLoader.module.css";
 
-function GarmentProgress({ previewUrl, label, detail, scannerSize, elapsed, reducedMotion }) {
+function GarmentProgress({ previewUrl, label, detail, scannerSize, elapsed, reducedMotion, completedSteps }) {
   const frame = useRef(null);
   // Like Design Extract, use the workspace preference for the tracing preview.
   const motion = !reducedMotion;
@@ -27,7 +27,16 @@ function GarmentProgress({ previewUrl, label, detail, scannerSize, elapsed, redu
         {motion && previewUrl && <SourceGlow />}
         {previewUrl && <img src={previewUrl} alt="" referrerPolicy="no-referrer" decoding="async" draggable={false} />}
         <ExtractionTrace key={motion ? "tracing" : "still"} source />
-        <ArtworkProgressOverlay title={label} detail={detail} elapsed={elapsed} label={`${label} progress`} outline reducedMotion={!motion} />
+        <ArtworkProgressOverlay title={label} detail={detail} elapsed={elapsed} label={`${label} progress`} outline reducedMotion={!motion}>
+          <div className={styles.completedSteps} role="group" aria-label="Completed steps" aria-live="polite">
+            {completedSteps.map(step => (
+              <span key={step}>
+                <CheckCircle2 size={16} weight="duotone" aria-hidden="true" />
+                {step}
+              </span>
+            ))}
+          </div>
+        </ArtworkProgressOverlay>
       </div>
     </div>
   );
@@ -40,13 +49,14 @@ export default function WorkspaceProcessingLoader({
   stageIndex = 0,
   stageCount = 3,
   stageLabels = [],
+  completedSteps = [],
   className = "",
   scannerSize,
   reducedMotion = false,
 }) {
   const elapsed = useElapsedTime(true, scannerSize ? previewUrl : stageIndex);
   if (scannerSize) {
-    return <GarmentProgress {...{ previewUrl, label, detail, scannerSize, elapsed, reducedMotion }} />;
+    return <GarmentProgress {...{ previewUrl, label, detail, scannerSize, elapsed, reducedMotion, completedSteps }} />;
   }
 
   const stage = "Stage " + (stageIndex + 1) + " of " + stageCount;

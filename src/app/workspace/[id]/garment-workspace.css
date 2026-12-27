@@ -1165,6 +1165,12 @@
   border-radius: 50%; color: #929591; font-size: 9px; line-height: 1; font-variant-numeric: tabular-nums;
 }
 .workspace-refined-chrome .is-active .workspace-step-number { color: #111315; background: #F4F4F1; border-color: #F4F4F1; }
+.workspace-refined-chrome { --garment-check: #69DC9D; }
+.workspace-refined-chrome .garment-stage-tab .workspace-step-number[data-complete] {
+  color: var(--garment-check);
+  background: transparent;
+  border: 0;
+}
 .garment-workspace-ui .workspace-refined-chrome .garment-canvas-label {
   top: 14px !important; left: 14px !important; padding: 5px 8px;
   border: 2px solid #333333; border-radius: 5px; background: #111315;

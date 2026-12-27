@@ -636,6 +636,40 @@ test('dashboard project cards wrap and can be scrolled to on desktop and mobile'
   }
 });
 
+test('rightmost project actions leave cards and scroll bounds unchanged', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 960 });
+  const library = page.locator('[data-project-scroll]');
+  const checkMenu = async (region, card) => {
+    const trigger = card.getByRole('button', { name: 'Project actions' });
+    await trigger.scrollIntoViewIfNeeded();
+    const geometry = () => region.evaluate(node => ({
+      scroll: [node.scrollLeft, node.scrollTop, node.scrollWidth, node.scrollHeight, window.scrollX, window.scrollY],
+      cards: Array.from(node.querySelectorAll('.recent-card'), el => el.getBoundingClientRect().toJSON()),
+    }));
+    const before = await geometry();
+    await trigger.click();
+    const menu = card.getByRole('button', { name: 'Copy link' }).locator('..');
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    expect(await geometry()).toEqual(before);
+    expect(await region.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    const bounds = await region.boundingBox();
+    const box = await menu.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(await geometry()).toEqual(before);
+  };
+  const cards = library.locator('.recent-card');
+  await checkMenu(library, cards.nth(5));
+  await checkMenu(library, cards.last());
+  await page.getByRole('button', { name: 'List view' }).click();
+  await checkMenu(library, cards.last());
+  await page.getByRole('button', { name: 'View all projects', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'All Projects' });
+  await checkMenu(dialog, dialog.locator('.recent-card').last());
+});
+
 test('dashboard actions stay reachable on narrow and short screens', async ({ page, context }) => {
   const shortcuts = page.getByRole('group', { name: 'Dashboard shortcuts' });
   const logout = shortcuts.getByRole('button', { name: 'Log out' });
@@ -660,10 +694,13 @@ test('dashboard actions stay reachable on narrow and short screens', async ({ pa
     const action = card.getByRole('button', { name: 'Rename', exact: true });
     await expect(action).toBeVisible();
     const box = await action.locator('..').boundingBox();
-    const cardBox = await card.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(11);
     expect(box.x + box.width).toBeLessThanOrEqual(width - 11);
-    expect(box.y).toBeGreaterThan(cardBox.y + cardBox.height);
+    await expect(action.locator('..')).toBeInViewport({ ratio: 1 });
+    const below = triggerBox.y + triggerBox.height + 6;
+    const expectedTop = below + box.height <= 720 - 12 ? below : triggerBox.y - 6 - box.height;
+    expect(box.y).toBeCloseTo(expectedTop, 0);
+    expect(await trigger.boundingBox()).toEqual(triggerBox);
     await trigger.focus();
     await page.keyboard.press('Escape');
     await expect(action).toBeHidden();
@@ -678,7 +715,8 @@ test('dashboard actions stay reachable on narrow and short screens', async ({ pa
   const dialogBox = await dialog.boundingBox();
   expect(menuBox.x).toBeGreaterThan(dialogBox.x);
   expect(menuBox.x + menuBox.width).toBeLessThan(dialogBox.x + dialogBox.width);
-  expect(menuBox.y).toBeGreaterThan((await modalCard.boundingBox()).y + (await modalCard.boundingBox()).height);
+  expect(menuBox.y).toBeGreaterThan(dialogBox.y);
+  expect(menuBox.y + menuBox.height).toBeLessThan(dialogBox.y + dialogBox.height);
 });
 
 test('hover and press give feedback with steady card geometry and visible keyboard focus', async ({ page }) => {
@@ -1052,6 +1090,8 @@ test('dashboard favorites survive reload and can be removed from the Favorites t
 });
 
 test('project actions copy the workspace URL and toggle Favorites', async ({ page }) => {
+  // Leave room to open below the first card without scrolling the library.
+  await page.setViewportSize({ width: 1440, height: 960 });
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
       writeText: async value => { sessionStorage.setItem('copied-project-url', value); },

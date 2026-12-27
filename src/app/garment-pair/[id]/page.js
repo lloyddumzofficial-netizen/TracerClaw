@@ -84,6 +84,8 @@ export default function GarmentPairResults() {
     };
   }, [id, isProcessing]);
   const current = sides.find(side => side.side === selected) || processing || sides.find(side => side.finishStage) || sides[0];
+  const extractedSide = sides.find(side => side.side !== current?.side && side.status === "completed" &&
+    side.project?.generated_image_url && side.project.generated_image_url !== "REFUNDED");
   const showCompletedWorkspace = current?.status === "completed" && Boolean(current.projectId);
   useProjectOpeningReady(Boolean(error || current) && !showCompletedWorkspace);
   const retractSidebar = Boolean(processing && processing === current && sidebarPhase !== "open" && !showDuringExtraction);
@@ -190,6 +192,7 @@ export default function GarmentPairResults() {
         {current?.project ? <SplitViewCanvas key={current.projectId} project={current.project}
           traceState={processing === current && sidebarPhase === "retracted" ? "step1" : "idle"}
           flatExtractLabel={current.side === "front" ? "Front Flat Extract" : "Back Flat Extract"}
+          extractedSide={extractedSide?.side}
           nodeErrors={failedSide ? { step1: failureMessage } : undefined}
           failureActions={failureActions} />
           : <div className="empty-state"><h3>{status}</h3>{failureActions}</div>}

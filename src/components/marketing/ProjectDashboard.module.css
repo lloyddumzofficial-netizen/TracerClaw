@@ -1042,12 +1042,15 @@
   box-shadow: 0 8px 20px rgb(11 11 11 / 55%);
 }
 .menu {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
   display: grid;
-  max-height: min(340px, 60dvh);
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(340px, 60dvh, var(--menu-room, 100dvh));
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .projectMenuHeader {
   display: grid;

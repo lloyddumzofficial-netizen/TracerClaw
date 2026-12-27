@@ -69,14 +69,14 @@ function cameraFor(board) {
 
 // Build just the active layer's inner rim. No pixel reads, including on
 // display-only storage URLs. The original image is never filtered or edited.
-function layerLight(canvas, image, svg, ink, whiteMatte) {
+export function layerLight(canvas, image, svg, ink, whiteMatte) {
   if (!canvas || !image.naturalWidth) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const scale = 768 / Math.max(image.naturalWidth, image.naturalHeight);
   const w = canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
   const h = canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const outline = svg.querySelector("[data-completed]").getAttribute("d");
+  const outline = svg?.querySelector("[data-completed]")?.getAttribute("d");
   if (whiteMatte && outline) {
     ctx.scale(w / image.naturalWidth, h / image.naturalHeight);
     ctx.fill(new Path2D(outline), "evenodd");

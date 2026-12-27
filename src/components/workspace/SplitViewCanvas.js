@@ -1,10 +1,12 @@
 "use client";
 
 import { memo, useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
-import { WarningCircleIcon as AlertCircle, SparkleIcon as Sparkles } from "@/components/icons";
+import { CheckCircleIcon, WarningCircleIcon as AlertCircle, SparkleIcon as Sparkles } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import WorkspaceLoadingIndicator from "@/components/shared/WorkspaceLoadingIndicator";
 import WorkspaceProcessingLoader from "./WorkspaceProcessingLoader";
+import { layerLight } from "@/features/design-extract/traceSequence";
+import traceStyles from "@/features/design-extract/designExtract.module.css";
 import { isGarmentProject } from "@/lib/artworkEdits";
 import { GARMENT_MODERATION_PAUSED } from "@/lib/traceProviderErrors";
 import {
@@ -69,11 +71,29 @@ function WorkspaceOutputLoader({ label = "Loading preview" }) {
   );
 }
 
-function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader }) {
+function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader, onRevealEnd }) {
   const [attempt, setAttempt] = useState(0);
   const [retry, setRetry] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
   const lensRef = useRef(null);
+  const imageRef = useRef(null);
+  const lightRef = useRef(null);
+
+  useEffect(() => {
+    if (!onRevealEnd || !isLoaded) return;
+    const paint = layerLight(lightRef.current, imageRef.current);
+    if (!paint) return onRevealEnd();
+    let frame;
+    const start = performance.now();
+    const reveal = now => {
+      const t = Math.min(1, Math.max(0, (now - start) / 900));
+      paint(t);
+      if (t < 1) frame = requestAnimationFrame(reveal);
+      else onRevealEnd();
+    };
+    frame = requestAnimationFrame(reveal);
+    return () => cancelAnimationFrame(frame);
+  }, [isLoaded, onRevealEnd]);
   const hideLens = () => {
     if (lensRef.current) lensRef.current.hidden = true;
   };
@@ -124,6 +144,7 @@ function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader }) {
     <div className="workspace-output-raster">
       {showLoader && !isLoaded && <WorkspaceOutputLoader />}
       <img
+        ref={imageRef}
         src={src}
         draggable={false}
         alt="Output"
@@ -148,6 +169,7 @@ function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader }) {
         onWheel={hideLens}
         style={{ opacity: isLoaded ? 1 : 0, cursor: magnify && isLoaded ? "zoom-in" : undefined }}
       />
+      {onRevealEnd && isLoaded && <canvas ref={lightRef} className={traceStyles.layerGlow} style={{ objectFit: "contain" }} aria-hidden="true" />}
       {magnify && isLoaded && <canvas ref={lensRef} className="workspace-detail-lens" width={DETAIL_LENS_SIZE * 2} height={DETAIL_LENS_SIZE * 2} style={{ width: DETAIL_LENS_SIZE, height: DETAIL_LENS_SIZE }} hidden aria-hidden="true" />}
     </div>
   );
@@ -162,6 +184,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   failureActions,
   commandBar,
   flatExtractLabel = "Flat Extract",
+  extractedSide,
 }) {
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isGarmentWorkspace = isGarmentProject(project);
@@ -169,6 +192,15 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   const retained = Boolean(project?.upscaled_image_url && project.upscaled_image_url === project.generated_image_url);
   const rasterStage = retained ? "Native size" : "HD Upscale";
   const stageLabels = [firstStage, rasterStage, "Vector SVG"];
+  // Never count a previous run's files ahead of the current step, or a
+  // native-size fallback as an upscale. The SVG is saved as the loader closes.
+  const stageIndex = { step1: 0, step2: 1, step3: 2, idle: 3 }[traceState] ?? 0;
+  const completed = [
+    project?.generated_image_url,
+    !retained && project?.upscaled_image_url,
+    project?.svg_url,
+  ].map((url, i) => isGarmentWorkspace && i < stageIndex && Boolean(url && url !== "REFUNDED"));
+  const canRevealResult = completed[2] && !reduceTraceMotion && !Object.values(nodeErrors ?? {}).some(Boolean);
   const [activeTab, setActiveTab] = useState("generated");
   const [zoomLevel, setZoomLevel] = useState(1);
   const [canvasViewport, setCanvasViewport] = useState({ width: 0, height: 0 });
@@ -207,6 +239,8 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   const [failedPreviewUrl, setFailedPreviewUrl] = useState(null);
   const [previewRetry, setPreviewRetry] = useState(0);
   const wasProcessingRef = useRef(false);
+  const [resultLightUrl, setResultLightUrl] = useState(null);
+  const finishResultLight = useCallback(() => setResultLightUrl(null), []);
   const [completionRevealKey, setCompletionRevealKey] = useState("");
   const [previewTransitionPhase, setPreviewTransitionPhase] = useState("idle");
   const previewTransitionKeyRef = useRef("");
@@ -617,7 +651,13 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   useLayoutEffect(() => {
     if (traceState !== "idle") {
       wasProcessingRef.current = true;
+      setResultLightUrl(null);
       return;
+    }
+    // Arm only the finished garment raster. The active tab can still be SVG
+    // on this render, before the workspace switches to the final HD preview.
+    if (wasProcessingRef.current && canRevealResult) {
+      setResultLightUrl(proxyUpscaled || proxyGenerated);
     }
     if (!activeUrl) return;
 
@@ -638,7 +678,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     previewTransitionStartedRef.current = performance.now();
     setCompletionRevealKey(transitionKey);
     setPreviewTransitionPhase("loading");
-  }, [activeUrl, activeTab, isGarmentWorkspace, proxyOriginal, traceState]);
+  }, [activeUrl, activeTab, canRevealResult, isGarmentWorkspace, proxyGenerated, proxyOriginal, proxyUpscaled, traceState]);
 
   useEffect(() => () => {
     clearTimeout(previewTransitionTimerRef.current);
@@ -694,14 +734,18 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
         : traceState === "step2"
           ? { label: "HD Upscale", detail: "Preparing artwork for vectorization" }
           : { label: "Vector SVG", detail: "Building clean, production-ready paths" };
-      const layerState = traceState === "step1" ? 0 : traceState === "step2" ? 1 : 2;
+      const completedSteps = [];
+      if (stageIndex === 0 && extractedSide) completedSteps.push(extractedSide === "front" ? "Front" : "Back");
+      if (completed[0]) completedSteps.push("Extracted");
+      if (completed[1]) completedSteps.push("Upscaled");
       return (
         <WorkspaceProcessingLoader
           key={isGarmentWorkspace ? proxyOriginal : traceState}
           previewUrl={proxyOriginal}
           label={stepMeta.label}
           detail={stepMeta.detail}
-          stageIndex={layerState}
+          stageIndex={stageIndex}
+          completedSteps={completedSteps}
           stageLabels={stageLabels}
           scannerSize={isGarmentWorkspace ? scannerSize : undefined}
           reducedMotion={reduceTraceMotion}
@@ -830,12 +874,18 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
             <button
               key={tab.id}
               className={`garment-stage-tab${activeTab === tab.id ? " is-active" : ""}${tab.hasContent ? " has-content" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                if (tab.id !== activeTab) finishResultLight();
+                setActiveTab(tab.id);
+              }}
               type="button"
               aria-pressed={activeTab === tab.id}
               aria-label={`${i + 1}. ${tab.label.toUpperCase()}`}
+              aria-description={completed[i] ? "Complete" : undefined}
             >
-              <span className="workspace-step-number" aria-hidden="true">{i + 1}</span>
+              <span className="workspace-step-number" aria-hidden="true" data-complete={completed[i] || undefined}>
+                {completed[i] ? <CheckCircleIcon size={18} weight="duotone" /> : i + 1}
+              </span>
               <span>{tab.label}</span>
             </button>
           ))}
@@ -918,6 +968,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                     <OutputRaster
                       key={activeUrl}
                       showLoader={!completionRevealKey}
+                      onRevealEnd={canRevealResult && resultLightUrl === activeUrl && previewTransitionPhase !== "loading" ? finishResultLight : undefined}
                       magnify={isGarmentWorkspace && activeTab === "upscaled"}
                       proxyUrl={activeUrl}
                       directUrl={activeTab === "generated" ? project?.generated_image_url : project?.upscaled_image_url}

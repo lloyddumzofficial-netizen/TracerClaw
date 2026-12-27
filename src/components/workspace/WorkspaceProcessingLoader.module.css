@@ -24,6 +24,38 @@
 
 .scannerFrame > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
+.completedSteps {
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--unit));
+  color: #F4F4F1;
+  font-size: calc(11 * var(--unit));
+  font-weight: 600;
+  line-height: calc(20 * var(--unit));
+  white-space: nowrap;
+}
+
+.completedSteps > span {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4 * var(--unit));
+}
+
+.completedSteps svg {
+  width: calc(16 * var(--unit));
+  height: calc(16 * var(--unit));
+  color: var(--garment-check);
+}
+
+@container (width < 410px) {
+  .completedSteps {
+    position: absolute;
+    bottom: calc(40 * var(--unit));
+    left: calc(15 * var(--unit));
+  }
+}
+
 .indeterminate > i {
   width: 35% !important;
   animation: processingSweep 1.8s ease-in-out infinite !important;

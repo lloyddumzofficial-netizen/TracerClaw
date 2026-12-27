@@ -7,7 +7,7 @@
   },
   "scripts": {
     "prebuild": "npm run lint && npm run test && npm run migrations:check && npm run test:design-sql",
-    "dev": "node --max-http-header-size=65536 ./node_modules/next/dist/bin/next dev",
+    "dev": "npm exec --yes --prefer-offline --package=node@22.24.0 -- node --max-http-header-size=65536 ./node_modules/next/dist/bin/next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

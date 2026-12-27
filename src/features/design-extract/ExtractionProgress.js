@@ -21,7 +21,7 @@ export default function ExtractionProgress({ refinement = false, status, detail:
     label={operation?.label ?? (refinement ? "Design refinement progress" : "Design extraction progress")} />;
 }
 
-export function ArtworkProgressOverlay({ title, detail, elapsed, label, paused = false, compact = false, outline = false, filledMark = false, reducedMotion = false }) {
+export function ArtworkProgressOverlay({ title, detail, elapsed, label, paused = false, compact = false, outline = false, filledMark = false, reducedMotion = false, children }) {
   return <section className={styles.artworkProgress} data-paused={paused} data-compact={compact} data-outline={outline} aria-label={label}>
     <span className={styles.artworkSweep} aria-hidden="true" />
     <div className={styles.artworkProgressBody}>
@@ -29,6 +29,7 @@ export function ArtworkProgressOverlay({ title, detail, elapsed, label, paused =
       <h2 className={styles.generatingText} role="status" aria-live="polite">{title}</h2>
       {!compact && <p>{detail}</p>}
     </div>
+    {children}
     {!filledMark && <footer className={styles.artworkProgressFooter}>
       <span>{paused ? "Request preserved" : `${formatElapsedTime(elapsed)} elapsed`}</span>
       {!compact && <span>Original preserved</span>}
