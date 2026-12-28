@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import ThemedSelect from "@/components/icons/ThemedSelect";
 import { useState } from "react";
 import { SlidersHorizontalIcon as SlidersHorizontal, XIcon as X, LockKeyIcon as LockKeyhole, ArrowUpIcon as ArrowUp, ArrowDownIcon as ArrowDown, TrashIcon as Trash2, DownloadIcon as Download, PenNibIcon as PenTool, CircleNotchIcon as Loader2, ScanIcon as Scan, CheckCircleIcon as CheckCircle2, ScissorsIcon as Scissors } from "@/components/icons";
@@ -75,16 +76,18 @@ export default function LayerInspector({ refinement = false, layer, view, disabl
     <footer className={styles.layerDownloads}>
       {(raster || !svgReady) && <section aria-label="Layer actions">
         <h4>Layer tools</h4>
-        {raster && (finishAllowance || checkingFinishAllowance) && <div className={styles.finishAllowance} aria-live="polite">
-          {checkingFinishAllowance ? <p>Checking allowance…</p> : <>
-            <p>{finishAllowance.state === "unlocked" ? "Unlocked for this extraction" : finishAllowance.state === "held" ? "Unlock in progress" : <>Unlock both once <span>1 Claw</span></>}</p>
-            <div>
-              <span><span>Upscale</span> <strong>{finishAllowance.remaining.upscale}{finishAllowance.state === "locked" ? " included" : " left"}</strong></span>
-              <span><span>SVG</span> <strong>{finishAllowance.remaining.svg}{finishAllowance.state === "locked" ? " included" : " left"}</strong></span>
-            </div>
-          </>}
-        </div>}
         <div className={styles.layerToolGroup}>
+          {raster && (finishAllowance || checkingFinishAllowance) && <div className={styles.finishAllowance} aria-live="polite" aria-busy={checkingFinishAllowance}>
+            <p>{checkingFinishAllowance ? "Checking allowance…" : finishAllowance.state === "unlocked" ? "Unlocked for this extraction" : finishAllowance.state === "held" ? "Unlock in progress" : <>
+              <span>Unlock both once</span>{" "}<span><Image src="/new-logo/claw-credit-v2.svg" alt="" width={14} height={14} />1 Claw</span>
+            </>}</p>
+            <div>
+              {["upscale", "svg"].map(action => <span key={action}>
+                <span>{action === "upscale" ? "Upscale" : "SVG"}</span>
+                <strong>{checkingFinishAllowance ? "—" : `${finishAllowance.remaining[action]} ${finishAllowance.state === "locked" ? "included" : "left"}`}</strong>
+              </span>)}
+            </div>
+          </div>}
           {raster && <>
             <button disabled={disabled || layer.locked || !upscale.plan} aria-busy={upscaling} aria-describedby="layer-upscale-details" onClick={onUpscale} title={upscale.reason}>
               <span className={styles.layerActionContent}>

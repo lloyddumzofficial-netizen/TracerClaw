@@ -44,15 +44,17 @@ export function nanoElementInput(sourceUrl, layout = "grid", sourceAspect = null
       "Keep worn and held items in their original position on the figure. Preserve where fingers cover a handle and fabric covers a cord. A partly visible object is not evidence for a second, complete version of it. If separating overlapping artwork would require drawing a missing contour, lift that assembly together with its original front-to-back order. Only a separately visible instance can supply another copy.",
       panels
         ? "The reference contains exactly THREE independent tall crops separated by two vertical white gutters. Edit each crop in place. Follow its contours from top to bottom, including tapered tips, thin parallel strokes, disconnected accents and small lettering belonging to that panel. Preserve each crop's height, column center and internal spacing. Never mirror a side, exchange details between columns or extend a shape past its source edge."
-        : "Plan the sheet before drawing. Silently inventory independently reusable artwork by position: center, each side, all four corners, then the overlaps between them. Trace long shapes across those regions so one shape is counted once. For each candidate ask what a print designer could move, resize or replace as a unit. Assign up to eight foreground cells and reserve the ninth for the background.",
+        : "Plan a 3 by 3 sheet before drawing. Silently map the center, left edge, right edge, top, bottom and corners of the source. Assign each distinct reusable graphic to one of eight foreground cells. Reserve cell nine for the background. Account for the full design, including artwork running off the edges.",
       ...(!panels ? [
+        "If distinct panels flank the design, reserve one cell for the complete left panel and another for the complete right panel. If only one exists, extract only that side. Trace each independently from its highest visible point to its lowest, from the outer cut edge to the innermost trim. Preserve each side's actual direction, width changes and asymmetry. Never mirror one side to make the other.",
+        "Keep each panel's stepped rails, outlines, stripe runs, halftone fades, insets and corner tips together at their original spacing. Count the bands and follow every bend. A sample stripe, texture swatch or close-up cannot stand in for the whole panel. Fit tall narrow shapes by shrinking uniformly, leaving the extra white space at their sides. Keep a single connected frame intact.",
         "Visible standalone typography is mandatory foreground artwork. If the source contains a headline, title, slogan, subtitle, date, number, or caption, reserve foreground space for the text before placing illustrations or optional motifs. Keep a title, its small lead-in and its tagline together in one tile when they form a single lockup. Keep separately placed, independently reusable text blocks in their own tiles. Never split a word into letters or drop a smaller line because an illustration is more prominent. Any lettering printed inside a logo or badge stays with that complete logo or badge.",
-        "Inspect the supporting graphics at the same level of care as the main subjects. Look for a bounded pattern inset, a corner ornament, a sweep of parallel color bands, a side panel or a small silhouette cluster. A panel with its own boundary and direction is reusable artwork even where it touches the frame. An all-over texture or flat field stays on the background. These are recognition cues: include only what is actually visible.",
-        "Group by the design in the source. Keep an emblem and its lettering, a wave crest and its attached foam, or the strands of one striped ribbon together. Preserve the count, poses and spacing of a cluster. A large independent subject and a smaller group elsewhere are distinct pieces. Inspect the intersection with neighboring artwork: touching does not make it part of the subject. Follow visible outlines up to their actual occlusion or source edge. Do not include a rectangular patch of scenery or invent a hidden continuation.",
-        "Plan for distinct coverage before filling the cells. Give each standalone text lockup and principal subject a place. Use the remaining cells for different reusable shapes across the design, including its perimeter. A whole border or pattern panel takes priority over a second crop of a motif already represented. When a patterned insert and its trim form one bounded panel, keep their original relationship in one tile. Never assemble unrelated pieces just to fit. If capacity is reached, preserve unselected artwork at its original position on the background. If there are fewer distinct assets, leave unused cells white.",
-        "Use the bottom-right cell (row 3, column 3) only for a full rectangular background plate in the original framing. Remove the separated typography and other lifted artwork. Repair only their footprints. Match color, brightness, gradient direction and texture grain to the immediate boundary on each side. Join a line across the gap only when its visible ends establish its path. Where the hidden scene is unknown, use the simplest neighboring field. Never populate the repair with new leaves, symbols, figures or scenery. Keep all visible background detail outside the footprint exactly in place. Check the join for halos, abrupt color steps, seams and subject remnants. Provide the plate even when it is mostly plain.",
+        "Give each principal subject its own tile with all attached effects. Follow visible boundaries where a subject touches a panel. Keep the panel separate when its visible parts can be lifted intact. Preserve gaps from overlaps and the position of segments that reappear beyond them. Never invent hidden contours or copy a patch of scenery with the subject.",
+        "Use available cells for distinct supporting graphics such as a bounded brush stroke, scratch cluster, separate border, corner ornament or silhouette group. Keep related marks together, preserving their count, shapes, poses and spacing. Leave continuous surface grain and the base field on the background. All examples are conditional. Include only marks visible in the source.",
+        "Prioritize complete subjects, typography and full panels over small accents. If eight cells are full, retain any unassigned accents in place on the background. Never fill spare cells with duplicates, variations or fragments of a graphic already extracted.",
+        "Use the bottom-right cell (row 3, column 3) only for the full rectangular background in the original framing. Remove the separated typography, subjects and entire lifted panels, including their outlines and patterned ends. Repair only their footprints using adjacent colors, gradients and texture. Join lines only where visible ends establish the path. Keep all other background detail in place. Leave no ghost copies, new motifs, seams or halos. Supply this plate even when mostly plain.",
         ...(sourceAspect ? [`Keep the background rectangle at the source width-to-height ratio of approximately ${sourceAspect.toFixed(3)}, surrounded by clean white space so all four edges are visible.`] : []),
-        "Before delivery, compare each tile with its exact source location. When scaled back and placed there, the silhouette, lowest visible point and overlap boundaries should register with the original. Check cluster counts, petal shapes, thin tips, negative spaces and lettering line by line. Preserve partial glyphs as seen. Discard duplicate props, alternate poses and generic standalone versions of source details. Use a spare slot only for an actual unrepresented piece. Then check the corners and spaces between subjects for omitted artwork.",
+        "Before delivery, mentally place the tiles back over the background at source scale. Compare the top, middle and bottom of both sides, then the center and corners. Every visible graphic must appear exactly once. Restore missing sections to their own tile. Check silhouettes, thin tips, negative spaces, partial glyphs and every line of text against the source.",
       ] : []),
       panels
         ? "Output one square image in the exact same three-column, one-row layout. Keep the white gutters clear, leave white margins around each asset, and remove all original dark background within each crop while preserving dark ink inside the graphic."
@@ -138,6 +140,41 @@ function ruledCells(data, { width, height, channels }, vertical) {
   return [...ranges, [start, length]];
 }
 
+// Some sheets pack three tall graphics above a bottom-right background.
+// With no gutter the last graphic and plate form one connected component.
+// Require a shared seam AND a rectangular plate before changing the grid.
+function packedRowBoundary(data, info, horizontalInk) {
+  const { width, height, channels } = info;
+  const left = Math.round(width * 2 / 3);
+  const cellWidth = width - left;
+  if (height < 60 || !horizontalInk[Math.floor(height / 3)] || !horizontalInk[Math.floor(height * 2 / 3)]) return null;
+  let seam = 0, best = 0;
+  const stride = width * channels;
+  // A resampled edge may span several rows. Confirm the neighboring panel
+  // ends across that band, then cut at the sharpest row of the plate.
+  const radius = Math.floor(height / 1200);
+  const fringe = radius * stride;
+  for (let y = Math.floor(height * .48); y <= Math.ceil(height * .52); y++) {
+    let ending = 0, change = 0;
+    for (let x = 0, p = y * stride; x < width; x++, p += channels) {
+      const prev = p - stride;
+      if (x < left) {
+        const a = prev - fringe, b = p + fringe;
+        if (Math.min(data[a], data[a + 1], data[a + 2]) < 235 &&
+            Math.min(data[b], data[b + 1], data[b + 2]) >= 235) ending++;
+      } else {
+        change += Math.max(Math.abs(data[p] - data[prev]), Math.abs(data[p + 1] - data[prev + 1]), Math.abs(data[p + 2] - data[prev + 2]));
+      }
+    }
+    if (ending > cellWidth * .10 && change > cellWidth * 8 / (1 + radius) && change > best) {
+      best = change;
+      seam = y;
+    }
+  }
+  if (!seam || !hasRectangularEdges(data, info, { left, top: seam, width: cellWidth, height: height - seam })) return null;
+  return seam;
+}
+
 export async function splitNanoElements(bytes, layout = "grid", sourceAspect = null) {
   const sheet = sharp(bytes, { limitInputPixels: DESIGN_IMAGE_MAX_PIXELS });
   const metadata = await sheet.metadata();
@@ -149,7 +186,6 @@ export async function splitNanoElements(bytes, layout = "grid", sourceAspect = n
   const { width, height, channels } = info;
   let tiles = [];
   let clipped = 0;
-  const rowCount = layout === "columns" ? 1 : rows;
   const ruledRows = layout === "grid" && ruledCells(data, info, false);
   const ruledColumns = ruledRows && ruledCells(data, info, true);
   const horizontalInk = new Uint32Array(height);
@@ -158,7 +194,9 @@ export async function splitNanoElements(bytes, layout = "grid", sourceAspect = n
       if (Math.min(data[p], data[p + 1], data[p + 2]) < 239) horizontalInk[y]++;
     }
   }
-  const rowEdges = sheetEdges(height, rowCount, horizontalInk);
+  const packed = layout === "grid" && sourceAspect && !ruledColumns && packedRowBoundary(data, info, horizontalInk);
+  const rowCount = layout === "columns" ? 1 : packed ? 2 : rows;
+  const rowEdges = packed ? [0, packed, height] : sheetEdges(height, rowCount, horizontalInk);
   for (let row = 0; row < rowCount; row++) {
     const [y0, y1] = ruledColumns ? ruledRows[row] : [rowEdges[row], rowEdges[row + 1]];
     const verticalInk = new Uint32Array(width);
@@ -170,25 +208,28 @@ export async function splitNanoElements(bytes, layout = "grid", sourceAspect = n
     const columnEdges = sheetEdges(width, columns, verticalInk);
     for (let column = 0; column < columns; column++) {
       const [x0, x1] = ruledColumns ? ruledColumns[column] : [columnEdges[column], columnEdges[column + 1]];
+      const slot = (packed && row === 1 ? rows - 1 : row) * columns + column + 1;
       let left = x1, top = y1, right = -1, bottom = -1, ink = 0, edgeInk = 0;
       const border = Math.max(2, Math.round(Math.min(x1 - x0, y1 - y0) * (layout === "columns" ? .025 : .006)));
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         const p = (y * width + x) * channels;
         if (Math.min(data[p], data[p + 1], data[p + 2]) >= 239) continue;
-        left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
-        ink++;
         const nearEdge = layout === "columns"
           ? column > 0 && x < x0 + border || column < columns - 1 && x >= x1 - border
           : x < x0 + border || x >= x1 - border || y < y0 + border || y >= y1 - border;
+        // Measure packed graphics without a neighboring tile's antialiased
+        // fringe. The padding below still includes the actual artwork edges.
+        if (packed && slot !== 9 && nearEdge) continue;
+        left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
+        ink++;
         if (nearEdge) edgeInk++;
       }
       if (ink < Math.max(16, (x1 - x0) * (y1 - y0) * .00012)) continue;
-      if (!ruledColumns && edgeInk > Math.max(5, border * .35)) { clipped++; continue; }
-      const slot = row * columns + column + 1;
+      if (!ruledColumns && !packed && edgeInk > Math.max(5, border * .35)) { clipped++; continue; }
       const artWidth = right - left + 1, artHeight = bottom - top + 1;
       const background = sourceAspect && layout === "grid" && slot === 9 &&
         (Math.abs(artWidth / artHeight / sourceAspect - 1) < .16 ||
-          ruledColumns && artWidth >= (x1 - x0) * .98 && artHeight >= (y1 - y0) * .98) && ink > artWidth * artHeight * .70 &&
+          (ruledColumns || packed) && artWidth >= (x1 - x0) * .98 && artHeight >= (y1 - y0) * .98) && ink > artWidth * artHeight * .70 &&
         hasRectangularEdges(data, info, { left, top, width: artWidth, height: artHeight });
       const padding = background ? 0 : Math.max(6, Math.round(Math.max(artWidth, artHeight) * .035));
       const bounds = {

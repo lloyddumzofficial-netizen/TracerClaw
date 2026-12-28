@@ -71,7 +71,7 @@ function WorkspaceOutputLoader({ label = "Loading preview" }) {
   );
 }
 
-function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader, onRevealEnd }) {
+function OutputRaster({ proxyUrl, directUrl, onReady, onError, magnify, showLoader, onRevealEnd }) {
   const [attempt, setAttempt] = useState(0);
   const [retry, setRetry] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -122,8 +122,8 @@ function OutputRaster({ proxyUrl, directUrl, onReady, magnify, showLoader, onRev
   }
 
   useEffect(() => {
-    if (attempt === 2) onReady?.();
-  }, [attempt, onReady]);
+    if (attempt === 2) onError();
+  }, [attempt, onError]);
 
   if (attempt === 2) {
     return (
@@ -179,6 +179,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   project,
   traceState,
   reduceTraceMotion,
+  onResultRevealed,
   nodeErrors,
   onRecrop,
   failureActions,
@@ -688,10 +689,20 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     clearTimeout(previewTransitionEndTimerRef.current);
   }, []);
 
+  // A layout effect starts the transition before the phase state commits.
+  // Wait for both the decoded preview and the final frame of the actual glow.
+  useEffect(() => {
+    if (!onResultRevealed || traceState !== "idle" || !finishedRaster || activeUrl !== finishedRaster) return;
+    if (previewTransitionKeyRef.current || previewTransitionPhase !== "idle") return;
+    if (failedPreviewUrl || decodedPreviewUrlRef.current !== activeUrl || (resultLightUrl && !reduceTraceMotion)) return;
+    onResultRevealed();
+  }, [activeUrl, failedPreviewUrl, finishedRaster, onResultRevealed, previewTransitionPhase, reduceTraceMotion, resultLightUrl, traceState]);
+
   const handlePreviewReady = useCallback(() => {
     const transitionKey = previewTransitionKeyRef.current;
     if (previousActiveUrlRef.current !== activeUrl) return;
     decodedPreviewUrlRef.current = activeUrl;
+    setFailedPreviewUrl(null);
     if (!transitionKey) return;
 
     clearTimeout(previewTransitionTimerRef.current);
@@ -712,7 +723,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     }, remaining);
   }, [activeUrl]);
 
-  const handleVectorPreviewError = useCallback(() => {
+  const handlePreviewError = useCallback(() => {
     if (previousActiveUrlRef.current !== activeUrl) return;
     clearTimeout(previewTransitionTimerRef.current);
     clearTimeout(previewTransitionEndTimerRef.current);
@@ -965,7 +976,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                       style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
                       loadingFallback={completionRevealKey ? null : <WorkspaceOutputLoader label="Loading vector preview" />}
                       onReady={handlePreviewReady}
-                      onError={handleVectorPreviewError}
+                      onError={handlePreviewError}
                     />
                   ) : (
                     <OutputRaster
@@ -976,6 +987,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                       proxyUrl={activeUrl}
                       directUrl={activeTab === "generated" ? project?.generated_image_url : project?.upscaled_image_url}
                       onReady={handlePreviewReady}
+                      onError={handlePreviewError}
                     />
                   )}
                 </div>

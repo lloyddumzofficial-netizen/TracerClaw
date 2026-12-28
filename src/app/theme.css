@@ -9,6 +9,12 @@
 :root {
   /* Core workspace palette */
   --dc-bg: #0B0B0B;
+  --dc-workspace-canvas: #111315;
+  --dc-workspace-grid: radial-gradient(circle, rgb(244 244 241 / 8%) 0 .75px, transparent .9px);
+  --dc-workspace-grid-size: 24px 24px;
+  --dc-inspector-header-height: 48px;
+  --dc-inspector-inset: 16px;
+  --dc-inspector-control-radius: 8px;
   --bg-app: var(--dc-bg);
   --bg-panel: #1a1a1a;
   --bg-canvas: var(--dc-bg);

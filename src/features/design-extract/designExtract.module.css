@@ -1,4 +1,4 @@
-.shell { --design-surface: #111315; }
+.shell { --design-surface: var(--dc-workspace-canvas); }
 .shell button, .upload { font: inherit; cursor: var(--dc-cursor-pointer, pointer); }
 .toolbar { display: flex; flex: 1; width: 100%; min-width: 0; box-sizing: border-box; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 20px; background: var(--gw-panel); }
 .toolbar button, .panel button, .landing button, .upload, .error button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; border: 1px solid var(--gw-line); background: var(--gw-panel-raised); color: var(--gw-text); border-radius: 6px; padding: 8px 12px; font-size: 11px; font-weight: 500; transition: background-color .15s, border-color .15s; }
@@ -35,7 +35,7 @@
 .recent button { display: grid; gap: 10px; }
 .recent img { width: 120px; height: 120px; object-fit: contain; }
 .workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
-.viewport { flex: 1; min-width: 0; overflow: hidden; position: relative; touch-action: none; overscroll-behavior: contain; cursor: grab; background: var(--gw-bg); background-image: radial-gradient(#F4F4F110 .8px, transparent .8px); background-size: 20px 20px; }
+.viewport { flex: 1; min-width: 0; overflow: hidden; position: relative; touch-action: none; overscroll-behavior: contain; cursor: grab; background: var(--dc-workspace-canvas); background-image: var(--dc-workspace-grid); background-size: var(--dc-workspace-grid-size); background-position: 0 0; }
 .viewport:focus-visible { outline: none; }
 .viewport[data-pan-ready="true"] .element { cursor: grab; }
 .viewport[data-panning="true"], .viewport[data-panning="true"] * { cursor: grabbing !important; user-select: none; }
@@ -539,19 +539,29 @@
 .reviewFootnote { margin-top: 7px; }
 /* Selected-layer inspector is anchored to the canvas, independent of zoom. */
 .viewport { container-type: size; }
-.inspectorDock { position: absolute; top: 16px; right: 16px; z-index: 70; width: 280px; max-width: calc(100% - 32px); box-sizing: border-box; display: grid; gap: 12px; padding: 14px; color: #F4F4F1; background: #111315; border: 1px solid #333333; border-radius: 10px; box-shadow: 0 12px 32px #08090A66; cursor: var(--dc-cursor-default, default); }
+.inspectorDock {
+  --inspector-control: color-mix(in srgb, #333333 88%, #929591);
+  --inspector-hover: color-mix(in srgb, #333333 68%, #929591);
+  position: absolute; top: 16px; right: 16px; z-index: 70;
+  width: 280px; max-width: calc(100% - 32px); box-sizing: border-box;
+  display: grid; gap: 12px; padding: 14px;
+  color: #F4F4F1; background: #1A1C1E; border: 2px solid #333333;
+  border-radius: 10px; box-shadow: 0 12px 32px #0B0B0B66;
+  cursor: var(--dc-cursor-default, default);
+}
 .inspectorHeading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .inspectorHeading h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: #F4F4F1; font-size: 12px; line-height: 1.4; font-weight: 600; }
 .inspectorDock button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 6px 8px; color: #F4F4F1; background: #1A1C1E; border: 1px solid #333333; border-radius: 6px; font: inherit; font-size: 11px; line-height: 1.4; }
 .inspectorDock button:hover:not(:disabled) { color: #F4F4F1; }
 .inspectorHeading > button { min-height: 24px; width: 24px; padding: 3px; border: 0; background: transparent; }
 .inspectorHeading > span { margin-left: auto; color: #929591; font-size: 11px; }
-.inspectorTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 8px; background: #111315; }
+.inspectorTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 8px; background: #333333; }
 .inspectorTabs button { min-height: 30px; padding: 4px 8px; border: 0; font-size: 12px; font-weight: 600; }
 .inspectorDock .properties { gap: 11px; padding: 0; border: 0; }
 .inspectorDock .properties label { color: #F4F4F1; font-size: 11px; font-weight: 500; }
 .inspectorDock .properties input:not([type="checkbox"]) { width: 100%; font-size: 12px; }
-.inspectorDock .transformFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inspectorDock .transformFields { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, .82fr); }
+.inspectorDock .transformFields input[type="number"] { padding-inline: 5px; }
 .layerMetadata { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px; }
 .layerMetadata > :is(input, p) { grid-column: 1 / -1; }
 .inspectorDock .layerMetadata .lockControl { min-height: 20px; gap: 6px; color: #929591; }
@@ -560,8 +570,7 @@
 .layerMetadata .lockControl input:checked::after { background: #111315; }
 .artworkVersion { display: grid; gap: 5px; color: #929591; font-size: 11px; }
 .artworkVersion select { width: 100%; min-width: 0; }
-.inspectorDock .buttons { gap: 5px; }
-.inspectorDock .buttons button { min-height: 32px; padding: 4px; font-size: 11px; font-weight: 500; }
+.inspectorDock .buttons button { min-height: 32px; padding: 4px; font-size: 11px; font-weight: 600; }
 .inspectorQuality { margin: 0; color: #929591; font-size: 11px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .inspectorDock > footer { display: flex; padding-top: 10px; border-top: 1px solid #333333; }
 .inspectorDock > footer button { width: 100%; }
@@ -612,8 +621,7 @@
 .toolbar .toolbarMeta { display: none; color: #929591; font-size: 10px; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (min-width: 1600px) { .toolbar .toolbarMeta { display: inline; margin-left: 8px; } }
 /* One continuous dotted surface behind the canvas and floating tool dock. */
-.shell.shell { background: var(--design-surface) radial-gradient(#F4F4F110 .8px, transparent .8px) !important; background-size: 20px 20px !important; }
-.shell .viewport { background: transparent; }
+.shell.shell { background: var(--design-surface) !important; }
 /* Canvas and sidebar span the dock row; the controls overlay the continuous canvas. */
 .shell.shell:has(.toolbar) { --dock-height: 96px; display: grid !important; grid-template-rows: auto minmax(0, 1fr) var(--dock-height) auto; grid-template-columns: minmax(0, 1fr); }
 .shell:has(.toolbar) > :global(.studio-topbar) { grid-row: 1; grid-column: 1; }
@@ -798,23 +806,25 @@
 .error.error { background: #1A1C1E; border-color: #333333; color: #F4F4F1; }
 .shell [aria-pressed="true"] { border-color: #333333; }
 
-.inspectorDock.inspectorDock { background: #111315; border-color: #333333; }
-.inspectorDock .layerDownloads { display: grid; gap: 8px; }
+.inspectorDock .layerDownloads { display: grid; }
 .svgBadge { display:inline-flex; padding:2px 4px; border:2px solid #333333; border-radius:4px; color:#F4F4F1; background:#111315; font-size:9px; line-height:1; }
-.shell .inspectorDock .layerDownloads { gap:0; }
 .layerDownloads section { display:grid; gap:6px; }
-.upscaleDetails { display:block; color:#929591; font-size:11px; font-weight:400; line-height:1.4; }
+.upscaleDetails { display:block; color:color-mix(in srgb, #F4F4F1 65%, #929591); font-size:11px; font-weight:400; line-height:1.4; }
 .layerDownloads section + section { margin-top:10px; }
 .layerDownloads h4 { margin:0; color:#F4F4F1; font-size:13px; line-height:1.4; font-weight:600; }
-.finishAllowance { display:grid; gap:5px; padding:2px 0 5px; color:#929591; font-size:11px; line-height:1.4; }
-.finishAllowance p { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 8px; margin:0; color:#F4F4F1; font-size:11px; font-weight:600; }
-.finishAllowance p > span { font-weight:600; white-space:nowrap; }
-.finishAllowance > div { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
-.finishAllowance > div > span { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:0 5px; }
-.finishAllowance > div > span + span { border-inline-start:1px solid #333333; padding-inline-start:8px; }
+.finishAllowance {
+  display:grid; gap:5px; padding:7px 9px;
+  color:#929591; background:#1A1C1E; border-radius:6px 6px 0 0;
+  font-size:11px; line-height:1.4;
+}
+.finishAllowance p { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0; color:#F4F4F1; font-size:12px; font-weight:600; line-height:1.4; }
+.finishAllowance p > span { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.finishAllowance > div { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); }
+.finishAllowance > div > span { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+.finishAllowance > div > span + span { justify-content:flex-end; border-inline-start:1px solid #333333; }
 .finishAllowance strong { color:#F4F4F1; font-weight:500; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .inspectorDock .layerColorTrigger { justify-content: flex-start; padding-inline: 9px; gap: 8px; font-size: 12px; font-weight: 600; }
-.layerColorTrigger > svg:last-child { margin-inline-start: auto; color: #929591; }
+.layerColorTrigger > svg:last-child { margin-inline-start: auto; }
 .layerColorHeading { flex: 1; }
 .layerColorEditor { display: grid; gap: 12px; min-width: 0; }
 .layerColorField {
@@ -874,19 +884,18 @@
   background: var(--swatch);
 }
 .shell .inspectorDock .layerColorPalette > div button[aria-pressed="true"] { border-color: #F4F4F1; }
-.shell .inspectorDock .layerDownloads button { display:flex; justify-content:flex-start; align-items:center; gap:8px; min-width:0; min-height:38px; padding:8px 9px; border:2px solid #333333; border-radius:6px; background:#111315; color:#F4F4F1; font-size:12px; font-weight:600; text-align:left; }
-.layerToolGroup { border:2px solid #333333; border-radius:8px; background:#111315; }
-.shell .inspectorDock .layerToolGroup button { border:0; }
+.shell .inspectorDock .layerDownloads button { gap:8px; min-width:0; min-height:38px; padding:8px 9px; font-size:12px; font-weight:600; }
+.layerToolGroup { border:2px solid var(--inspector-control); border-radius:8px; background:var(--inspector-control); }
+.shell .inspectorDock .layerToolGroup button { border:0; background:transparent; text-align:left; }
 .shell .inspectorDock .layerToolGroup button:not(:only-child) { border-radius:0; }
 .shell .inspectorDock .layerToolGroup button:first-child { border-start-start-radius:6px; border-start-end-radius:6px; }
 .shell .inspectorDock .layerToolGroup button:last-child { border-end-start-radius:6px; border-end-end-radius:6px; }
-.shell .inspectorDock .layerToolGroup button + button { box-shadow: 0 -1px #333333; }
+.shell .inspectorDock .layerToolGroup button + button { box-shadow: 0 -1px #F4F4F12B; }
 .shell .inspectorDock .layerToolGroup button:focus-visible { outline-offset:-2px; }
-.shell .inspectorDock .layerDownloads button:not(:disabled):hover { background:#333333; border-color:#929591; }
-.shell .inspectorDock .layerDownloads button:disabled { color:#929591; }
+.shell .inspectorDock .layerToolGroup button:hover:not(:disabled) { background:var(--inspector-hover); }
 .layerDownloads button > svg { width:14px; height:14px; flex-shrink:0; }
 .layerActionContent { display:flex; flex:1; min-width:0; align-items:center; justify-content:flex-start; gap:8px; }
-.layerActionContent > svg { width:16px; height:16px; flex-shrink:0; }
+.layerActionContent > svg { width:17px; height:17px; flex-shrink:0; }
 .layerActionContent > span:first-of-type { min-width:0; overflow-wrap:anywhere; }
 .featureBadge { display:inline-flex; align-items:center; flex-shrink:0; gap:5px; margin-inline-start:auto; }
 .featureCrown { display:inline-flex; color:#FFD700; }
@@ -906,15 +915,23 @@
 .shell.shell.reducedMotion .workspaceNotice { animation:none !important; transition:opacity .22s ease !important; }
 .reducedMotion .workspaceNotice[data-closing="true"] { transform:none; }
 @keyframes noticeEnter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
-.inspectorDock button, .inspectorDock .properties input:not([type="checkbox"]) { border-color: #333333; background: #111315; color: #F4F4F1; }
+.inspectorDock .properties input:not([type="checkbox"]) { border-color: #333333; background: #111315; color: #F4F4F1; }
+.inspectorDock button { transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
 .inspectorDock .inspectorHeading h3 { font-size:14px; }
-.inspectorDock .inspectorHeading > button,
-.inspectorDock .inspectorTabs button:not([aria-pressed="true"]) { background:transparent; color:#929591; }
+.inspectorDock .inspectorHeading > button { background:transparent; color:#929591; }
+.inspectorDock .inspectorTabs button:not([aria-pressed="true"]) { background:transparent; color:#F4F4F1; }
 .inspectorDock .inspectorHeading > button:not(:disabled):hover,
-.inspectorDock .inspectorTabs button[aria-pressed="false"]:not(:disabled):hover { background:#1A1C1E; color:#F4F4F1; }
-.inspectorDock .inspectorTabs button[aria-pressed="true"] { color:#F4F4F1; background:#333333; }
-.shell .inspectorDock :is(.buttons button, .layerColorTrigger):hover:not(:disabled) { border-color:#929591; }
-.shell .inspectorDock .buttons button:last-child:hover:not(:disabled) { color:var(--dc-warning); border-color:var(--dc-warning); }
+.inspectorDock .inspectorTabs button[aria-pressed="false"]:not(:disabled):hover { background:var(--inspector-hover); color:#F4F4F1; }
+.shell .inspectorDock .inspectorTabs button[aria-pressed="true"] { color:#0B0B0B; background:#F4F4F1; }
+.shell .inspectorDock :is(.buttons button, .layerColorTrigger, .inspectorRefine > button) {
+  background:var(--inspector-control);
+  border-color:var(--inspector-control);
+}
+.shell .inspectorDock :is(.buttons button, .layerColorTrigger, .inspectorRefine > button):hover:not(:disabled) {
+  background:var(--inspector-hover);
+  border-color:var(--inspector-hover);
+}
+.shell .inspectorDock .buttons button:last-child:hover:not(:disabled) { background:#1A1C1E; color:var(--dc-warning); border-color:var(--dc-warning); }
 .versionChoice { flex-shrink: 0; }
 
 /* Explicit workspace preference takes precedence over inherited OS defaults. */
@@ -950,7 +967,7 @@
 
 /* Approved Obsidian / Carbon / Graphite surface hierarchy. */
 .shell .panel { background-color: #111315; }
-.inspectorDock.inspectorDock, .selectionControls, .maskControls, .compareControl, .emptyBoard { background-color: #1A1C1E; color: #F4F4F1; }
+.selectionControls, .maskControls, .compareControl, .emptyBoard { background-color: #1A1C1E; color: #F4F4F1; }
 .shell input:not([type="checkbox"]):not([type="range"]), .shell select { background-color: #111315; color: #F4F4F1; border-color: #333333; }
 .shell .toolbar .quickExport:not(:disabled), .panel .exports button:last-of-type:not(:disabled) { background: #F4F4F1; color: #0B0B0B; border-color: #F4F4F1; }
 
@@ -981,15 +998,15 @@
 .shell .activeRow { border-color: #929591; box-shadow: none; }
 
 /* Contrast for downloads; neutral mask tools and sliders. */
-.shell .inspectorDock > footer > button {
+.shell .inspectorDock .layerDownloads section > button {
   background: #F4F4F1;
-  color: #08090A;
+  color: #0B0B0B;
   border-color: #F4F4F1;
-  font-weight: 600;
 }
-.shell .inspectorDock > footer > button:hover:not(:disabled) {
-  background: #F4F4F1;
-  color: #08090A;
+.layerDownloads section > button .layerActionContent { justify-content: center; }
+.shell .inspectorDock .layerDownloads section > button:hover:not(:disabled) {
+  background: color-mix(in srgb, #F4F4F1 85%, #929591);
+  border-color: transparent;
 }
 .shell .maskControls input[type="range"],
 .shell .compareControl input[type="range"] {
@@ -1034,14 +1051,16 @@
 @container (max-height: 760px) {
  .shell .inspectorDock .layerDownloads button { min-height:32px; padding:5px 8px; }
  .layerDownloads section + section { margin-top:6px; }
- .finishAllowance { gap:2px; padding:0; }
+ .finishAllowance { gap:2px; padding:4px 8px; }
 }
 @container (max-height: 650px) {
-  .inspectorDock { gap: 6px; padding-block: 8px; }
+  .inspectorDock { gap: 6px; padding-block: 7px; }
   .inspectorDock .properties { gap: 6px; }
   .layerMetadata { row-gap: 3px; }
   .inspectorDock .layerColorTrigger { min-height: 28px; padding-block: 3px; }
   .inspectorDock .layerDownloads section { gap: 4px; }
+  .finishAllowance { padding-block: 3px; }
+  .finishAllowance p { font-size: 11px; }
 }
 
 /* Transparency belongs to the composition canvas, never to individual layers.

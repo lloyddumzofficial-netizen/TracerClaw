@@ -8,7 +8,7 @@ import Image from "next/image";
 import { toast } from "./Toast";
 import { createClient } from "@/utils/supabase/client";
 import { CREDIT_PLANS, DODO_CREDIT_PLANS } from "@/lib/paymentPlans";
-import { UPSCALE_CREDIT_PACK } from "@/lib/standaloneUpscale";
+import { UPSCALE_PACKS, getUpscaleOffer } from "@/lib/standaloneUpscale";
 import useDialogFocus from "@/hooks/useDialogFocus";
 import { SUPPORTED_BILLING_CURRENCIES } from "@/lib/localCurrency";
 import { safeJson } from "@/lib/safeJson";
@@ -65,7 +65,7 @@ function PaymentBrandStrip({ light = false }) {
 }
 
 function getPlanAnalytics(planKey, provider) {
-  const plan = provider === "dodo" ? DODO_CREDIT_PLANS[planKey] : CREDIT_PLANS[planKey];
+  const plan = getUpscaleOffer(planKey, provider) || (provider === "dodo" ? DODO_CREDIT_PLANS[planKey] : CREDIT_PLANS[planKey]);
   return {
     plan: planKey,
     price: plan?.price,
@@ -96,7 +96,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
   const supabase = supabaseProp || fallbackSupabase;
   const [step, setStep] = useState(1);
   const [plansDialogHeight, setPlansDialogHeight] = useState(null);
-  const [form, setForm] = useState({ plan: "pro" });
+  const [form, setForm] = useState({ plan: upscale ? "upscalepilot" : "pro" });
   const [isStartingDodo, setIsStartingDodo] = useState(false);
   const [isStartingPayMongo, setIsStartingPayMongo] = useState(false);
   const [qrphPayment, setQrphPayment] = useState(null);
@@ -107,7 +107,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef(null);
   const dialogRef = useRef(null);
-  const payMongoPlan = upscale ? UPSCALE_CREDIT_PACK : CREDIT_PLANS[form.plan];
+  const payMongoPlan = upscale ? getUpscaleOffer(form.plan) : CREDIT_PLANS[form.plan];
   const unitLabel = upscale ? "Upscale Credits" : "Claws";
 
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
@@ -245,8 +245,8 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
     setIsStartingPayMongo(false);
     setQrphPayment(null);
     setActiveTab("plans");
-    setForm({ plan: "pro" });
-  }, [onClose]);
+    setForm({ plan: upscale ? "upscalepilot" : "pro" });
+  }, [onClose, upscale]);
 
   const handleClose = useCallback(() => {
     if (closeTimer.current !== null) return;
@@ -259,7 +259,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
       onLoginRequired?.();
       return;
     }
-    if (!DODO_ENABLED_PLANS.has(form.plan)) {
+    if (!DODO_ENABLED_PLANS.has(form.plan) && !(upscale && getUpscaleOffer(form.plan, "dodo"))) {
       toast.error("Mini is available through QR Ph only. Choose Basic, Starter, or Professional for card payments.");
       return;
     }
@@ -294,7 +294,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
     } finally {
       setIsStartingDodo(false);
     }
-  }, [form.plan, localizedPricing.providers?.dodo?.displayCurrency, onLoginRequired, supabase, user]);
+  }, [form.plan, localizedPricing.providers?.dodo?.displayCurrency, onLoginRequired, supabase, upscale, user]);
 
   const handleStartPayMongoCheckout = useCallback(async () => {
     if (!user) {
@@ -395,7 +395,7 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
             {upscale ? <Package size={22} aria-hidden="true" /> : <Image className="top-up-modal-claw-icon" src="/new-logo/claw-credit-v2.svg" alt="" width={22} height={22} aria-hidden="true" />}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
               <span style={{ fontWeight: '650', fontSize: '14px', color: '#f3f3f3' }}>{upscale ? "Upscale Credits" : "Get More Traces"}</span>
-              <span style={{ fontWeight: '500', fontSize: '11px', color: '#929591' }}>{upscale ? "One-time QR Ph payment" : "One-time Claw packs"}</span>
+              <span style={{ fontWeight: '500', fontSize: '11px', color: '#929591' }}>{upscale ? "One-time credit packs" : "One-time Claw packs"}</span>
             </div>
           </div>
           {!upscale && <div className="top-up-modal-tabs" role="tablist" aria-label="Claw account navigation" style={{ display: 'flex', background: '#141414', borderBottom: '1px solid rgba(255,255,255,0.08)', padding: '0 24px', flexShrink: 0 }}>
@@ -432,13 +432,39 @@ const TopUpModal = memo(function TopUpModal({ show = true, user, supabase: supab
 
         <div className={`top-up-modal-body top-up-modal-body-${activeTab === 'history' ? 'activity' : step === 1 ? upscale ? 'upscale' : 'plans' : 'payment'}`} style={{ background: '#262626', padding: '24px', overflowY: 'auto', minHeight: 0 }}>
           {upscale && step === 1 ? (
-            <section className="top-up-upscale-offer">
-              <h2>{UPSCALE_CREDIT_PACK.credits} Upscale Credits <strong>{UPSCALE_CREDIT_PACK.price}</strong></h2>
-              <p>Use 1 credit for a 2K image or 2 credits for a 4K image.</p>
-              <button className="top-up-qrph-button top-up-qrph-button-primary" type="button" disabled={isStartingPayMongo}
-                onClick={() => qrphPayment?.status === "pending" ? setStep("qrph") : handleStartPayMongoCheckout()}>
-                {isStartingPayMongo ? "Preparing QR…" : qrphPayment?.status === "pending" ? "Show payment QR" : "Pay with QR Ph"}
-              </button>
+            <section className="upscale-pack-picker">
+              <header className="upscale-pack-intro">
+                <h2>Choose your credit pack</h2>
+                <p>Top up your Upscale Studio wallet for high-resolution artwork.</p>
+                <div className="upscale-pack-rates"><span><b>2K</b> 1 credit per image</span><span><b>4K</b> 2 credits per image</span></div>
+              </header>
+              <div className="upscale-pack-grid" role="group" aria-label="Choose Upscale Credit pack">
+                {UPSCALE_PACKS.map(pack => {
+                  const ph = getUpscaleOffer(pack.key);
+                  const intl = getUpscaleOffer(pack.key, "dodo");
+                  return <button key={pack.key} type="button" className="upscale-pack-card" aria-pressed={form.plan === pack.key}
+                    disabled={isStartingPayMongo || isStartingDodo}
+                    onClick={() => { if (form.plan !== pack.key) setQrphPayment(null); setForm({ plan: pack.key }); }}>
+                    <span className="upscale-pack-name">{pack.label}{pack.key === "upscalepro" && <small>Best value</small>}</span>
+                    <span className="upscale-pack-quantity">{pack.credits}<small> credits</small></span>
+                    <span className="upscale-pack-price">{ph.price}<small> / {intl.price} USD</small></span>
+                    <span className="upscale-pack-capacity"><Check size={14} /> {pack.credits} × 2K or {Math.floor(pack.credits / 2)} × 4K</span>
+                  </button>;
+                })}
+              </div>
+              <div className="upscale-pack-checkout">
+                <div><h3>Payment method</h3><p>{payMongoPlan.credits} credits selected</p></div>
+                <div className="upscale-pack-methods">
+                  <button type="button" disabled={isStartingPayMongo || isStartingDodo}
+                    onClick={() => qrphPayment?.status === "pending" ? setStep("qrph") : handleStartPayMongoCheckout()}>
+                    <span><Image src={PAYMENT_LOGOS.qrph} alt="" width={29} height={20} />{isStartingPayMongo ? "Preparing QR…" : qrphPayment?.status === "pending" ? "Show payment QR" : "Pay with QR Ph"}</span><strong>{payMongoPlan.price}</strong>
+                  </button>
+                  <button type="button" disabled={isStartingPayMongo || isStartingDodo} onClick={handleStartDodoCheckout}>
+                    <span>{isStartingDodo ? "Opening checkout…" : "Pay by card · Dodo"}</span><strong>{getUpscaleOffer(form.plan, "dodo").price} USD</strong>
+                  </button>
+                </div>
+              </div>
+              <p className="upscale-pack-footnote">Secure one-time payments. International checkout shows the final charge before payment.</p>
             </section>
           ) : activeTab === 'history' ? (
             <div>

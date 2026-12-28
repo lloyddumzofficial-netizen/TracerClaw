@@ -6,9 +6,20 @@ export const UPSCALE_RESOLUTIONS = {
 };
 export const DEFAULT_UPSCALE_RESOLUTION = "2K";
 export const UPSCALE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/avif", "image/gif"];
-export const UPSCALE_CREDIT_PACK = {
-  key: "upscalepilot", label: "Upscale Credits", credits: 10, amount: 8900, currency: "PHP", price: "₱89",
-};
+export const UPSCALE_PACKS = [
+  { key: "upscalepilot", label: "Essential", credits: 10, php: 8900, usd: 249, dodoProductEnv: "DODO_PRODUCT_UPSCALE_ESSENTIAL" },
+  { key: "upscaleplus", label: "Plus", credits: 25, php: 21900, usd: 549, dodoProductEnv: "DODO_PRODUCT_UPSCALE_PLUS" },
+  { key: "upscalepro", label: "Studio", credits: 50, php: 42900, usd: 1049, dodoProductEnv: "DODO_PRODUCT_UPSCALE_STUDIO" },
+];
+export function getUpscaleOffer(key, provider = "paymongo") {
+  const pack = UPSCALE_PACKS.find(item => item.key === key);
+  if (!pack || !["paymongo", "dodo"].includes(provider)) return null;
+  const currency = provider === "dodo" ? "USD" : "PHP";
+  const amount = currency === "USD" ? pack.usd : pack.php;
+  return { ...pack, amount, currency, catalogVersion: "upscale_v1",
+    price: currency === "USD" ? `$${(amount / 100).toFixed(2)}` : `₱${amount / 100}` };
+}
+export const UPSCALE_CREDIT_PACK = getUpscaleOffer("upscalepilot");
 
 export function getUpscaleTier(resolution) {
   return Object.hasOwn(UPSCALE_RESOLUTIONS, resolution) ? UPSCALE_RESOLUTIONS[resolution] : null;

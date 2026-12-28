@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   BezierCurveIcon,
   CaretDownIcon,
   CheckIcon,
   ClockIcon,
-  CornersOutIcon,
   DotsThreeVerticalIcon,
   EyeIcon,
   FoldersIcon,
@@ -290,6 +289,7 @@ export default function RecentProjects({
   returnPosition,
   onRestorePosition,
   scrollContainer,
+  allProjectsRef,
   onPrefetch,
   onStartEditing,
   onCancelEditing,
@@ -306,6 +306,13 @@ export default function RecentProjects({
   const [moveMessage, setMoveMessage] = useState("");
   const [undoProject, setUndoProject] = useState(null);
   const projectsDialog = useRef(null);
+  useImperativeHandle(allProjectsRef, () => ({
+    open() {
+      setOpenMenuId(null);
+      setExpanded(true);
+      projectsDialog.current.showModal();
+    },
+  }), [setOpenMenuId]);
   const library = useRef(null);
   const editOrigin = useRef(null);
   const dialogSearch = useRef(null);
@@ -692,18 +699,9 @@ export default function RecentProjects({
               matches={term ? new Set(filtered.map(item => item.id)) : null}
               renderThumbnail={project => <ProjectThumbnail project={project} publicArtworkBase={publicArtworkBase} />}
               onOpen={project => openProject(project, false)} />
-            <span className={styles.projectCount} aria-live="polite">
+            <span className={styles.screenReader} aria-live="polite">
               {loading ? "Loading projects…" : viewIncomplete && !filtered.length ? "Projects unavailable" : `${filtered.length} ${filtered.length === 1 ? "project" : "projects"}`}
             </span>
-            <button type="button" className={styles.viewAll} aria-haspopup="dialog" aria-controls="all-projects-dialog"
-              aria-label="View all projects" title="View all projects" disabled={!recentProjects.length || filter === "trash"}
-              onClick={() => {
-                setOpenMenuId(null);
-                setExpanded(true);
-                projectsDialog.current.showModal();
-              }}>
-              <span>View all projects</span> <CornersOutIcon size={13} aria-hidden="true" />
-            </button>
           </div>
           <div className={styles.viewSwitch} role="group" aria-label="Project view">
             <button type="button" aria-pressed={view === "grid"} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}>

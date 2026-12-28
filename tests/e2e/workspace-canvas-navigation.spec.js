@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import sharp from "sharp";
 import { initializeCanvas, readPsd } from "ag-psd";
 import { loadEnvConfig } from "@next/env";
 
@@ -167,8 +168,7 @@ test("print inspector checks the HD raster without moving the sidebar", async ({
   await expect(dialog).toHaveCount(0);
 });
 
-test("zoomed portrait artwork pans without resizing either canvas pane", async ({ page }) => {
-  await page.setViewportSize({ width: 1800, height: 1000 });
+async function mockExportSession(page) {
   const user = { id: "garment-export-user", email: "garment-export@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
   const expires = Math.floor(Date.now() / 1000) + 3600;
@@ -178,6 +178,11 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
     document.cookie = `${key}=base64-${data}; path=/; SameSite=Lax`;
   }, { key: `sb-${ref}-auth-token`, data: encode(session) });
   await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
+}
+
+test("zoomed portrait artwork pans without resizing either canvas pane", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await mockExportSession(page);
   let handoffs = 0;
   let releaseHandoff;
   const handoffResponse = new Promise(resolve => { releaseHandoff = resolve; });
@@ -446,7 +451,11 @@ test("stage switch keeps the shared animation visible until the preview is decod
   await page.goto("/workspace/preview-transition-test");
   const canvas = page.locator(".garment-canvas-grid .workspace-canvas-surface");
   await expect(canvas).toHaveCount(2);
-  await expect(canvas.first()).toHaveCSS("background-color", "rgb(11, 11, 11)");
+  for (const surface of await canvas.all()) {
+    await expect(surface).toHaveCSS("background-color", "rgb(17, 19, 21)");
+    await expect(surface).toHaveCSS("background-size", "24px 24px");
+    await expect(surface).toHaveCSS("background-image", /radial-gradient\(circle, rgba\(244, 244, 241, 0\.08\) 0px, rgba\(244, 244, 241, 0\.08\) 0\.75px, .*0\.9px\)/);
+  }
   await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   await expect(page.locator(".garment-canvas-pane.is-output .workspace-output-raster > img")).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "3. VECTOR SVG" }).click();
@@ -474,4 +483,93 @@ test("stage switch keeps the shared animation visible until the preview is decod
 
   await expect(transition).toHaveCount(0, { timeout: 2500 });
   await expect(page.locator(".garment-canvas-pane.is-output .workspace-canvas-artwork svg")).toBeVisible();
+});
+
+test("Compare keeps the artwork fitted and shares export, Drive, inspection and Palette Studio tools", async ({ page }) => {
+  await mockExportSession(page);
+  const hd = await sharp({ create: { width: 1200, height: 2400, channels: 4, background: "#12345688" } }).png().toBuffer();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 0 });
+    localStorage.setItem("cookie_consent", "declined");
+    localStorage.setItem("desaynclaw:workspace-guide:garment-export-psd:last-shown", String(Date.now()));
+  });
+  await page.route("**/rest/v1/projects*", route => route.fulfill({ json: {
+    id: "compare-export", name: "Comparison", trace_type: "mockup",
+    original_image_url: "https://assets.test/crop.svg", upscaled_image_url: "https://assets.test/hd.png",
+    generated_image_url: "https://assets.test/flat.svg", svg_url: "https://assets.test/output.svg",
+  } }));
+  await page.route("https://assets.test/**", route => route.fulfill({ contentType: "image/svg+xml", body: portraitSvg }));
+  await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/svg+xml", body: portraitSvg }));
+  await page.route("**/*hd.png", route => route.fulfill({ contentType: "image/png", body: hd }));
+  await page.route("**/api/integrations/status", route => route.fulfill({ json: { googleDrive: { connected: true } } }));
+  await page.route("**/api/integrations/google-drive/export", route => route.fulfill({ json: {
+    files: ["file"], folderUrl: "https://drive.google.com/test", exportSignature: "gdrive:v2:test",
+  } }));
+  await page.route("**/api/prepare-zip", route => route.fulfill({ status: 503, json: { error: "ZIP unavailable" } }));
+  await page.goto("/workspace/compare-export");
+  const open = page.getByRole("button", { name: "Compare", exact: true });
+  const modal = page.getByRole("dialog", { name: "Compare artwork" });
+  await expect(open).toBeEnabled();
+  await expect(modal).toHaveCount(0);
+  await open.click();
+  const slider = modal.getByRole("slider");
+  await expect(slider).toBeVisible();
+  const details = modal.getByRole("region", { name: "Artwork details" });
+  await expect(details.locator("dd")).toHaveText(["600 × 1200 px", "1200 × 2400 px"]);
+  for (const [width, height] of [[1440, 900], [1366, 840], [1280, 786], [1024, 580], [1024, 600], [1280, 661], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    const tools = modal.getByRole("complementary", { name: "Export and tools" });
+    const art = await slider.boundingBox();
+    expect(art.width / art.height).toBeCloseTo(.5);
+    expect(art.x + art.width).toBeLessThan((await tools.boundingBox()).x);
+    await expect(modal.getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+    expect(await tools.evaluate(el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+  }
+  const art = await slider.boundingBox();
+  await page.mouse.move(art.x + art.width / 2, art.y + art.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(art.x + art.width * .75, art.y + art.height / 2);
+  await page.mouse.up();
+  expect(Number(await slider.inputValue())).toBeGreaterThan(70);
+  const pngButton = modal.getByRole("button", { name: "Download as PNG" });
+  const savePng = async () => {
+    const ready = page.waitForEvent("download");
+    await pngButton.click();
+    const download = await ready;
+    expect(download.suggestedFilename()).toBe("DesaynClaw_Comparison_Upscaled.png");
+    return readFile(await download.path());
+  };
+  expect((await savePng()).equals(hd)).toBe(true);
+  const jpeg = await sharp(hd).jpeg().toBuffer();
+  await page.route("**/api/proxy?*hd.png", route => route.fulfill({ contentType: "image/jpeg", body: jpeg }));
+  expect(await sharp(await savePng()).metadata()).toMatchObject({ format: "png", width: 1200, height: 2400 });
+  await page.route("**/api/proxy?*hd.png", route => route.fulfill({ status: 503, body: "" }), { times: 1 });
+  await pngButton.click();
+  await expect(modal.getByRole("alert")).toContainText("Could not download the artwork");
+  await expect(pngButton).toBeEnabled();
+  await modal.getByRole("button", { name: "Split" }).click();
+  await expect(slider).toHaveValue("50");
+  await slider.press("Home");
+  await expect(slider).toHaveValue("0");
+  await modal.getByRole("button", { name: "Inspect print readiness" }).click();
+  await expect(page.getByRole("dialog", { name: "Print Readiness Inspector" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeVisible();
+  for (const format of ["SVG", "PSD"]) {
+    const ready = page.waitForEvent("download");
+    await modal.getByRole("button", { name: "Export as " + format }).click();
+    expect((await ready).suggestedFilename()).toMatch(new RegExp("\\." + format + "$", "i"));
+  }
+  await modal.getByRole("button", { name: "Download all (ZIP)" }).click();
+  await expect(modal.getByRole("alert")).toContainText("ZIP unavailable");
+  await modal.getByRole("button", { name: "Save to Google Drive" }).click();
+  await expect(modal.getByRole("button", { name: "Open Drive folder" })).toBeEnabled();
+  await modal.getByRole("button", { name: "Done" }).click();
+  await expect(open).toBeFocused();
+  await page.getByRole("button", { name: "Close panel", exact: true }).click();
+  await open.click();
+  await expect(slider).toHaveValue("50");
+  await modal.getByRole("button", { name: "Palette Studio" }).click();
+  await expect(modal).toBeHidden();
+  await expect(page.locator(".palette-premium-overlay")).toBeVisible();
 });

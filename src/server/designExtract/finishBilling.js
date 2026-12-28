@@ -4,9 +4,21 @@ import { uploadDesignAsset } from "./storage";
 
 export const FINISH_RECEIPT_WINDOW_MS = 24 * 60 * 60_000;
 
+function finishLayerIds(project) {
+  return new Set(project.manifest.layers.filter(layer => layer.kind !== "svg" && !layer.backgroundRemoval).map(layer => layer.id));
+}
+
+// The editor already loaded the accepted job. Reuse it to show the same
+// verified counts on every eligible layer before the first selection.
+export async function projectFinishSummary(project, job) {
+  if (job?.kind !== "extract" || job.status !== "accepted" || !job.input?._desaynclaw?.nanoElements ||
+      !job.result?.layers?.length || designBillingMode() === "beta") return null;
+  return readBatchSummary(project, job, finishLayerIds(project));
+}
+
 export async function readFinishAllowance(project, layerId) {
   if (designBillingMode() === "beta") return null;
-  const currentLayers = new Set(project.manifest.layers.filter(layer => layer.kind !== "svg" && !layer.backgroundRemoval).map(layer => layer.id));
+  const currentLayers = finishLayerIds(project);
   if (!currentLayers.has(layerId)) return null;
   const { data: batch, error: batchError } = await db.from("design_extract_jobs").select("id,result")
     .eq("project_id", project.id).eq("user_id", project.user_id).eq("kind", "extract").eq("status", "accepted")
@@ -14,20 +26,31 @@ export async function readFinishAllowance(project, layerId) {
     .contains("result->layers", JSON.stringify([{ id: layerId }])).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (batchError) throw batchError;
   if (!batch) return null;
-  const eligible = new Set(batch.result.layers.slice(0, 9).map(layer => layer.id).filter(id => currentLayers.has(id)));
-  if (!eligible.has(layerId)) return null;
+  return readBatchSummary(project, batch, currentLayers, layerId);
+}
 
-  const { data: bundle, error: bundleError } = await db.from("design_extract_finish_bundles")
+async function readBatchSummary(project, batch, currentLayers, layerId) {
+  const eligible = new Set(batch.result.layers.slice(0, 9).map(layer => layer.id).filter(id => currentLayers.has(id)));
+  if (!eligible.size || (layerId && !eligible.has(layerId))) return null;
+
+  const query = db.from("design_extract_finish_bundles")
     .select("state,actions:design_extract_finish_actions(layer_id,action,state)")
-    .eq("batch_id", batch.id).eq("user_id", project.user_id).maybeSingle();
+    .eq("batch_id", batch.id).eq("user_id", project.user_id);
+  // The optional preload runs alongside the balance lookup. A slow query
+  // should fall back to the inspector request instead of delaying the editor.
+  if (!layerId) query.abortSignal(AbortSignal.timeout(1000));
+  const { data: bundle, error: bundleError } = await query.maybeSingle();
   if (bundleError) throw bundleError;
   const remaining = { upscale: eligible.size, svg: eligible.size };
   for (const action of bundle?.actions || []) {
     if (action.state !== "refunded" && eligible.has(action.layer_id)) remaining[action.action]--;
   }
   return {
-    state: bundle?.state === "unlocked" || bundle?.state === "held" ? bundle.state : "locked",
-    remaining,
+    layerIds: [...eligible],
+    allowance: {
+      state: bundle?.state === "unlocked" || bundle?.state === "held" ? bundle.state : "locked",
+      remaining,
+    },
   };
 }
 

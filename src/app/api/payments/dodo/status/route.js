@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { adminSupabase } from "@/lib/supabase";
 import { getDodoClient } from "@/lib/dodo";
 import { logger } from "@/lib/logger";
-import { fulfillDodoPayment } from "@/server/payments/dodoFulfillment";
+import { fulfillDodoPayment, getDodoWalletBalance } from "@/server/payments/dodoFulfillment";
+import { getUpscaleOffer } from "@/lib/standaloneUpscale";
 import { getBearerToken, opaqueIdField, parseSearchParams } from "@/lib/apiValidation";
 
 const statusQuerySchema = {
@@ -28,11 +29,13 @@ async function getBalance(userId) {
 }
 
 async function reconcileLocalPayment(localPayment, userId) {
+  const upscale = Boolean(getUpscaleOffer(localPayment.plan, "dodo"));
   if (localPayment.status === "paid") {
     return {
       status: "paid",
       credits: localPayment.credits,
-      balance: await getBalance(userId),
+      balance: upscale ? await getDodoWalletBalance(userId, true) : await getBalance(userId),
+      ...(upscale && { wallet: "upscale" }),
     };
   }
   if (localPayment.status === "failed") return { status: "failed" };
@@ -103,7 +106,7 @@ export async function GET(request) {
     for (const localPayment of pendingPayments || []) {
       try {
         const result = await reconcileLocalPayment(localPayment, user.id);
-        if (result.status === "paid" && result.granted) {
+        if (result.status === "paid" && result.granted && result.wallet !== "upscale") {
           recoveredCredits += result.credits;
           latestBalance = result.balance;
         }

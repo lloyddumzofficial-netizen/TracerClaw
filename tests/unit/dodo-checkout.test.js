@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
   update: vi.fn(),
   checkout: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
   adminSupabase: {
     auth: { getUser: async () => ({ data: { user: { id: "user-1", email: "test@example.com" } } }) },
     from: () => ({ insert: mocks.insert, update: mocks.update }),
+    rpc: mocks.rpc,
   },
 }));
 vi.mock("@/lib/rateLimit", () => ({ enforceRateLimit: async () => ({ success: true }) }));
@@ -29,6 +31,7 @@ beforeEach(() => {
   mocks.insert.mockReturnValue({ select: () => ({ single: async () => ({ data: { id: "local-1" } }) }) });
   mocks.update.mockReturnValue({ eq: () => ({ eq: async () => ({ error: null }) }) });
   mocks.checkout.mockResolvedValue({ checkout_url: "https://checkout.example/session", session_id: "session-1" });
+  mocks.rpc.mockResolvedValue({ data: true, error: null });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -60,4 +63,23 @@ it("keeps Mini out of Dodo and blocks live checkout without a webhook secret", a
   expect((await POST(request())).status).toBe(503);
   expect(mocks.insert).not.toHaveBeenCalled();
   expect(mocks.checkout).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["upscalepilot", 10, 249, "DODO_PRODUCT_UPSCALE_ESSENTIAL"],
+  ["upscaleplus", 25, 549, "DODO_PRODUCT_UPSCALE_PLUS"],
+  ["upscalepro", 50, 1049, "DODO_PRODUCT_UPSCALE_STUDIO"],
+])("creates a dedicated %s order and returns to the studio", async (plan, credits, amount, productEnv) => {
+  vi.stubEnv(productEnv, "product-upscale-test");
+  const response = await POST(request(plan));
+  expect(response.status).toBe(200);
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({
+    plan, credits, amount, currency: "USD",
+    catalog_version: "upscale_v1", provider_product_id: "product-upscale-test",
+  }));
+  expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({
+    product_cart: [{ product_id: "product-upscale-test", quantity: 1 }],
+    return_url: "https://desaynclaw.com/upscale?topup=dodo-return&paymentId=local-1",
+    cancel_url: "https://desaynclaw.com/upscale?topup=dodo-cancelled&paymentId=local-1",
+  }));
 });

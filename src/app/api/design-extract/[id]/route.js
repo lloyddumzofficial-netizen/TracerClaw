@@ -3,7 +3,7 @@ import { designResponse } from "@/server/designExtract/response";
 import { designAssetUrl } from "@/server/designExtract/storage";
 import { canReconcileDesignSubmission, requireDesignUser, designError } from "@/server/designExtract/access";
 import { ownedProject, snapshot, saveManifest, startOperation, reviewOperation, reconcileSubmission, recoverOperation, fail } from "@/server/designExtract/service";
-import { colorCutout, renameDesignProject, deleteDesignProject, editLayerAsset, reviseQualityReview, restoreRefinementOptions } from "@/server/designExtract/service";
+import { colorCutout, renameDesignProject, deleteDesignProject, editLayerAsset, reviseQualityReview, restoreNanoLayers, restoreRefinementOptions } from "@/server/designExtract/service";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export async function GET(request, context) {
@@ -54,6 +54,7 @@ export async function POST(request, context) {
     const project = await ownedProject(id, user.id);
     const body = await designJson(request);
     if (body.action === "restore-refinement") return await designResponse(await snapshot(await restoreRefinementOptions(project, body.jobId, body.revision)));
+    if (body.action === "restore-nano-layers") return await designResponse(await snapshot(await restoreNanoLayers(project, body.jobId, body.revision)));
     if (body.action === "recover") {
       const job = await recoverOperation(project, body.jobId);
       return await designResponse(job.status === "accepted" ? { job, project: await ownedProject(id, user.id) } : { job });

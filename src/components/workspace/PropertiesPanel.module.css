@@ -204,8 +204,8 @@
 }
 
 .panel.panel.panel.panel :global(.pp-header) {
-  min-height: 48px !important;
-  padding: 0 16px !important;
+  min-height: var(--dc-inspector-header-height) !important;
+  padding: 0 var(--dc-inspector-inset) !important;
   background: #111315 !important;
   border-bottom: 1px solid #333 !important;
 }
@@ -560,7 +560,7 @@
 /* Standalone Garment Extract. Paired projects have their own side selector and spacing. */
 .garment :global(.pp-scroll-region) {
   --section-pad: clamp(8px, 10cqh - 78px, 12px);
-  --panel-inset: 16px;
+  --panel-inset: var(--dc-inspector-inset);
   --tool-height: clamp(33px, 10cqh - 50px, 42px);
 }
 .garment :global(.pp-section) { display: flex; flex-direction: column; justify-content: space-evenly; }
@@ -758,4 +758,48 @@
 }
 @container (705px <= height <= 770px) {
   .panel.garment :global(.pp-section .pp-desc) { display: block !important; }
+}
+
+/* Same format tiles and tool rows in the comparison dialog, outside the settings dock. */
+.comparisonTools .artworkActions { margin-bottom: 12px; gap: 8px; }
+.comparisonTools button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #F4F4F1;
+  background: #1A1C1E;
+  border: 0;
+  padding: 6px 10px;
+  min-height: 46px;
+  font: 600 12px/1.4 var(--font-manrope), sans-serif;
+}
+.comparisonTools button:disabled { opacity: .55; }
+.comparisonTools .exportFormat {
+  flex-direction: column;
+  justify-content: center;
+  min-height: 66px;
+  padding: 6px 2px;
+  gap: 6px;
+  border: 2px solid #333333;
+  border-radius: var(--dc-inspector-control-radius);
+}
+.comparisonTools .exportFormat:enabled:hover { border-color: #929591; }
+.comparisonRows {
+  display: grid;
+  gap: 1px;
+  border: 2px solid #333333;
+  border-radius: var(--dc-inspector-control-radius);
+  overflow: hidden;
+  background: #333333;
+}
+.comparisonRows button:enabled:hover { background: #333333; }
+.comparisonRows .rowEnd { margin-left: auto; color: #929591; }
+@media (min-height: 880px) and (min-width: 821px) {
+  .comparisonTools button { min-height: 52px; }
+  .comparisonTools .exportFormat { min-height: 78px; }
+}
+@media (max-height: 730px) {
+  .comparisonTools .artworkActions { margin-bottom: 8px; }
+  .comparisonTools button { min-height: 36px; }
+  .comparisonTools .exportFormat { min-height: 54px; gap: 3px; }
 }

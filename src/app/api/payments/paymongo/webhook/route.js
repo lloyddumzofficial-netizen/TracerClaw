@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { adminSupabase } from "@/lib/supabase";
 import { getCreditPlan } from "@/lib/paymentPlans";
-import { UPSCALE_CREDIT_PACK } from "@/lib/standaloneUpscale";
+import { getUpscaleOffer } from "@/lib/standaloneUpscale";
 import { logger } from "@/lib/logger";
 import { sendEmail } from "@/lib/email";
 import { verifyPaidAmount } from "@/server/payments/verifyPaidAmount";
@@ -136,8 +136,9 @@ async function handlePaymentPaid(eventData) {
     throw new Error("Local PayMongo payment record not found");
   }
 
-  const isUpscalePack = localPayment.plan === UPSCALE_CREDIT_PACK.key;
-  const plan = isUpscalePack ? UPSCALE_CREDIT_PACK : getCreditPlan(localPayment.plan);
+  const upscaleOffer = getUpscaleOffer(localPayment.plan);
+  const isUpscalePack = Boolean(upscaleOffer);
+  const plan = upscaleOffer || getCreditPlan(localPayment.plan);
   if (!plan || plan.credits !== localPayment.credits) {
     throw new Error("Local PayMongo payment plan is invalid");
   }

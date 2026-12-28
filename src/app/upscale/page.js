@@ -5,6 +5,7 @@ import { takeUpscaleFile } from "@/lib/upscaleHandoff";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CheckCircleIcon as CheckCircle2, PackageIcon } from "@/components/icons";
+import { PlusIcon } from "@/components/icons";
 import { toast } from "@/components/ui/Toast";
 import { createClient } from "@/utils/supabase/client";
 import { useAppRouter } from "@/hooks/useAppRouter";
@@ -205,6 +206,54 @@ function UpscaleStudio() {
     window.addEventListener("focus", fetchCredits);
     return () => window.removeEventListener("focus", fetchCredits);
   }, [fetchCredits, user]);
+
+  const checkoutReturn = searchParams.get("topup");
+  const checkoutPaymentId = searchParams.get("paymentId");
+  useEffect(() => {
+    if (!user || !["dodo-return", "dodo-cancelled"].includes(checkoutReturn)) return;
+    const controller = new AbortController();
+    const clearReturn = () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("topup");
+      url.searchParams.delete("paymentId");
+      window.history.replaceState({}, "", url);
+    };
+    if (checkoutReturn === "dodo-cancelled") {
+      toast.info("Checkout cancelled.");
+      clearReturn();
+      return;
+    }
+    async function reconcile() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session || !checkoutPaymentId) throw new Error("Payment is awaiting confirmation.");
+        for (let attempt = 0; attempt < 10 && !controller.signal.aborted; attempt++) {
+          const response = await fetch(`/api/payments/dodo/status?paymentId=${encodeURIComponent(checkoutPaymentId)}`, {
+            headers: { Authorization: `Bearer ${session.access_token}` }, signal: controller.signal, cache: "no-store",
+          });
+          const result = await safeJson(response, "Payment confirmation is pending.");
+          if (response.ok && result.status === "paid" && result.wallet === "upscale") {
+            await fetchCredits();
+            if (!controller.signal.aborted) toast.success(`${result.credits} Upscale Credits added.`);
+            clearReturn();
+            return;
+          }
+          if (response.ok && result.status === "failed") {
+            toast.error("Payment was not completed.");
+            clearReturn();
+            return;
+          }
+          if (!response.ok && response.status < 500) break;
+          await sleep(3000);
+        }
+        if (!controller.signal.aborted) toast.info("Payment confirmation is still processing. Your Upscale Credits will appear after confirmation.");
+      } catch {
+        if (!controller.signal.aborted) toast.info("Payment confirmation is pending. Reopen Upscale Studio to check again.");
+      }
+    }
+    reconcile();
+    return () => controller.abort();
+  }, [checkoutReturn, checkoutPaymentId, user, supabase, fetchCredits]);
 
   useEffect(() => {
     const checkPendingImage = () => {
@@ -551,10 +600,10 @@ function UpscaleStudio() {
         className={`image-tool-workspace-ui ${studio.shell}`}
         title="Upscale Studio"
         showCredits={false}
-        extraTopActions={<button className="studio-credit-pill" type="button"
+        extraTopActions={<button className="studio-credit-pill upscale-credit-pill" type="button"
           onClick={() => setShowTopUpModal(true)} disabled={!user} aria-label={topUpLabel}>
           <PackageIcon size={14} aria-hidden="true" />
-          <span>{credits ?? "–"}</span><small>Upscale Credits</small>
+          <span>{credits ?? "–"}</span><small>Upscale Credits</small><i aria-hidden="true"><PlusIcon size={13} /></i>
         </button>}
         onHome={() => router.push("/")}
         statusLeft={upscaledImage ? (

@@ -23,6 +23,83 @@ async function session(page) {
 const layer = { id: "element", url: "https://improvements.test/layer.png", name: "Artwork", width: 40, height: 60, visible: true, locked: false, composition: { x: 10, y: 20, scale: 1 }, layout: { x: 300, y: 0, scale: 2 } };
 const document = layers => ({ id: "improvements", revision: 0, source_url: "https://improvements.test/source.png", manifest: { version: 1, width: 400, height: 600, layers } });
 
+test("layer allowance opens with the project and stays aligned while refreshing", async ({ page }) => {
+  await session(page);
+  const layers = [layer, { ...layer, id: "second", name: "Badge", layout: { ...layer.layout, x: 500 } }];
+  const project = document(layers);
+  const layerIds = layers.map(item => item.id);
+  const allowance = { state: "locked", remaining: { upscale: 2, svg: 2 } };
+  await page.route("**/api/design-extract/improvements", route => {
+    if (route.request().method() === "PATCH") {
+      project.revision++;
+      project.manifest.layers = route.request().postDataJSON().layers;
+      return route.fulfill({ json: { project } });
+    }
+    return route.fulfill({ json: { project, job: { id: "batch", kind: "extract", status: "accepted" },
+      nanoExtraction: true, finishSummary: { layerIds, allowance } } });
+  });
+  let reads = 0, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/design-extract/improvements/finish?*", async route => {
+    reads++;
+    await gate;
+    return route.fulfill({ json: { layerIds, allowance: { state: "unlocked", remaining: { upscale: 1, svg: 2 } } } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const tools = page.getByRole("region", { name: "Layer actions" });
+  const list = page.getByRole("region", { name: "Layer list", exact: true });
+  const price = tools.getByText("1 Claw", { exact: true });
+  for (const name of ["Artwork", "Badge"]) {
+    await list.getByRole("button", { name: new RegExp(name) }).click();
+    await expect(price).toBeVisible();
+    await expect(tools.getByText("2 included")).toHaveCount(2);
+  }
+  expect(reads).toBe(0);
+  const title = await tools.getByText("Unlock both once", { exact: true }).boundingBox();
+  const cost = await price.boundingBox();
+  expect(Math.abs(title.y + title.height / 2 - cost.y - cost.height / 2)).toBeLessThan(1);
+  const row = tools.getByRole("button", { name: "Upscale image", exact: true });
+  const before = await row.boundingBox();
+  try {
+    await page.getByLabel("Layer name", { exact: true }).fill("Team badge");
+    await expect.poll(() => reads).toBe(1);
+    await expect(price).toBeVisible();
+    expect(await row.boundingBox()).toEqual(before);
+  } finally { release(); }
+  await expect(tools.getByText("1 left")).toBeVisible();
+  expect(await row.boundingBox()).toEqual(before);
+  await list.getByRole("button", { name: /Artwork/ }).click();
+  await expect(tools.getByText("1 left")).toBeVisible();
+  expect(reads).toBe(1);
+});
+
+test("restore missing layers reopens the recorded sheet without submitting a new extraction", async ({ page }) => {
+  await session(page);
+  const graphics = ["Badge", "Left panel", "Right panel", "Background"].map((name, index) => ({
+    ...layer, id: `graphic-${index}`, name, layout: { ...layer.layout, x: 300 + index * 120 },
+  }));
+  const calls = [];
+  await page.route("**/api/design-extract/improvements", route => {
+    if (route.request().method() === "POST") calls.push(route.request().postDataJSON());
+    const partial = calls.length === 0;
+    return route.fulfill({ json: {
+      project: document(partial ? graphics.slice(0, 2) : graphics),
+      job: { kind: "extract", id: "recorded", status: "accepted", canRestoreNanoLayers: partial },
+    } });
+  });
+  await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  const restore = page.getByRole("button", { name: /Restore missing layers/ });
+  await expect(restore).toBeInViewport();
+  await restore.click();
+  await expect(restore).toHaveCount(0);
+  for (const { name } of graphics) {
+    await expect(page.getByRole("button", { name: `Select ${name}`, exact: true })).toBeInViewport();
+  }
+  expect(calls).toEqual([{ action: "restore-nano-layers", jobId: "recorded", revision: 0 }]);
+});
+
 test("canvas corner resize preserves proportions and saves the new scale", async ({ page }) => {
   await session(page);
   let project = document([layer]);
@@ -191,6 +268,14 @@ test("returning home keeps projects and the balance visible during refresh", asy
     await expect(loader).toHaveText("Opening workspace");
     await expect(page).toHaveURL(/\/design-extract\/improvements$/);
     await expect(loader).toBeVisible();
+    // The seeded preview must already be centered even if the GET is stalled.
+    const canvas = page.getByRole("region", { name: "Design canvas", exact: true });
+    const source = canvas.getByRole("img", { name: "Original flat design" });
+    await expect(source).toBeAttached();
+    await expect.poll(async () => {
+      const [viewport, artwork] = await Promise.all([canvas.boundingBox(), source.boundingBox()]);
+      return viewport && artwork ? Math.abs(artwork.x + artwork.width / 2 - viewport.x - viewport.width / 2) : Infinity;
+    }).toBeLessThan(2);
     releaseOpening();
     const guide = page.getByRole("dialog", { name: "Design Extract", exact: true });
     await expect(guide).toBeHidden();
@@ -1131,7 +1216,9 @@ test('one-time layer upscale previews dimensions and disables repeat requests',a
     project={...project,revision:1,manifest:{...project.manifest,layers:[{...layer,width:160,height:240,url:'https://improvements.test/enhanced.png',composition:{...layer.composition,scale:.25},layout:{...layer.layout,scale:.5},upscale:{state:'done'}}]}};
     await route.fulfill({json:{project}});
   });
-  await page.goto('/design-extract/improvements');await page.getByRole('button',{name:'Select Artwork',exact:true}).click();
+  await page.goto('/design-extract/improvements');
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
+  await page.getByRole('button',{name:'Select Artwork',exact:true}).click();
   const inspector = page.getByRole("complementary", { name: "Layer properties", exact: true });
   await expect(inspector).toBeVisible();
   await page.getByRole("region", { name: "Design canvas" }).click({ position: { x: 12, y: 70 } });
@@ -1140,24 +1227,31 @@ test('one-time layer upscale previews dimensions and disables repeat requests',a
   await expect(page.getByRole('button',{name:'Select Artwork',exact:true})).toHaveCSS('border-radius','0px');
   await expect(page.getByText('AI layers or original cutouts?',{exact:true})).toHaveCount(0);
   await expect(page.getByText('Review AI-generated details before production.',{exact:true})).toHaveCount(0);
+  const tools = inspector.getByRole("region", { name: "Layer actions" });
   for (const name of ["Upscale image", "Remove background", "Convert to SVG"]) {
-    const button = page.getByRole("button", { name, exact: true });
-    await expect(button.locator("[data-premium-crown]")).toHaveCount(0);
-    await expect(button.locator(".ui-new-badge-overlay")).toHaveCSS("position", "absolute");
+    const button = tools.getByRole("button", { name, exact: true });
+    await expect(button.getByTitle("Advanced feature · Included")).toBeVisible();
+    await expect(button.getByText("New", { exact: true })).toBeVisible();
+    await expect(button).toHaveCSS("text-align", "left");
+    await expect(button).toHaveCSS("color", "rgb(244, 244, 241)");
   }
-  for (const name of ['Upscale image', 'Convert to SVG', 'Download PNG']) {
-    const button = page.getByRole('button', { name, exact: true });
+  for (const name of ['Properties', 'Download PNG']) {
+    const button = inspector.getByRole('button', { name, exact: true });
     await expect(button).toHaveCSS('background-color', 'rgb(244, 244, 241)');
-    await expect(button).toHaveCSS('color', 'rgb(8, 9, 10)');
-    await expect(button).toHaveCSS('border-top-width', '2px');
+    await expect(button).toHaveCSS('color', 'rgb(11, 11, 11)');
+  }
+  await expect(inspector.getByRole("button", { name: "Download PNG", exact: true })).toHaveCSS("border-top-width", "2px");
+  for (const name of ["Forward", "Backward", "Adjust colors"]) {
+    const button = inspector.getByRole("button", { name, exact: true });
+    await expect(button).not.toHaveCSS("background-color", "rgb(17, 19, 21)");
   }
   await expect(page.locator('#layer-upscale-details')).toHaveText('Up to 160 × 240 px');
   await page.getByRole('button',{name:'Upscale image',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Upscaling image…',exact:true}).locator('[data-premium-crown]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Upscaling image…',exact:true}).getByTitle("Advanced feature · Included")).toHaveCount(0);
   await expect(page.getByRole('region',{name:'Image upscale progress',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Upscaling image…',exact:true})).toBeDisabled();
   finish();await expect(page.getByRole('region',{name:'Image upscale progress',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Already upscaled',exact:true})).toBeDisabled();
-  await expect(page.getByRole('button',{name:'Already upscaled',exact:true}).locator('[data-premium-crown]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Already upscaled',exact:true}).getByTitle("Advanced feature · Included")).toHaveCount(0);
   await page.reload();await page.getByRole('button',{name:'Select Artwork',exact:true}).click();
   await expect(page.getByRole('button',{name:'Already upscaled',exact:true})).toBeDisabled();expect(requests).toBe(1);
 });
@@ -1185,6 +1279,7 @@ test("confirms the one-Claw unlock once and then uses the included SVG action", 
     return route.fulfill({ json: { project, layerId: vector.id } });
   });
   await page.goto("/design-extract/improvements");
+  await page.getByRole("button", { name: "Close Design Extract guide" }).click();
   await page.getByRole("button", { name: "Select Artwork", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Unlock Upscale + SVG" });
   await page.getByRole("button", { name: "Upscale image", exact: true }).click();

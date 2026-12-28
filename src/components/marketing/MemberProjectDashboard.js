@@ -74,6 +74,7 @@ export default function MemberProjectDashboard({
   const [selectedFilter, setFilter] = useState(returnPosition?.filter ?? "");
   const [query, setQuery] = useState(returnPosition?.query ?? "");
   const projectScroll = useRef(null);
+  const allProjects = useRef(null);
   const [initialPosition] = useState(returnPosition);
   const storageKey = `desaynclaw:project-folders:${user.id}`;
   const trashKey = `desaynclaw:project-trash:${user.id}`;
@@ -395,9 +396,16 @@ export default function MemberProjectDashboard({
           <div className={styles.navigationGroups}>
             <nav className={styles.navigation} aria-label="Project navigation">
               <p className={styles.navLabel}>Projects</p>
-              <button type="button" aria-pressed={!filter} onClick={() => setFilter("")}>
-                <FoldersIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> All projects
-              </button>
+              <div className={styles.allProjectsRow}>
+                <button type="button" aria-pressed={!filter} onClick={() => setFilter("")}>
+                  <FoldersIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> All projects
+                </button>
+                <button type="button" aria-haspopup="dialog" aria-controls="all-projects-dialog"
+                  aria-label="View all projects" title="Expand project library" disabled={!projects.length || filter === "trash"}
+                  onClick={() => allProjects.current.open()}>
+                  <CornersOutIcon size={14} aria-hidden="true" />
+                </button>
+              </div>
               <button type="button" aria-pressed={filter === "expiring"} onClick={() => setFilter("expiring")}>
                 <TimerIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> Expiring soon
                 <span className={styles.navCount} aria-hidden="true">{expiringCount}</span>
@@ -645,6 +653,7 @@ export default function MemberProjectDashboard({
           returnPosition={initialPosition}
           onRestorePosition={onRestorePosition}
           scrollContainer={projectScroll}
+          allProjectsRef={allProjects}
           onNavigate={(project, workspace, position) => projectManager.onNavigate(project, workspace, {
             ...position,
             filter,

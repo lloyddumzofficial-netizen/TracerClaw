@@ -26,7 +26,6 @@ import PropertiesPanel from "@/components/workspace/PropertiesPanel";
 import { exportGarmentPsd } from "@/components/workspace/exportGarmentPsd";
 import CropModal from "@/components/workspace/CropModal";
 import WorkspaceVideoGuide from "@/components/marketing/WorkspaceVideoGuide";
-import CompareModal from "@/components/workspace/CompareModal";
 import PalettePreviewModal from "@/components/workspace/PalettePreviewModal";
 import NoCreditsModal from "@/components/workspace/NoCreditsModal";
 import ImageToolSettingsToggle from "@/components/image-tools/ImageToolSettingsToggle";
@@ -90,7 +89,8 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
 
   // ─── Modal State ──────────────────────────────────────────────────────────
   const [showCropModal, setShowCropModal] = useState(false);
-  const [showCompare, setShowCompare] = useState(false);
+  const [comparison, setComparison] = useState("closed");
+  const openCompare = useCallback(() => setComparison("open"), []);
   const [showPalettePreview, setShowPalettePreview] = useState(false);
   const [showPaletteNudge, setShowPaletteNudge] = useState(false);
   // Set when a generation finishes; converted into the visible nudge once the
@@ -146,6 +146,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   useEffect(() => {
     if (isMobileDevice !== false) return;
     if (!entryProjectId) return;
+    setComparison("closed");
     setWorkspaceError("");
     let active = true;
     const controller = new AbortController();
@@ -220,10 +221,19 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
     } : previous);
   }, [entryProjectId, project?.id, pairedUpscaledUrl, pairedSvgUrl]);
 
-  // Auto-switch away from loading state (if any was needed)
+  // Front + Back jobs finish via polling. Only review the side that was
+  // actually processing in this workspace, never a saved side on first load.
+  const finishingSide = useRef(null);
   useEffect(() => {
-    if (!project) return;
-  }, [project?.id]);
+    if (automaticTraceState) {
+      finishingSide.current = entryProjectId;
+    } else if (finishingSide.current) {
+      if (finishingSide.current === entryProjectId && pairedSvgUrl && !pairedSide?.finishFailed) {
+        setComparison("waiting");
+      }
+      finishingSide.current = null;
+    }
+  }, [automaticTraceState, entryProjectId, pairedSvgUrl, pairedSide?.finishFailed]);
 
   // ─── Download Handlers ────────────────────────────────────────────────────
   const forceDownload = useCallback(async (url, filename) => {
@@ -363,15 +373,16 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
     } catch (err) {
       analytics.error(err, { area: "zip_download", project_id: project.id });
       logToConsole(`[Error] Failed to zip: ${err.message}`, "error");
+      throw err;
     }
   }, [project, logToConsole, forceDownload]);
 
   // ─── Trace Execution Wrapper ──────────────────────────────────────────────
   const onExecuteTrace = useCallback(async (vectorColors, svgEngine, resolution) => {
+    setComparison("closed");
     const result = await handleExecuteTrace(vectorColors, svgEngine, resolution);
     if (result?.success) {
-      // Keep the garment canvas visible so it can show the finished HD artwork.
-      if (!isGarmentProject(project)) setShowCompare(true);
+      setComparison(isGarmentProject(project) ? "waiting" : "open");
       // Hold the Palette Studio nudge until the comparison is dismissed, so the
       // two don't fight for attention on top of each other.
       setPaletteNudgeQueued(true);
@@ -379,7 +390,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   }, [handleExecuteTrace, project]);
 
   const handleCloseCompare = useCallback(() => {
-    setShowCompare(false);
+    setComparison("closed");
     setPaletteNudgeQueued(queued => {
       if (queued) setShowPaletteNudge(true);
       return false;
@@ -483,6 +494,8 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   const loadingPairSide = Boolean(pairedSide && project?.id !== projectId);
   const hasProject = !!project;
   const hasSvg = !!project?.svg_url;
+  const waitingForReveal = comparison === "waiting" && hasSvg && !loadingPairSide &&
+    !showPalettePreview && !showCropModal && !showArtworkEditor && !showShortcuts;
   const settingsRetracted = displayedTraceState !== "idle";
   const garmentWorkspace = isGarmentProject(project);
   const workspaceTitle = pairedSide ? "Garment Extract · Front + Back"
@@ -495,7 +508,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
       hasSvg={hasSvg}
       onSelectTool={setActiveTool}
       onOpenCrop={pairedSide ? undefined : () => setShowCropModal(true)}
-      onOpenCompare={() => setShowCompare(true)}
+      onOpenCompare={openCompare}
       onOpenPalettePreview={() => setShowPalettePreview(true)}
     />
   ) : null;
@@ -547,6 +560,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
               project={project}
               traceState={displayedTraceState}
               reduceTraceMotion={reduceTraceMotion}
+              onResultRevealed={waitingForReveal ? openCompare : undefined}
               nodeErrors={nodeErrors}
               onRecrop={canRecropAfterDecline && !isBusy ? () => setShowCropModal(true) : undefined}
               commandBar={workspaceCommandBar}
@@ -578,8 +592,15 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           onDownloadPsd={isGarmentProject(project) ? handleDownloadPsd : undefined}
           onSaveToDrive={handleSaveToDrive}
           onDownloadAll={handleDownloadAll}
-          onOpenCompare={() => setShowCompare(true)}
-          onOpenPalettePreview={() => setShowPalettePreview(true)}
+          onOpenCompare={openCompare}
+          comparisonOpen={comparison === "open"}
+          onCloseCompare={handleCloseCompare}
+          onOpenPalettePreview={() => {
+            setComparison("closed");
+            setPaletteNudgeQueued(false);
+            setShowPaletteNudge(false);
+            setShowPalettePreview(true);
+          }}
           onOpenCrop={pairedSide ? undefined : () => setShowCropModal(true)}
           onOpenTopUp={() => setShowTopUpModal(true)}
           onClose={closeSettings}
@@ -654,21 +675,13 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         onLoginRequired={handleLogin}
       />
 
-      <CompareModal
-        show={showCompare}
-        project={project}
-        onClose={handleCloseCompare}
-        onDownloadAll={handleDownloadAll}
-        onDownloadSvg={handleDownloadSvg}
-      />
-
       <PalettePreviewModal
         show={showPalettePreview && Boolean(project?.svg_url)}
         project={project}
         onClose={() => setShowPalettePreview(false)}
         onCompare={() => {
           setShowPalettePreview(false);
-          setShowCompare(true);
+          openCompare();
         }}
         onDownloadAll={handleDownloadAll}
         onDownloadSvg={handleDownloadSvg}

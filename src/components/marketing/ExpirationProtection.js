@@ -244,6 +244,7 @@ export default function ExpirationProtection({ expiry, drive, now, filter, match
             aria-label={`Review projects · ${reminderLabel}`}
             title={reminderLabel} onClick={() => setReview("banner")}>
             <ClockIcon size={16} aria-hidden="true" />
+            <span className={styles.reminderHeadline}>{headline}</span>
             <span className={styles.reminderTitle}>{visible.length}<span className={styles.expiringLabel}> expiring</span><span className={styles.soonLabel}> soon</span></span>
             <span className={styles.reminderTime}>{timing}</span>
             {driveLabel && (

@@ -5,6 +5,7 @@ import { getDodoClient, getSiteUrl } from "@/lib/dodo";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { getBearerToken, parseJsonRequest, stringField } from "@/lib/apiValidation";
 import { isSupportedBillingCurrency } from "@/lib/localCurrency";
+import { getUpscaleOffer } from "@/lib/standaloneUpscale";
 
 const checkoutSchema = {
   plan: stringField({
@@ -49,7 +50,8 @@ export async function POST(request) {
     const parsed = await parseJsonRequest(request, checkoutSchema, { allowUnknown: false });
     if (!parsed.ok) return parsed.response;
 
-    const plan = getPaymentOffer("dodo", parsed.data.plan);
+    const upscaleOffer = getUpscaleOffer(parsed.data.plan, "dodo");
+    const plan = upscaleOffer || getPaymentOffer("dodo", parsed.data.plan);
     const billingCurrency = parsed.data.billingCurrency || plan?.currency;
     if (!plan) {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
@@ -64,6 +66,12 @@ export async function POST(request) {
           (process.env.DODO_PAYMENTS_ENVIRONMENT || "live_mode") !== "live_mode"
         ))) {
       return NextResponse.json({ error: "Card checkout is temporarily unavailable." }, { status: 503 });
+    }
+    if (upscaleOffer) {
+      const { data: ready, error: readyError } = await adminSupabase.rpc("upscale_credit_catalog_ready");
+      if (readyError || ready !== true) {
+        return NextResponse.json({ error: "Upscale Credit card checkout is temporarily unavailable." }, { status: 503 });
+      }
     }
 
     const { data: localPayment, error: insertErr } = await adminSupabase
@@ -89,6 +97,7 @@ export async function POST(request) {
     }
 
     const siteUrl = getSiteUrl(request);
+    const returnPath = upscaleOffer ? "/upscale" : "/";
     const client = getDodoClient();
     const session = await client.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
@@ -103,12 +112,12 @@ export async function POST(request) {
         plan: plan.key,
         credits: String(plan.credits),
       },
-      return_url: `${siteUrl}/?topup=dodo-return&paymentId=${encodeURIComponent(localPayment.id)}`,
-      cancel_url: `${siteUrl}/?topup=dodo-cancelled&paymentId=${encodeURIComponent(localPayment.id)}`,
+      return_url: `${siteUrl}${returnPath}?topup=dodo-return&paymentId=${encodeURIComponent(localPayment.id)}`,
+      cancel_url: `${siteUrl}${returnPath}?topup=dodo-cancelled&paymentId=${encodeURIComponent(localPayment.id)}`,
     });
 
     const checkoutUrl = session.checkout_url;
-    if (!checkoutUrl) {
+    if (!checkoutUrl || (upscaleOffer && !session.session_id)) {
       await adminSupabase
         .from("dodo_payments")
         .update({ status: "failed" })
@@ -117,11 +126,15 @@ export async function POST(request) {
       return NextResponse.json({ error: "Dodo checkout did not return a checkout URL" }, { status: 502 });
     }
 
-    await adminSupabase
+    const { error: linkError } = await adminSupabase
       .from("dodo_payments")
       .update({ dodo_checkout_session_id: session.session_id })
       .eq("id", localPayment.id)
       .eq("user_id", user.id);
+    if (upscaleOffer && linkError) {
+      console.error("[Dodo Checkout] Could not bind Upscale checkout:", linkError);
+      return NextResponse.json({ error: "Could not prepare Upscale checkout. Please retry." }, { status: 503 });
+    }
 
     return NextResponse.json({ checkoutUrl });
   } catch (error) {

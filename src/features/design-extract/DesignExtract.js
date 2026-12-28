@@ -49,6 +49,15 @@ function download(blob, name) {
   const link = document.createElement("a"); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+function finishCache(data) {
+  if (!data?.finishSummary) return null;
+  const { layerIds, allowance } = data.finishSummary;
+  return {
+    projectId: data.project.id, revision: data.project.revision,
+    layers: new Map(layerIds.map(id => [id, allowance])),
+  };
+}
+
 export default function DesignExtract({ projectId }) {
   const router = useRouter();
   const seed = useRef(editorSeed(projectId));
@@ -94,7 +103,7 @@ export default function DesignExtract({ projectId }) {
   const [upscaling, setUpscaling] = useState(null);
   const [removingBackground, setRemovingBackground] = useState(null);
   const [finishOffer, setFinishOffer] = useState(null);
-  const [finishAllowances, setFinishAllowances] = useState(null);
+  const [finishAllowances, setFinishAllowances] = useState(() => finishCache(seed.current));
   const finishDialog = useRef(null);
   useEffect(() => {
     const dialog = finishDialog.current;
@@ -182,7 +191,15 @@ export default function DesignExtract({ projectId }) {
   });
   const { camera, setCamera, setZoom } = navigation;
   const zoom = camera.zoom;
-  useOpeningFrame({ enabled: access === "allowed" && !reviewing, frameKey: `${job?.id || "document"}:${sourceProcessing ? "generating" : job?.status === "accepted" ? "accepted" : previewing ? "preview" : "source"}`, viewport: stage, guide: startGuide, layers: sourceProcessing ? [] : canvasLayers, view: sourceProcessing ? "layout" : view, source: project.manifest, camera, setCamera });
+  // Fit the dashboard's seeded artwork before the first paint as well as
+  // the complete document after loading. The camera must never expose its
+  // default coordinates while the project request is pending.
+  useOpeningFrame({
+    enabled: (access === "checking" || access === "allowed") && !reviewing,
+    frameKey: `${access}:${project.manifest.width}x${project.manifest.height}:${job?.id || "document"}:${sourceProcessing ? "generating" : job?.status === "accepted" ? "accepted" : previewing ? "preview" : "source"}`,
+    viewport: stage, guide: startGuide, layers: sourceProcessing ? [] : canvasLayers,
+    view: sourceProcessing ? "layout" : view, source: project.manifest, camera, setCamera,
+  });
   const progressMessage = job?.status === "queued" ? "Your design is waiting in the AI queue. Processing will start when a worker is available." : job?.status === "processing" ? "AI is separating your design into layers. Keep this page open or return to this project later." : job?.status === "saving" ? "AI processing is complete. Saving the extracted layers for preview…" : job?.status === "submitting" ? "The request needs reconciliation. See the Layers panel for recovery options." : null;
 
   const api = useCallback(async (path, options) => {
@@ -197,32 +214,35 @@ export default function DesignExtract({ projectId }) {
   }, [projectId]);
   const finishLayerId = !previewing && focusedLayer?.kind !== "svg" ? focusedLayer?.id : null;
   const finishRevision = project?.revision;
-  const allowanceCache = finishAllowances?.projectId === projectId && finishAllowances.revision === finishRevision ? finishAllowances.layers : null;
-  const finishAllowance = allowanceCache?.get(finishLayerId);
+  // Keep the last confirmed count visible while a new revision is checked.
+  const allowanceCache = finishAllowances?.projectId === projectId ? finishAllowances : null;
+  const finishAllowance = allowanceCache?.layers.get(finishLayerId);
+  const allowanceReady = allowanceCache?.revision === finishRevision && finishAllowance !== undefined && finishAllowance?.state !== "held";
   useEffect(() => {
-    if (access !== "allowed" || !finishLayerId || upscaling || vectorizing) return;
+    if (access !== "allowed" || !finishLayerId || upscaling || vectorizing || allowanceReady) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
     const query = new URLSearchParams({ layerId: finishLayerId });
     designRequest(`/${projectId}/finish?${query}`, { signal })
-      .then(({ allowance }) => {
+      .then(({ allowance, layerIds = [finishLayerId] }) => {
         if (!controller.signal.aborted) setFinishAllowances(previous => {
           const layers = new Map(previous?.projectId === projectId && previous.revision === finishRevision ? previous.layers : []);
-          layers.set(finishLayerId, allowance ?? null);
+          for (const id of layerIds) layers.set(id, allowance ?? null);
           return { projectId, revision: finishRevision, layers };
         });
       })
       .catch(() => {
         if (!controller.signal.aborted) setFinishAllowances(previous => {
-          const layers = new Map(previous?.projectId === projectId && previous.revision === finishRevision ? previous.layers : []);
-          if (!layers.has(finishLayerId)) layers.set(finishLayerId, null);
-          return { projectId, revision: finishRevision, layers };
+          const layers = new Map(previous?.projectId === projectId ? previous.layers : []);
+          layers.set(finishLayerId, null);
+          return { projectId, revision: null, layers };
         });
       });
     return () => controller.abort();
-  }, [access, finishLayerId, finishRevision, projectId, upscaling, vectorizing]);
+  }, [access, finishLayerId, finishRevision, projectId, upscaling, vectorizing, allowanceReady]);
   const updateProjectSettings = useCallback(data => {
     cacheDesignProject(data);
+    if (data.finishSummary) setFinishAllowances(finishCache(data));
     if (data.billing) setPricing(data.billing);
     if (typeof data.qualityPilot === "boolean") setQualityPilot(data.qualityPilot);
     if (typeof data.qualityReview === "boolean") setQualityReview(data.qualityReview);
@@ -448,6 +468,7 @@ export default function DesignExtract({ projectId }) {
     try {
       await persist(layers);
       const data=await api('/'+projectId+'/upscale',{method:'POST',body:JSON.stringify({layerId,revision:remote.current.revision,acknowledgedClaws})});
+      setFinishAllowances(current => current && { ...current, revision: null });
       load({...data,job});setSelected(layerId);history.current={past:[],future:[]};setHistoryVersion(value=>value+1);
     } catch(error) {
       if (error.code === "DESIGN_FINISH_UNLOCK_REQUIRED" && !acknowledgedClaws) { setFinishOffer({ action: "upscale", layerId }); return; }
@@ -508,6 +529,7 @@ export default function DesignExtract({ projectId }) {
     try {
       await persist(layers);
       const data = await api(`/${projectId}/svg`, { method: "POST", body: JSON.stringify({ layerId: layer.id, attach: true, revision: remote.current.revision, acknowledgedClaws }) });
+      setFinishAllowances(current => current && { ...current, revision: null });
       const before=layers;load({...data,job});setSelected(data.layerId);history.current={past:[...history.current.past,before],future:[]};setHistoryVersion(value=>value+1);setView("layout");
       const nextLayer=data.project.manifest.layers.find(item=>item.id===data.layerId);if(nextLayer&&stage.current){const p=nextLayer.layout;if(p.x*camera.zoom+camera.x<0||(p.x+nextLayer.width*p.scale)*camera.zoom+camera.x>stage.current.clientWidth-312)requestAnimationFrame(()=>frame(artworkBounds(data.project.manifest.layers,"layout",data.project.manifest),4));}
     } catch (error) {
@@ -845,6 +867,18 @@ export default function DesignExtract({ projectId }) {
 
 
         {access === "checking" && openingPlaceholder && <div className={styles.openingSkeleton} role="status" aria-label="Loading layers"><span /><span /><span /></div>}
+        {job?.canRestoreNanoLayers && <button disabled={disabled} onClick={() => run(async () => {
+          await persist(layers);
+          const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({
+            action: "restore-nano-layers", jobId: job.id, revision: remote.current.revision,
+          }) });
+          load(data);
+          history.current = { past: [], future: [] };
+          setHistoryVersion(value => value + 1);
+          deselectLayer();
+          setView("layout"); setCompare(false); setLayerQuery(""); setLayerFilter("all");
+          frame(artworkBounds(data.project.manifest.layers, "layout", data.project.manifest));
+        })}><RotateCcw size={14} />Restore missing layers · Free</button>}
         {job?.status === "accepted" && job.result?.warnings?.length > 0 && <details className={styles.extractionNote}><ThemedDisclosure>Extraction notes</ThemedDisclosure>{job.result.warnings.map((warning, index) => <p key={index}>{warning.replaceAll("before accepting", "before production")}</p>)}</details>}
         {canReconcile && job?.status === "submitting" && !awaitingDispatch && <section className={styles.properties}><p role="status">Submission needs reconciliation. Find this operation in fal history by its source image and creation time. No automatic resubmission.</p><label>fal request ID<input value={requestId} onChange={event => setRequestId(event.target.value)} /></label><button disabled={busy || !requestId} onClick={() => run(async () => { const data = await api(`/${projectId}`, { method: "POST", body: JSON.stringify({ action: "reconcile", jobId: job.id, requestId }) }); setJob(data.job); })}>Reconnect existing request</button></section>}
         {showingFailure && <section className={styles.failedResult}>

@@ -27,6 +27,8 @@ import {
   StackIcon,
 } from "@/components/icons";
 import GoogleDriveMark from "./integrations/GoogleDriveMark";
+import CompareModal from "./CompareModal";
+import { exportGarmentPng } from "./exportGarmentPng";
 import PrintReadinessInspector from "./PrintReadinessInspector";
 import { ArchiveMark, PaletteMark, CompareMark } from "./GarmentActionIcons";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
@@ -53,6 +55,8 @@ const PropertiesPanel = memo(function PropertiesPanel({
   onSaveToDrive,
   onDownloadAll,
   onOpenCompare,
+  comparisonOpen = false,
+  onCloseCompare,
   onOpenPalettePreview,
   onOpenCrop,
   reviewCrop = false,
@@ -69,6 +73,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const [tier, setTier] = useState(null);
   const [downloading, setDownloading] = useState(null);
   const downloadInFlight = useRef(false);
+  const [comparisonMessage, setComparisonMessage] = useState(null);
   const [actionMessage, setActionMessage] = useState(null);
   const actionCallout = useRef(null);
   const cancelHandoff = useRef(null);
@@ -187,12 +192,18 @@ const PropertiesPanel = memo(function PropertiesPanel({
     if (downloadInFlight.current) return;
     downloadInFlight.current = true;
     setDownloading(type);
+    const notify = message => {
+      if (!anchor.isConnected) return;
+      if (comparisonOpen) setComparisonMessage(message);
+      else setActionMessage({ anchor, ...message });
+    };
+    setComparisonMessage(null);
     setActionMessage(null);
     try {
       const result = await handler();
       if (successMessage) {
         const count = result?.files?.length;
-        setActionMessage({ anchor, text: result?.persistenceWarning || (count ? `${successMessage} (${count} files).` : successMessage) });
+        notify({ text: result?.persistenceWarning || (count ? `${successMessage} (${count} files).` : successMessage) });
       }
     } catch (error) {
       const needsDriveSetup = error?.code === "GOOGLE_DRIVE_API_DISABLED";
@@ -218,7 +229,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
         : needsDriveReconnect
           ? "Google Drive session expired. Please reconnect Google Drive, then save again."
         : error?.message || "Action failed. Please try again.";
-      setActionMessage({ anchor, text: type === "psd" ? `${text} Try Export as SVG to download the vector artwork.` : text, error: true });
+      notify({ text: type === "psd" ? `${text} Try Export as SVG to download the vector artwork.` : text, error: true });
     } finally {
       downloadInFlight.current = false;
       setDownloading(null);
@@ -280,6 +291,108 @@ const PropertiesPanel = memo(function PropertiesPanel({
                 : resumeFromExtract
                   ? creditCost === 0 ? "Resume HD + SVG — No Claws" : "Resume HD + Precision SVG  (−1 Claw)"
                 : `${isPatternWorkspace ? "Run Pattern Retrace" : "Run Auto-Trace"}  (−${creditCost} Claw${creditCost > 1 ? "s" : ""})`;
+
+  const printChecklist = (
+    <aside className={panelStyles.printChecklist} data-print-ready={showPrintingGuide || undefined} aria-label={checklistTitle}>
+      <h3>
+        <ListChecks size={15} aria-hidden="true" /> {checklistTitle}
+        {hasSvg && !outputUnavailable && !readOnly && (
+          <PrintReadinessInspector project={project} disabled={isBusy} />
+        )}
+      </h3>
+      <ul role="list">
+        {garmentPanel && !showPrintingGuide && cropWarningCopy && (
+          <li><AlertCircle size={13} color="var(--dc-warning, #D98484)" aria-hidden="true" /><span>{cropWarningCopy}</span></li>
+        )}
+        {checklistItems.map(item => (
+          <li key={item}><CheckIcon size={13} aria-hidden="true" /><span>{item}</span></li>
+        ))}
+      </ul>
+      {showPrintingGuide && <p className={panelStyles.printNote}>Confirm final dimensions with your print shop.</p>}
+    </aside>
+  );
+
+  // Both views share download locks, Drive state and export eligibility.
+  const renderExportTools = comparing => (
+    <>
+      <div className={comparing || brandedActions || completeDesign ? panelStyles.artworkActions : undefined}>
+      {!comparing && completeDesign && !outputUnavailable && <button data-ai-outline className={`pp-svg-btn ${aiOutlineStyles.outline}`} onClick={onOpenArtworkEditor}
+        disabled={isBusy || !artworkEditingEnabled || !project?.generated_image_url || project.generated_image_url === "REFUNDED"}
+        title={!project?.generated_image_url || project.generated_image_url === "REFUNDED" ? "Available after flat extraction finishes" : !artworkEditingEnabled ? "Artwork editing is not enabled for this account yet" : isBusy ? "Wait for processing to finish" : "Select areas and edit your extracted artwork"}>
+        <span className={`pp-edit-artwork-label ${aiOutlineStyles.label}`}><ImagePlus size={16} /> Edit artwork</span>
+      </button>}
+      {!comparing && garmentPanel && <h3 className={panelStyles.exportHeading}>Export &amp; tools</h3>}
+      {/* Export as SVG */}
+      <button className={comparing ? panelStyles.exportFormat : `pp-svg-btn${brandedActions ? ` ${panelStyles.exportFormat}` : ""}`}
+        onClick={event => handleDownloadClick("svg", onDownloadSvg, event.currentTarget)}
+        disabled={outputUnavailable || !project?.svg_url || !!downloading}
+        style={comparing || completeDesign || brandedActions ? undefined : { marginBottom: "6px" }}>
+        {downloading === "svg"
+          ? <span className="pp-spin"><Loader2 size={16} /></span>
+          : comparing || brandedActions ? <span className={panelStyles.exportMarks} aria-hidden="true">
+            <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-illustrator.svg" width={20} height={20} alt="" /></span>
+            <span className={panelStyles.exportMark}><Image src="/brand-logos/coreldraw-color.png" width={20} height={20} alt="" /></span>
+          </span> : <Download size={16} />}
+        Export as SVG
+      </button>
+      {showPsdExport && <button className={comparing ? panelStyles.exportFormat : `pp-svg-btn ${panelStyles.exportFormat}`} type="button"
+        onClick={event => handleDownloadClick("psd", onDownloadPsd, event.currentTarget)}
+        disabled={outputUnavailable || !hasSvg || isBusy || !!downloading}
+        aria-busy={downloading === "psd"}
+        title="Download the final SVG as a Photoshop document">
+        {downloading === "psd"
+          ? <span className="pp-spin"><Loader2 size={16} /></span>
+          : <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-photoshop.svg" width={20} height={20} alt="" /></span>}
+        Export as PSD
+      </button>}
+      </div>
+
+      <div className={comparing ? panelStyles.comparisonRows : panelStyles.exportGrid}>
+        <button className={comparing ? undefined : "pp-sec"}
+          aria-label="Download all (ZIP)" title="Download all (ZIP)"
+          onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
+          disabled={outputUnavailable || !project?.original_image_url || !!downloading}>
+          {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span>
+            : comparing || brandedActions ? <ArchiveMark /> : <FileZipIcon solarVariant="duotone" size={15} aria-hidden="true" />}
+          <span>Download ZIP</span>
+          {(garmentPanel || comparing) && <Download className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+        </button>
+        <button className={comparing ? undefined : "pp-sec"}
+          aria-label={outputUnavailable ? "Save to Drive" : driveButtonLabel}
+          title={outputUnavailable ? "Available after extraction" : driveButtonLabel}
+          onClick={handleDriveClick}
+          disabled={outputUnavailable || driveButtonDisabled}>
+          {downloading === "drive"
+            ? <span className="pp-spin"><Loader2 size={15} /></span>
+            : <GoogleDriveMark className="pp-google-drive-icon" size={17} />}
+          <span>{outputUnavailable ? "Save to Drive" : driveButtonText}</span>
+          {(garmentPanel || comparing) && <ArrowUpRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+        </button>
+        <button className={comparing ? undefined : "pp-sec"}
+          // Anchor target for the "Palette Studio ready" nudge, which measures
+          // this button's position instead of using fixed offsets.
+          data-palette-preview-anchor={comparing ? undefined : "true"}
+          onClick={() => {
+            setComparisonMessage(null);
+            onOpenPalettePreview();
+          }}
+          disabled={outputUnavailable || !project?.svg_url}
+          title={canUsePaletteStudio ? "Open Palette Studio" : "Generate SVG first"}>
+          {brandedActions ? <PaletteMark /> : <Palette solarVariant="duotone" size={15} aria-hidden="true" />}
+          <span>{comparing ? "Palette Studio" : "Palette preview"}</span>
+          {(garmentPanel || comparing) && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+        </button>
+        {!comparing && <button className="pp-sec"
+          aria-label="Before / After Compare"
+          onClick={onOpenCompare}
+          disabled={outputUnavailable || !project?.svg_url}>
+          {brandedActions ? <CompareMark /> : <SplitSquareHorizontal solarVariant="duotone" size={15} aria-hidden="true" />}
+          <span>Compare results</span>
+          {garmentPanel && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+        </button>}
+      </div>
+    </>
+  );
 
   return (
     <aside className={`${panelStyles.panel} workspace-properties-panel${completeDesign ? " has-artwork-editor" : ""}${compact ? ` ${panelStyles.compact}` : ""}${garmentPanel ? ` ${panelStyles.garment}` : ""}`} style={{
@@ -614,79 +727,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <AlertCircle size={14} color="#A3A3A3" style={{ flexShrink: 0, marginTop: "1px" }} /><span>{cropWarningCopy}</span>
         </div>}
 
-        <div className={brandedActions || completeDesign ? panelStyles.artworkActions : undefined}>
-        {completeDesign && !outputUnavailable && <button data-ai-outline className={`pp-svg-btn ${aiOutlineStyles.outline}`} onClick={onOpenArtworkEditor}
-          disabled={isBusy || !artworkEditingEnabled || !project?.generated_image_url || project.generated_image_url === "REFUNDED"}
-          title={!project?.generated_image_url || project.generated_image_url === "REFUNDED" ? "Available after flat extraction finishes" : !artworkEditingEnabled ? "Artwork editing is not enabled for this account yet" : isBusy ? "Wait for processing to finish" : "Select areas and edit your extracted artwork"}>
-          <span className={`pp-edit-artwork-label ${aiOutlineStyles.label}`}><ImagePlus size={16} /> Edit artwork</span>
-        </button>}
-        {garmentPanel && <h3 className={panelStyles.exportHeading}>Export &amp; tools</h3>}
-        {/* Export as SVG */}
-        <button className={`pp-svg-btn${brandedActions ? ` ${panelStyles.exportFormat}` : ""}`}
-          onClick={event => handleDownloadClick("svg", onDownloadSvg, event.currentTarget)}
-          disabled={outputUnavailable || !project?.svg_url || !!downloading}
-          style={completeDesign || brandedActions ? undefined : { marginBottom: "6px" }}>
-          {downloading === "svg"
-            ? <span className="pp-spin"><Loader2 size={16} /></span>
-            : brandedActions ? <span className={panelStyles.exportMarks} aria-hidden="true">
-              <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-illustrator.svg" width={20} height={20} alt="" /></span>
-              <span className={panelStyles.exportMark}><Image src="/brand-logos/coreldraw-color.png" width={20} height={20} alt="" /></span>
-            </span> : <Download size={16} />}
-          Export as SVG
-        </button>
-        {showPsdExport && <button className={`pp-svg-btn ${panelStyles.exportFormat}`} type="button"
-          onClick={event => handleDownloadClick("psd", onDownloadPsd, event.currentTarget)}
-          disabled={outputUnavailable || !hasSvg || isBusy || !!downloading}
-          aria-busy={downloading === "psd"}
-          title="Download the final SVG as a Photoshop document">
-          {downloading === "psd"
-            ? <span className="pp-spin"><Loader2 size={16} /></span>
-            : <span className={panelStyles.exportMark}><Image src="/brand-logos/adobe-photoshop.svg" width={20} height={20} alt="" /></span>}
-          Export as PSD
-        </button>}
-        </div>
-
-        <div className={panelStyles.exportGrid}>
-          <button className="pp-sec"
-            aria-label="Download all (ZIP)" title="Download all (ZIP)"
-            onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
-            disabled={outputUnavailable || !project?.original_image_url || !!downloading}>
-            {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span>
-              : brandedActions ? <ArchiveMark /> : <FileZipIcon solarVariant="duotone" size={15} aria-hidden="true" />}
-            <span>Download ZIP</span>
-            {garmentPanel && <Download className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
-          </button>
-          <button className="pp-sec"
-            aria-label={outputUnavailable ? "Save to Drive" : driveButtonLabel}
-            title={outputUnavailable ? "Available after extraction" : driveButtonLabel}
-            onClick={handleDriveClick}
-            disabled={outputUnavailable || driveButtonDisabled}>
-            {downloading === "drive"
-              ? <span className="pp-spin"><Loader2 size={15} /></span>
-              : <GoogleDriveMark className="pp-google-drive-icon" size={17} />}
-            <span>{outputUnavailable ? "Save to Drive" : driveButtonText}</span>
-            {garmentPanel && <ArrowUpRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
-          </button>
-          <button className="pp-sec"
-            // Anchor target for the "Palette Studio ready" nudge, which measures
-            // this button's position instead of using fixed offsets.
-            data-palette-preview-anchor="true"
-            onClick={onOpenPalettePreview}
-            disabled={outputUnavailable || !project?.svg_url}
-            title={canUsePaletteStudio ? "Open Palette Studio" : "Generate SVG first"}>
-            {brandedActions ? <PaletteMark /> : <Palette solarVariant="duotone" size={15} aria-hidden="true" />}
-            <span>Palette preview</span>
-            {garmentPanel && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
-          </button>
-          <button className="pp-sec"
-            aria-label="Before / After Compare"
-            onClick={onOpenCompare}
-            disabled={outputUnavailable || !project?.svg_url}>
-            {brandedActions ? <CompareMark /> : <SplitSquareHorizontal solarVariant="duotone" size={15} aria-hidden="true" />}
-            <span>Compare results</span>
-            {garmentPanel && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
-          </button>
-        </div>
+        {renderExportTools(false)}
         {actionMessage && createPortal(
           <div ref={actionCallout} className={panelStyles.actionCallout}
             role={actionMessage.confirm ? "dialog" : undefined}
@@ -720,27 +761,24 @@ const PropertiesPanel = memo(function PropertiesPanel({
       </div>
 
         <div className={panelStyles.printChecklistSlot}>
-          <aside className={panelStyles.printChecklist} data-print-ready={showPrintingGuide || undefined} aria-label={checklistTitle}>
-            <h3>
-              <ListChecks size={15} aria-hidden="true" /> {checklistTitle}
-              {hasSvg && !outputUnavailable && !readOnly && (
-                <PrintReadinessInspector project={project} disabled={isBusy} />
-              )}
-            </h3>
-            <ul role="list">
-              {garmentPanel && !showPrintingGuide && cropWarningCopy && (
-                <li><AlertCircle size={13} color="var(--dc-warning, #D98484)" aria-hidden="true" /><span>{cropWarningCopy}</span></li>
-              )}
-              {checklistItems.map(item => (
-                <li key={item}><CheckIcon size={13} aria-hidden="true" /><span>{item}</span></li>
-              ))}
-            </ul>
-            {showPrintingGuide && <p className={panelStyles.printNote}>Confirm final dimensions with your print shop.</p>}
-          </aside>
+          {printChecklist}
           {!garmentPanel && !showPrintingGuide && <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>}
         </div>
       </div>
 
+      {comparisonOpen && project && createPortal(
+        <CompareModal key={project.id} project={project} onClose={() => {
+          setComparisonMessage(null);
+          onCloseCompare();
+        }} checklist={printChecklist} message={comparisonMessage}
+          downloading={downloading}
+          onDownloadPng={isGarmentProject(project) && !outputUnavailable && !readOnly
+            ? (url, button) => handleDownloadClick("png", () => exportGarmentPng(url, project), button)
+            : undefined}>
+          <div className={panelStyles.comparisonTools}>{renderExportTools(true)}</div>
+        </CompareModal>,
+        document.body,
+      )}
     </aside>
   );
 });

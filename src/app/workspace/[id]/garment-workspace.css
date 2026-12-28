@@ -312,13 +312,10 @@
 .garment-workspace-ui .workspace-canvas-surface {
   width: 100%;
   min-width: 0;
-  background-color: var(--dc-bg) !important;
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.045) 0 0.75px, transparent 0.9px) !important;
-  background-size: 24px 24px !important;
-}
-
-.garment-workspace-ui .garment-canvas-grid .workspace-canvas-surface {
-  background-image: radial-gradient(circle, rgb(244 244 241 / 8%) 0 0.75px, transparent 0.9px) !important;
+  background-color: var(--dc-workspace-canvas) !important;
+  background-image: var(--dc-workspace-grid) !important;
+  background-size: var(--dc-workspace-grid-size) !important;
+  background-position: 0 0 !important;
 }
 
 .garment-workspace-ui .workspace-canvas-zoom-space {

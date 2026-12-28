@@ -152,6 +152,13 @@ test("Image Upscaler shows both credit costs and submits the selected resolution
   const smallSource = await sharp(fixture.source).resize({ width: 1200 }).png().toBuffer();
   await page.locator('input[type="file"]').setInputFiles({ name: "source.png", mimeType: "image/png", buffer: smallSource });
   await expect(page.getByText("Upscale preview")).toBeVisible();
+  const canvasSurfaces = page.locator('[class*="canvasSurface"]');
+  await expect(canvasSurfaces).toHaveCount(2);
+  for (const surface of await canvasSurfaces.all()) {
+    await expect(surface).toHaveCSS("background-color", "rgb(17, 19, 21)");
+    await expect(surface).toHaveCSS("background-size", "24px 24px");
+    await expect(surface).toHaveCSS("background-image", /radial-gradient\(circle, rgba\(244, 244, 241, 0\.08\) 0px, rgba\(244, 244, 241, 0\.08\) 0\.75px, .*0\.9px\)/);
+  }
   const panel = page.getByRole("complementary", { name: "Image Upscale Settings", exact: true });
   await expect(panel.getByRole("button", { name: "Upscale to 2K · 1 credit", exact: true })).toBeEnabled();
   await expect(panel.getByRole("button", { name: "Download Upscaled PNG" })).toBeDisabled();
@@ -240,11 +247,43 @@ test("QR Ph pilot presents a ₱89 separate Upscale Credit pack and refreshes it
   await expect(page.locator(".studio-credit-pill > span")).toHaveText("0");
   await page.getByRole("button", { name: "Buy Upscale Credits" }).click();
   const dialog = page.getByRole("dialog", { name: "Buy Upscale Credits" });
-  await expect(dialog.getByRole("heading", { name: /10 Upscale Credits.*89/ })).toBeVisible();
-  await dialog.getByRole("button", { name: "Pay with QR Ph" }).click();
+  await expect(dialog.getByRole("heading", { name: "Choose your credit pack" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Essential.*10 credits.*₱89/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: /Plus.*25 credits.*₱219/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Studio.*50 credits.*₱429/ })).toBeVisible();
+  await dialog.getByRole("button", { name: /Pay with QR Ph.*₱89/ }).click();
   await expect(dialog.getByRole("status")).toHaveText("Paid");
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.locator(".studio-credit-pill > span")).toHaveText("10");
+});
+
+test("Upscale packs keep prices and provider selection aligned and return to the Upscale wallet", async ({ page }) => {
+  await setup(page, { credits: 0 });
+  let paid = false;
+  await page.route("**/api/upscale?balance=1", route => route.fulfill({ json: { balance: paid ? 25 : 0 } }));
+  await page.route("**/api/payments/dodo/checkout", route => {
+    expect(route.request().postDataJSON()).toMatchObject({ plan: "upscaleplus", billingCurrency: "USD" });
+    return route.fulfill({ json: { checkoutUrl: "http://localhost:3000/upscale?topup=dodo-return&paymentId=payment-plus" } });
+  });
+  await page.route("**/api/payments/dodo/status?*", route => {
+    paid = true;
+    return route.fulfill({ json: { status: "paid", wallet: "upscale", credits: 25, balance: 25 } });
+  });
+  await page.goto("/upscale");
+  await page.getByRole("button", { name: "Buy Upscale Credits" }).click();
+  const dialog = page.getByRole("dialog", { name: "Buy Upscale Credits" });
+  const plus = dialog.getByRole("button", { name: /Plus.*25 credits.*₱219/ });
+  await expect(plus).toBeVisible();
+  const before = await dialog.boundingBox();
+  await plus.click();
+  await expect(plus).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: /Pay with QR Ph.*₱219/ })).toBeVisible();
+  const international = dialog.getByRole("button", { name: /Pay by card.*5\.49/ });
+  await expect(international).toBeVisible();
+  expect(await dialog.boundingBox()).toEqual(before);
+  await dialog.screenshot({ path: "scratch/upscale-credit-packs-preview.png" });
+  await international.click();
+  await expect(page.locator(".studio-credit-pill > span")).toHaveText("25");
 });
 
 test("recent upscale projects open the correct saved result without another generation", async ({ page }) => {

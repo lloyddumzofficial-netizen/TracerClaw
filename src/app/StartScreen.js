@@ -668,6 +668,11 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           const result = await safeJson(response, "Failed to confirm payment");
 
           if (response.ok && result.status === "paid") {
+            if (result.wallet === "upscale") {
+              toast.success(`${result.credits} Upscale Credits added successfully.`);
+              clearReturnParams();
+              return;
+            }
             if (Number.isFinite(result.balance)) setCredits(result.balance);
             else fetchCredits(user.id);
             toast.success(`${result.credits} Claws added successfully.`);

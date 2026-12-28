@@ -2,7 +2,7 @@
 
 import {
   ArrowsClockwiseIcon, CaretRightIcon, CheckCircleIcon, CircleNotchIcon,
-  DownloadIcon, PackageIcon, PlusIcon, ShieldCheckIcon, SlidersHorizontalIcon, SparkleIcon, XIcon,
+  CornersOutIcon, DownloadIcon, PackageIcon, PlusIcon, ShieldCheckIcon, SparkleIcon, XIcon,
 } from "@/components/icons";
 import { UPSCALE_TOOL } from "@/components/image-tools/toolPresets";
 import { UPSCALE_RESOLUTIONS } from "@/lib/standaloneUpscale";
@@ -23,7 +23,7 @@ export default function UpscalePropertiesPanel({
   return (
     <aside className={styles.inspector} aria-label={UPSCALE_TOOL.settingsTitle}>
       <header>
-        <SlidersHorizontalIcon size={18} /><h2>Upscale settings</h2>
+        <SparkleIcon size={17} /><h2>Upscale settings</h2>
         <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close settings panel" aria-expanded="true"><XIcon size={17} /></button>
       </header>
       <div className={styles.sections}>
@@ -46,7 +46,14 @@ export default function UpscalePropertiesPanel({
                 <label key={name}>
                   <input type="radio" name="upscale-resolution" value={name} disabled={locked}
                     checked={name === resolution} onChange={() => onResolutionChange(name)} />
-                  <span><b>{name}</b>{cost} {cost === 1 ? "credit" : "credits"}</span>
+                  <span className={styles.resolutionCard}>
+                    {name === "2K" ? <CornersOutIcon size={20} aria-hidden="true" /> : <SparkleIcon size={20} aria-hidden="true" />}
+                    <span className={styles.resolutionCopy}>
+                      <b>{name} resolution</b>
+                      <small>{cost} {cost === 1 ? "credit" : "credits"} per image</small>
+                    </span>
+                    <span className={styles.resolutionCost} aria-hidden="true">{cost}</span>
+                  </span>
                 </label>
               ))}
             </div>
@@ -85,10 +92,7 @@ export default function UpscalePropertiesPanel({
                 : needsCredits ? <><PackageIcon size={17} />{topUpLabel}</> : <><SparkleIcon size={17} />{runLabel}</>}
             </button>
           )}
-        </section>
-
-        <section>
-          <h3>{resultUrl ? "Image tools" : "Export & tools"}</h3>
+          <h3 className={styles.toolsHeading}>Export &amp; tools</h3>
           <div className={styles.tools}>
             {!resultUrl && <button type="button" disabled><DownloadIcon size={16} />{UPSCALE_TOOL.downloadLabel}</button>}
             <button type="button" onClick={onReplace} disabled={isProcessing}><ArrowsClockwiseIcon size={16} />Replace source<CaretRightIcon size={13} /></button>

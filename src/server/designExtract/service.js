@@ -25,6 +25,7 @@ import { renderMask, maskedLayer } from "./mask";
 import { arrangeOverview } from "@/lib/designExtractLayout";
 import { submitDesignOperation } from "./submission";
 import { designBillingMode, designBillingQuote, claimPaidDesignOperation, settleDesignBilling, heldDesignJobs } from "./billing";
+import { projectFinishSummary } from "./finishBilling";
 import { designProcessingDriver } from "./processing/config";
 import { fenceDesignJob } from "./processing/fence";
 import { withDesignImageWork } from "./imageWork";
@@ -479,6 +480,34 @@ export async function settleOperation(project, job) {
     return settleDesignBilling(await advanceOperation(project, job));
   });
 }
+async function readNanoSheet(project, job) {
+  const { data } = await fal.queue.result(job.model, { requestId: job.request_id });
+  if (!data?.images?.[0]?.url || data.has_nsfw_concepts?.some(Boolean)) fail("Nano Banana returned no usable graphics.", 422);
+  const { nanoLayout, nanoBackdropExpected } = job.input._desaynclaw;
+  const { width, height } = project.manifest;
+  return splitNanoElements(await readAsset(data.images[0].url, true), nanoLayout, nanoBackdropExpected ? width / height : null);
+}
+
+async function saveNanoLayers(project, job, elements, existingCount = 0) {
+  const { nanoLayout, nanoBackdrop } = job.input._desaynclaw;
+  const frame = project.manifest;
+  const layers = [];
+  let graphicNumber = existingCount;
+  for (const { slot, width, height, bytes, background } of elements) {
+    const url = await uploadToR2(bytes, `${prefix(project)}${job.id}/element-${slot}.png`, "image/png");
+    const scale = Math.min(frame.width / width, frame.height / height);
+    layers.push({
+      id: `${job.id}-element-${slot}`, name: background ? "Background" : nanoLayout === "columns" ? ["Left graphic", "Center graphic", "Right graphic"][slot - 1] : `Graphic ${++graphicNumber}`, width, height, url,
+      maskBaseUrl: url, maskSourceUrl: url, nativeFrame: { width, height, left: 0, top: 0 },
+      visible: true, locked: false, extractionMethod: background && nanoBackdrop ? "source-pixels" : "ai-reconstruction",
+      visibility: { overview: true, composition: !existingCount && layers.length === 0 },
+      composition: { x: (frame.width - width * scale) / 2, y: (frame.height - height * scale) / 2, scale },
+      layout: { x: 0, y: 0, scale: 1 },
+    });
+  }
+  return layers;
+}
+
 async function advanceOperation(project, job, { recordedOnly = false } = {}) {
   if ((!recordedOnly && !["queued", "processing", "saving"].includes(job.status)) || !job.request_id) return job;
   if (job.status === "saving" && job.result?.backgroundFill) return advanceGuidedFillJob(project, job, { readAsset, uploadToR2, prefix });
@@ -508,32 +537,16 @@ async function advanceOperation(project, job, { recordedOnly = false } = {}) {
     const decomposition = job.model === DECOMPOSITION_MODEL;
     const automatic = isAutomaticSeparationJob(job) && !decomposition;
     if (automatic && job.input._desaynclaw.nanoElements) {
-      const { data } = await fal.queue.result(job.model, { requestId: job.request_id });
-      if (!data?.images?.[0]?.url || data.has_nsfw_concepts?.some(Boolean)) fail("Nano Banana returned no usable graphics.", 422);
-      const { nanoLayout: layout, nanoBackdropExpected, nanoBackdrop } = job.input._desaynclaw;
+      const { nanoBackdropExpected, nanoBackdrop } = job.input._desaynclaw;
       const frame = project.manifest;
-      const { elements, clipped } = await splitNanoElements(await readAsset(data.images[0].url, true), layout,
-        nanoBackdropExpected ? frame.width / frame.height : null);
+      const { elements, clipped } = await readNanoSheet(project, job);
       if (!elements.length) fail("Nano Banana could not separate the graphics cleanly. Your original is intact.", 422);
       if (nanoBackdrop) {
         const { width, height } = frame;
         const bytes = await sharp({ create: { width, height, channels: 3, background: nanoBackdrop } }).png().toBuffer();
         elements.push({ slot: "background", background: true, bytes, width, height });
       }
-      const layers = [];
-      let graphicNumber = 0;
-      for (const { slot, width, height, bytes, background } of elements) {
-        const url = await uploadToR2(bytes, `${prefix(project)}${job.id}/element-${slot}.png`, "image/png");
-        const scale = Math.min(frame.width / width, frame.height / height);
-        layers.push({
-          id: `${job.id}-element-${slot}`, name: background ? "Background" : layout === "columns" ? ["Left graphic", "Center graphic", "Right graphic"][slot - 1] : `Graphic ${++graphicNumber}`, width, height, url,
-          maskBaseUrl: url, maskSourceUrl: url, nativeFrame: { width, height, left: 0, top: 0 },
-          visible: true, locked: false, extractionMethod: background && nanoBackdrop ? "source-pixels" : "ai-reconstruction",
-          visibility: { overview: true, composition: layers.length === 0 },
-          composition: { x: (frame.width - width * scale) / 2, y: (frame.height - height * scale) / 2, scale },
-          layout: { x: 0, y: 0, scale: 1 },
-        });
-      }
+      const layers = await saveNanoLayers(project, job, elements);
       const warning = [
         clipped ? "Some graphics overlapped on the sheet and could not be saved separately." : "",
         nanoBackdropExpected && !elements.some(element => element.background) ? "A separate background could not be identified. The original is available for comparison." : "",
@@ -831,6 +844,10 @@ export async function snapshot(project, advance = false) {
     return snapshot(await ownedProject(project.id, project.user_id));
   }
   const guidedCutouts = guidedModeAvailable();
+  if (canRestoreNanoLayers(project, job)) job = { ...job, canRestoreNanoLayers: true };
+  if (job?.id && project.manifest.restoredNanoJobId === job.id) {
+    job = { ...job, result: { ...job.result, warnings: [] } };
+  }
   if (canRestoreDecomposition(job, project)) job = { ...job, recordedDecompositionJobId: job.id };
   if (guidedCutouts && job?.status === "failed" && job.error === interruptedCutoutError &&
       (isAutomaticSeparationJob(job) || guidedCutout(job))) {
@@ -849,13 +866,17 @@ export async function snapshot(project, advance = false) {
   }
   const qualityReview = qualityReviewAvailable() && designProcessingDriver() === "legacy";
   const refinement = isRefinementProject(project);
-  const billing = await designBillingQuote(project.user_id, refinement);
+  const [billing, finishSummary] = await Promise.all([
+    designBillingQuote(project.user_id, refinement),
+    // A temporarily unavailable summary can be retried in the inspector.
+    projectFinishSummary(project, job).catch(() => null),
+  ]);
   if (refinement && !await designRefineAvailable()) {
     billing.prices = { ...billing.prices };
     delete billing.prices.refine;
   }
   return {
-    project, job, billing,
+    project, job, billing, ...(finishSummary && { finishSummary }),
     ...(!refinement && { extractionComplete: Boolean(project.manifest.layers.length ||
       job?.kind === "extract" && job.status === "accepted" || await hasAcceptedExtraction(project)) }),
     qualityReview, qualityPilot: qualityReview && qualityPilotAvailable(), guidedCutouts, nanoExtraction: productionNanoAvailable(),
@@ -877,6 +898,45 @@ function refinementManifest(project, job) {
   if (project.manifest.layers.length + options.length > MAX_LAYERS) fail("Make room for the refinement options first.", 409);
   const manifest = acceptLayers(project.manifest, { ...job, result: { layers: options } });
   return { ...manifest, latestRefinementBatchId: job.id };
+}
+
+function canRestoreNanoLayers(project, job) {
+  const settings = job?.input?._desaynclaw;
+  return job?.status === "accepted" && job.kind === "extract" && job.request_id && job.billing_state !== "refunded" &&
+    settings?.nanoElements && settings.nanoLayout === "grid" && settings.nanoBackdropExpected &&
+    job.result?.warnings?.length && job.result.layers?.length && !job.result.layers.some(layer => layer.name === "Background") &&
+    project.manifest.restoredNanoJobId !== job.id;
+}
+
+// Re-read the original receipt only. Never submit another generation, replace
+// existing files or resurrect a layer the user intentionally removed.
+export async function restoreNanoLayers(project, jobId, revision) {
+  if (revision !== project.revision) fail("Project changed. Reload before restoring layers.", 409);
+  const job = checked(await db.from("design_extract_jobs").select("*").eq("project_id", project.id)
+    .eq("user_id", project.user_id).order("created_at", { ascending: false }).limit(1).maybeSingle());
+  if (!job || job.id !== jobId || !canRestoreNanoLayers(project, job)) fail("No incomplete sheet is available to restore.", 409);
+  const limit = await enforceRateLimit({ namespace: "design-extract:restore", identifier: project.user_id, max: 3, window: "60 s", windowMs: 60000 });
+  if (!limit.success) fail("Please wait a minute before restoring layers again.", 429);
+  return withDesignImageWork(async () => {
+    const { elements, clipped } = await readNanoSheet(project, job).catch(() =>
+      fail("The original sheet could not be retrieved. Your saved layers are unchanged.", 422));
+    const original = new Set(job.result.layers.map(layer => layer.id));
+    const missing = elements.filter(({ slot }) => !original.has(`${job.id}-element-${slot}`));
+    if (clipped || elements.length - missing.length !== original.size || !missing.some(item => item.background)) {
+      fail("No additional layers could be safely separated. Your saved layers are unchanged.", 422);
+    }
+    const current = project.manifest;
+    const existing = new Set([...current.layers, ...(current.retiredLayers || [])].map(layer => layer.id));
+    if (missing.some(({ slot }) => existing.has(`${job.id}-element-${slot}`))) fail("These layers have already been restored.", 409);
+    if (current.layers.length + missing.length > MAX_LAYERS) fail("There is not enough room for the restored layers.", 409);
+    const additions = await saveNanoLayers(project, job, missing, original.size);
+    const manifest = acceptLayers(current, { kind: "extract", result: { layers: additions } });
+    manifest.restoredNanoJobId = job.id;
+    const saved = checked(await db.from("design_extract_projects").update({ manifest, revision: revision + 1, updated_at: new Date().toISOString() })
+      .eq("id", project.id).eq("user_id", project.user_id).eq("revision", revision).gt("expires_at", new Date().toISOString()).select().maybeSingle());
+    if (!saved) fail("Project changed. Reload before restoring layers.", 409);
+    return saved;
+  });
 }
 
 export async function restoreRefinementOptions(project, jobId, revision) {

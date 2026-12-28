@@ -67,6 +67,7 @@ test("a new HD garment gets its rainbow reveal even when SVG needs a retry", asy
   expect(await glow.evaluate(el => Number(el.style.opacity))).toBeGreaterThan(.5);
   await page.clock.runFor(1200);
   await expect(glow).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Compare artwork" })).toHaveCount(0);
   const vector = page.getByRole("button", { name: "3. VECTOR SVG", exact: true });
   await expect(vector).not.toHaveAttribute("aria-description", "Complete");
 
@@ -78,7 +79,51 @@ test("a new HD garment gets its rainbow reveal even when SVG needs a retry", asy
   await page.clock.runFor(650);
   await expect(page.getByRole("status", { name: "Preparing preview" })).toHaveCount(0);
   await expect(glow).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Compare artwork" })).toBeVisible();
 });
+
+for (const reduced of [false, true]) {
+  test(`auto compare waits for a slow HD garment ${reduced ? "with reduced motion" : "and its rainbow glow"}`, async ({ page }) => {
+    await setupGarment(page);
+    if (reduced) await page.addInitScript(() => localStorage.setItem("garment-reduced-motion", "true"));
+    await page.route("**/api/trace", route => route.fulfill({ json: {
+      persisted: true, fileUrl: `https://progress.test/step-${route.request().postDataJSON().step}.svg`, mimeType: "image/png",
+    } }));
+    await page.route("**/api/trace-step3", route => route.fulfill({ json: { svg_url: "https://progress.test/final.svg" } }));
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/proxy?*step-2.svg", async route => {
+      await pending;
+      await route.fulfill({ contentType: "image/svg+xml", body: source });
+    });
+    await openGarment(page);
+    await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
+    const modal = page.getByRole("dialog", { name: "Compare artwork" });
+    const glow = page.locator('.workspace-output-raster canvas[class*="layerGlow"]');
+    const output = page.getByRole("img", { name: "Output", exact: true });
+    await expect(output).toHaveAttribute("src", /step-2\.svg$/);
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
+    await expect(modal).toHaveCount(0);
+    release();
+    await expect(output).toHaveCSS("opacity", "1");
+    await page.clock.runFor(150);
+    if (!reduced) {
+      await expect(glow).toBeVisible();
+      await expect(modal).toHaveCount(0);
+    } else {
+      await expect(glow).toHaveCount(0);
+    }
+    await page.clock.runFor(1100);
+    await expect(glow).toHaveCount(0);
+    await expect(modal).toBeVisible();
+    await page.clock.resume();
+    await modal.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "1. FLAT EXTRACT" }).click();
+    await page.getByRole("button", { name: "2. HD UPSCALE" }).click();
+    await expect(page.getByRole("status", { name: "Preparing preview" })).toHaveCount(0);
+    await expect(modal).toHaveCount(0);
+  });
+}
 
 test("garment progress waits for actual stage results and shows elapsed time", async ({ page }) => {
   await setupGarment(page);
@@ -214,7 +259,10 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await page.clock.runFor(900);
   await expect(resultLight).toHaveCount(0);
   await page.clock.resume();
-  await expect(page.getByRole("button", { name: "Close comparison", exact: true })).toHaveCount(0);
+  const save = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download as PNG" }).click();
+  expect((await save).suggestedFilename()).toMatch(/_Flat\.png$/);
+  await page.getByRole("button", { name: "Close comparison", exact: true }).click();
   await vectorTab.click();
   await expect(vectorTab).toHaveAttribute("aria-pressed", "true");
   await hdTab.click();

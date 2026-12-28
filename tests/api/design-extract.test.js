@@ -24,10 +24,10 @@ import { maintainDesignExtract } from "@/server/designExtract/maintenance";
 import { deleteR2Prefix } from "@/lib/cloudflare";
 import { designError } from "@/server/designExtract/access";
 import { findAutomaticTargets, prepareAutomaticMask } from "@/server/designExtract/automaticSeparation";
-import { nanoColumnGuide, splitNanoElements } from "@/server/designExtract/nanoElements";
+import { nanoColumnGuide, nanoElementInput, splitNanoElements } from "@/server/designExtract/nanoElements";
 function query(data, error = null) {
   const q = {};
-  for (const key of ["select", "eq", "neq", "is", "gt", "lt", "in", "contains", "order", "limit", "range", "insert", "update", "delete"]) q[key] = vi.fn(() => q);
+  for (const key of ["select", "eq", "neq", "is", "gt", "lt", "in", "contains", "order", "limit", "range", "insert", "update", "delete", "abortSignal"]) q[key] = vi.fn(() => q);
   q.single = q.maybeSingle = vi.fn(async () => ({ data, error }));
   q.then = (resolve, reject) => Promise.resolve({ data, error }).then(resolve, reject);
   return q;
@@ -141,9 +141,26 @@ it("reports separate remaining uses from the selected layer's paid extraction ba
   mocks.from.mockReturnValueOnce(query(document)).mockReturnValueOnce(batch).mockReturnValueOnce(bundle);
   const response = await request("graphic-0");
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ allowance: { state: "unlocked", remaining: { upscale: 6, svg: 8 } } });
+  const summary = {
+    layerIds: layers.slice(0, 8).map(layer => layer.id),
+    allowance: { state: "unlocked", remaining: { upscale: 6, svg: 8 } },
+  };
+  expect(await response.json()).toEqual(summary);
   expect(batch.contains).toHaveBeenCalledWith("result->layers", '[{"id":"graphic-0"}]');
   expect(bundle.eq).toHaveBeenCalledWith("user_id", project.user_id);
+
+  const accepted = { id: "accepted-batch", kind: "extract", status: "accepted",
+    input: { _desaynclaw: { nanoElements: true } }, result: { layers } };
+  mocks.from.mockReturnValueOnce(query([accepted])).mockReturnValueOnce(query({ credits: 4 })).mockReturnValueOnce(bundle);
+  expect((await snapshot(document)).finishSummary).toEqual(summary);
+  expect(bundle.eq).toHaveBeenCalledWith("batch_id", accepted.id);
+
+  // A failed count lookup must neither block opening the editor nor guess a price.
+  mocks.from.mockReturnValueOnce(query([accepted])).mockReturnValueOnce(query({ credits: 4 }))
+    .mockReturnValueOnce(query(null, new Error("temporarily unavailable")));
+  const withoutSummary = await snapshot(document);
+  expect(withoutSummary.finishSummary).toBeUndefined();
+  expect(withoutSummary.project).toBe(document);
 
   mocks.from.mockReturnValueOnce(query(document)).mockReturnValueOnce(batch);
   expect(await (await request("graphic-9")).json()).toEqual({ allowance: null });
@@ -453,6 +470,9 @@ it("opens saved refinement projects without offering another paid refinement whe
 it("keeps separated tall panels in full-height Nano Banana columns", async () => {
   const image = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="420"><rect width="240" height="420" fill="#141414"/><path fill="#d99b37" d="M0 0H91L56 420H0Z M150 0H240V420H185Z"/><path d="M120 60V360" stroke="#198566" stroke-width="6"/></svg>')).png().toBuffer();
   expect(await sharp(await nanoColumnGuide(image)).metadata()).toMatchObject({ width: 1536, height: 1536 });
+  const { prompt } = nanoElementInput("fixture.png", "columns", 240 / 420);
+  expect(prompt).toContain("Edit each crop in place");
+  expect(prompt).not.toContain("reserve one cell for the complete left panel");
   const sheet = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#fff"/><path fill="#9c7645" d="M8 0H70V300H8Z M230 0H290V300H230Z"/><path d="M150 20V280" stroke="#23594f" stroke-width="5"/></svg>')).png().toBuffer();
   const { elements, clipped } = await splitNanoElements(sheet, "columns");
   expect(elements.map(({ slot, height }) => [slot, height])).toEqual([[1, 300], [2, 278], [3, 300]]);
@@ -668,6 +688,11 @@ describe("durable operations", () => {
     expect(prompt).toContain("Keep a title, its small lead-in and its tagline together in one tile");
     expect(prompt).toContain("Any lettering printed inside a logo or badge stays with that complete logo or badge.");
     expect(prompt).toContain("Remove the separated typography");
+    expect(prompt).toContain("one cell for the complete left panel and another for the complete right panel");
+    expect(prompt).toContain("Never mirror one side");
+    expect(prompt).toContain("stripe runs, halftone fades");
+    expect(prompt).toContain("entire lifted panels, including their outlines and patterned ends");
+    expect(prompt).toContain("Every visible graphic must appear exactly once");
   });
 
   it("keeps Nano Banana 3 foregrounds aligned in z-order and trims only transparent margins", async () => {
@@ -748,6 +773,86 @@ describe("durable operations", () => {
     const failed = await settleOperation(project, job);
     expect(failed.status).toBe("failed");
     expect(failed.result).toBeUndefined();
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it("does not infer a background from an uninterrupted graphic beside a panel ending halfway down", async () => {
+    const sheet = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600">
+      <rect width="600" height="600" fill="white"/>
+      <circle cx="100" cy="90" r="65" fill="orange"/>
+      <rect x="200" width="100" height="300" fill="#921522"/>
+      <rect x="400" width="200" height="600" fill="#868689"/>
+    </svg>`)).png().toBuffer();
+    const { elements } = await splitNanoElements(sheet, "grid", 224 / 420);
+    expect(elements.some(item => item.background)).toBe(false);
+    expect(elements.some(item => item.width === 200 && item.height === 300)).toBe(false);
+  });
+
+  it("imports both tall panels and the touching background from a packed two-row fal sheet", async () => {
+    const job = { id: "packed", processor: "legacy", project_id: project.id, user_id: project.user_id,
+      model: "google/nano-banana-2.1/edit", kind: "extract", status: "saving", request_id: "packed-receipt",
+      created_at: new Date().toISOString(), input: { _desaynclaw: { autoSeparation: true, nanoElements: true, nanoLayout: "grid", nanoBackdropExpected: true } } };
+    const sheet = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600">
+      <rect width="600" height="600" fill="white"/>
+      <circle cx="100" cy="90" r="65" fill="orange"/>
+      <path fill="#921522" d="M200 0H300L260 180L320 301H200Z"/>
+      <path fill="#511733" d="M600 0H500L470 90L535 210V301H600Z"/>
+      <rect x="400" y="301" width="200" height="299" fill="#868689"/>
+    </svg>`)).png().toBuffer();
+    mocks.status.mockResolvedValue({ status: "COMPLETED" });
+    mocks.result.mockResolvedValue({ data: { images: [{ url: "https://test.fal.media/packed.png" }] } });
+    mocks.fetch.mockResolvedValue({ buffer: sheet });
+    const saved = query(null);
+    saved.maybeSingle.mockImplementation(async () => ({ data: { ...job, ...saved.update.mock.calls[0][0] } }));
+    mocks.from.mockReturnValueOnce(saved);
+    const ready = await settleOperation({ ...project, manifest: { ...project.manifest, width: 224, height: 420 } }, job);
+    expect(ready.result.layers.map(layer => layer.name)).toEqual(["Graphic 1", "Graphic 2", "Graphic 3", "Background"]);
+    expect(ready.result.layers.slice(1)).toMatchObject([{ height: 301 }, { height: 301 }, { width: 200, height: 299 }]);
+    const right = await sharp(mocks.upload.mock.calls[2][0]).raw().toBuffer();
+    expect([...right.subarray(-3)]).toEqual([81, 23, 51]);
+    const bg = await sharp(mocks.upload.mock.calls[3][0]).raw().toBuffer();
+    expect([...bg.subarray(0, 3)]).toEqual([134, 134, 137]);
+    expect(ready.result.warnings).toBeUndefined();
+    expect(mocks.submit).not.toHaveBeenCalled();
+
+    // An accepted project imported by the old splitter has just the first two
+    // assets. Preserve a rename and a moved graphic across recovery.
+    const partial = { ...job, status: "accepted", billing_state: "settled",
+      result: { layers: ready.result.layers.slice(0, 2), warnings: ["A separate background could not be identified."] } };
+    const original = structuredClone(partial.result.layers);
+    original[0].name = "Team badge";
+    original[1].layout.x = 735;
+    const existing = { ...project, revision: 3, manifest: { ...project.manifest, width: 224, height: 420, layers: original } };
+    mocks.from.mockReturnValueOnce(query([partial])).mockReturnValueOnce(query({ credits: 4 }));
+    expect((await snapshot(existing)).job.canRestoreNanoLayers).toBe(true);
+    mocks.upload.mockClear();
+    const update = query(null);
+    update.maybeSingle.mockImplementation(async () => ({ data: { ...existing, ...update.update.mock.calls[0][0] } }));
+    mocks.from.mockReturnValueOnce(query(existing)).mockReturnValueOnce(query(partial))
+      .mockReturnValueOnce(update).mockReturnValueOnce(query([partial])).mockReturnValueOnce(query({ credits: 4 }));
+    const restore = () => postDocument(jsonRequest({ action: "restore-nano-layers", jobId: job.id, revision: 3 }), { params: { id: project.id } });
+    const response = await restore();
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.job.canRestoreNanoLayers).toBeUndefined();
+    expect(data.project.revision).toBe(4);
+    const restored = update.update.mock.calls[0][0].manifest.layers;
+    expect(restored.slice(0, 2)).toEqual(original);
+    expect(restored.slice(2).map(layer => layer.name)).toEqual(["Graphic 3", "Background"]);
+    expect(mocks.upload.mock.calls.map(([, key]) => key.split("/").pop())).toEqual(["element-3.png", "element-9.png"]);
+    expect(mocks.result).toHaveBeenLastCalledWith(job.model, { requestId: job.request_id });
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.from.mockReturnValueOnce(query(data.project));
+    expect((await restore()).status).toBe(409);
+    expect(mocks.result).toHaveBeenCalledTimes(2);
+
+    mocks.from.mockReturnValueOnce(query(existing)).mockReturnValueOnce(query(partial));
+    mocks.result.mockRejectedValueOnce(new Error("Expired receipt"));
+    const expired = await restore();
+    expect(expired.status).toBe(422);
+    expect(await expired.text()).toContain("Your saved layers are unchanged");
+    expect(mocks.upload).toHaveBeenCalledTimes(2);
     expect(mocks.submit).not.toHaveBeenCalled();
   });
 

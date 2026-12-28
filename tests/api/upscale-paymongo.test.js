@@ -25,13 +25,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("binds the ₱89 QR Ph order to its intent before exposing the QR", async () => {
+it.each([
+  ["upscalepilot", 10, 8900],
+  ["upscaleplus", 25, 21900],
+  ["upscalepro", 50, 42900],
+])("binds the %s QR Ph order to its intent before exposing the QR", async (plan, credits, amount) => {
   const query = {
     insert: vi.fn(() => query), select: () => query, eq: () => query,
     update: vi.fn(() => query), single: async () => ({ data: order, error: null }),
+    limit: async () => ({ error: null }),
     maybeSingle: async () => ({ data: null, error: null }),
   };
   db.from.mockReturnValue(query);
+  db.rpc.mockResolvedValue({ data: true, error: null });
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json({ data: { id: "pi_test", attributes: { client_key: "test-client" } } }))
     .mockResolvedValueOnce(Response.json({ data: { id: "pm_test" } }))
@@ -41,12 +47,13 @@ it("binds the ₱89 QR Ph order to its intent before exposing the QR", async () 
     });
   vi.stubGlobal("fetch", fetch);
   const { POST } = await import("@/app/api/payments/paymongo/checkout/route.js");
-  const response = await POST(jsonRequest({ plan: "upscalepilot" }));
+  const response = await POST(jsonRequest({ plan }));
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ amount: 8900, currency: "PHP", localPaymentId: order.id });
-  expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ plan: "upscalepilot", credits: 10, amount: 8900, user_id: order.user_id }));
+  expect(await response.json()).toMatchObject({ amount, currency: "PHP", localPaymentId: order.id });
+  expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ plan, credits, amount, user_id: order.user_id }));
   expect(JSON.parse(fetch.mock.calls[0][1].body).data.attributes)
-    .toMatchObject({ amount: 8900, currency: "PHP", payment_method_allowed: ["qrph"] });
+    .toMatchObject({ amount, currency: "PHP", payment_method_allowed: ["qrph"] });
+  if (plan !== "upscalepilot") expect(db.rpc).toHaveBeenCalledWith("upscale_credit_catalog_ready");
 });
 
 it("does not open an Upscale checkout until the wallet schema is available", async () => {
@@ -56,6 +63,18 @@ it("does not open an Upscale checkout until the wallet schema is available", asy
   vi.stubGlobal("fetch", fetch);
   const { POST } = await import("@/app/api/payments/paymongo/checkout/route.js");
   expect((await POST(jsonRequest({ plan: "upscalepilot" }))).status).toBe(503);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("does not create a payment intent when the older QR Ph ledger is missing its reference columns", async () => {
+  const wallet = { select: () => wallet, eq: () => wallet, maybeSingle: async () => ({ error: null }) };
+  const ledger = { select: () => ledger, limit: async () => ({ error: { code: "PGRST204" } }), insert: vi.fn() };
+  db.from.mockImplementation(table => table === "upscale_credit_balances" ? wallet : ledger);
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const { POST } = await import("@/app/api/payments/paymongo/checkout/route.js");
+  expect((await POST(jsonRequest({ plan: "upscalepilot" }))).status).toBe(503);
+  expect(ledger.insert).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
 

@@ -12,6 +12,6 @@ export async function GET(request, context) {
     const layerId = new URL(request.url).searchParams.get("layerId");
     if (!layerId || layerId.length > 120) fail("Select an image layer.");
     const project = await ownedProject(id, user.id);
-    return await designResponse({ allowance: await readFinishAllowance(project, layerId) });
+    return await designResponse(await readFinishAllowance(project, layerId) ?? { allowance: null });
   } catch (error) { return designError(error); }
 }

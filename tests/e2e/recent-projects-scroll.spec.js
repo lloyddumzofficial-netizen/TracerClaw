@@ -16,7 +16,8 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem('onboarding_seen', '1');
     document.cookie = `${key}=base64-${value}; path=/; SameSite=Lax`;
   }, { key: `sb-${reference}-auth-token`, value: encode(session) });
-  const projects = Array.from({ length: 18 }, (_, i) => ({ id: `project-${i}`, name: `Artwork ${i}`, trace_type: 'mockup', created_at: new Date().toISOString(), original_image_url: null }));
+  const newest = Date.now();
+  const projects = Array.from({ length: 18 }, (_, i) => ({ id: `project-${i}`, name: `Artwork ${i}`, trace_type: 'mockup', created_at: new Date(newest - i * 1000).toISOString(), original_image_url: null }));
   await page.route('**/auth/v1/**', route => route.fulfill({ json: user }));
   await page.route('**/rest/v1/**', route => route.fulfill({ json: route.request().url().includes('/projects') ? projects : { credits: 10 } }));
   await page.route('**/api/public-stats', route => route.fulfill({ json: { success: true, totalUsers: 8000, reviewCount: 0, avatars: [] } }));
@@ -29,6 +30,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('[data-home-smooth]')).toBeAttached();
   await expect(page.locator('.recent-card')).toHaveCount(18);
   await page.evaluate(() => document.fonts.ready);
+  // Take card measurements after the entrance, without waiting on thumbnail animations.
+  await page.locator('[data-project-scroll]').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
 });
 
 test('Google sign-in return shows the opening screen instead of the homepage before hydration', async ({ page }) => {
@@ -536,6 +539,7 @@ test('All Projects scrolls without moving the dashboard behind it', async ({ pag
 });
 
 test('browser Back restores the project list scroll and focuses the opened card', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: 'List view' }).click();
   const card = page.getByRole('button', { name: /Artwork 15/ });
   const scroll = page.locator('[data-project-scroll]');
@@ -556,6 +560,10 @@ test('browser Back restores the project list scroll and focuses the opened card'
   await expect(page).toHaveURL(/\/workspace\/project-15$/);
   await page.goBack();
   await expect(card).toBeFocused();
+  await expect.poll(scrollTop).toBe(before);
+  await expect(scroll).toHaveCSS('animation-name', /projectsEnter/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(scroll).toHaveCSS('animation-name', 'none');
   await expect.poll(scrollTop).toBe(before);
 });
 
@@ -610,10 +618,17 @@ test('dashboard labels saved crop projects that have not started processing as d
 test('dashboard project cards wrap and can be scrolled to on desktop and mobile', async ({ page }) => {
   const cards = page.locator('.recent-card');
   await expect(cards.first()).toHaveCSS('border-top-width', '1px');
-  for (const width of [1920, 1366, 390]) {
+  for (const width of [1920, 1476, 1366, 390]) {
     await page.setViewportSize({ width, height: 760 });
     const first = await cards.first().boundingBox();
     if (width > 660) expect(first.width).toBeGreaterThanOrEqual(220);
+    if (width >= 1476) {
+      const fifth = await cards.nth(4).boundingBox();
+      const sixth = await cards.nth(5).boundingBox();
+      expect(fifth.y).toEqual(first.y);
+      expect(sixth.x).toEqual(first.x);
+      expect(sixth.y - first.y - first.height).toBeCloseTo((fifth.x - first.x) / 4 - first.width, 0);
+    }
     const remainingSpace = await cards.evaluateAll(elements => {
       const [first, ...rest] = elements.map(element => element.getBoundingClientRect());
       const rightEdge = Math.max(first.right, ...rest.filter(box => Math.abs(box.top - first.top) < 1).map(box => box.right));
@@ -661,7 +676,7 @@ test('rightmost project actions leave cards and scroll bounds unchanged', async 
     expect(await geometry()).toEqual(before);
   };
   const cards = library.locator('.recent-card');
-  await checkMenu(library, cards.nth(5));
+  await checkMenu(library, cards.nth(4));
   await checkMenu(library, cards.last());
   await page.getByRole('button', { name: 'List view' }).click();
   await checkMenu(library, cards.last());
@@ -1352,18 +1367,28 @@ test('expiry reminder limits the review window and can stop after the current Dr
   expect(sent).toEqual(['item-0']);
   await page.keyboard.press('Escape');
   const firstCard = page.locator('.recent-card').first();
-  const widths = [320, 390, 1024, 1152, 1366, 1920];
+  const widths = [320, 390, 1024, 1152, 1366, 1440, 1920];
+  const reminder = page.getByRole('region', { name: 'Expiring projects reminder' });
+  const viewSwitch = page.getByRole('group', { name: 'Project view' });
+  const filters = page.getByRole('group', { name: 'Library filters' });
   const positions = new Map();
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
     await expect(review).toBeVisible();
-    positions.set(width, await firstCard.boundingBox());
+    const box = await reminder.boundingBox();
+    const view = await viewSwitch.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(view.x);
+    expect(Math.abs(box.y + box.height / 2 - view.y - view.height / 2)).toBeLessThan(1);
+    expect(await review.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    if (width >= 1152) expect(box.x).toBeGreaterThan((await filters.boundingBox()).x + (await filters.boundingBox()).width);
+    positions.set(width, [await firstCard.boundingBox(), view, await filters.boundingBox()]);
   }
   await page.getByRole('button', { name: 'Dismiss expiry reminder' }).click();
   await expect(review).toHaveCount(0);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
-    expect(await firstCard.boundingBox(), `Thumbnail moved at ${width}px`).toEqual(positions.get(width));
+    expect([await firstCard.boundingBox(), await viewSwitch.boundingBox(), await filters.boundingBox()],
+      `Library moved at ${width}px`).toEqual(positions.get(width));
   }
   await page.getByRole('button', { name: 'Expiring soon', exact: true }).last().click();
   await review.click();

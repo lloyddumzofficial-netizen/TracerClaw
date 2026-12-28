@@ -4,6 +4,7 @@ import { getCreditPlan, getLegacyDodoProductId } from "@/lib/paymentPlans";
 import { logger } from "@/lib/logger";
 import { sendEmail } from "@/lib/email";
 import { verifyDodoPayment } from "@/server/payments/verifyDodoPayment";
+import { getUpscaleOffer } from "@/lib/standaloneUpscale";
 
 export function resolveDodoPaymentReference(payment) {
   const metadataId = payment?.metadata?.local_payment_id;
@@ -40,6 +41,7 @@ async function sendReceipt({ localPayment, credits, providerPaymentId }) {
       credits,
       receipt: providerPaymentId || "N/A",
       paymentId: providerPaymentId || "N/A",
+      ...(getUpscaleOffer(localPayment.plan, "dodo") && { upscale: true }),
     },
   });
 
@@ -51,7 +53,12 @@ async function sendReceipt({ localPayment, credits, providerPaymentId }) {
   }
 }
 
-async function getBalance(userId) {
+export async function getDodoWalletBalance(userId, upscale = false) {
+  if (upscale) {
+    const { data, error } = await adminSupabase.from("upscale_credit_balances")
+      .select("balance").eq("user_id", userId).maybeSingle();
+    return error ? null : data?.balance ?? 0;
+  }
   const { data } = await adminSupabase
     .from("profiles")
     .select("credits")
@@ -79,9 +86,14 @@ export async function fulfillDodoPayment({ payment, localPayment: suppliedLocalP
     localPayment = data;
   }
 
-  const plan = getCreditPlan(localPayment.plan);
+  const upscaleOffer = getUpscaleOffer(localPayment.plan, "dodo");
+  const plan = upscaleOffer || getCreditPlan(localPayment.plan);
   if (!plan || plan.credits !== localPayment.credits) {
     throw new Error("Local Dodo payment plan is invalid");
+  }
+  if (upscaleOffer && (localPayment.amount !== plan.amount || localPayment.currency !== plan.currency ||
+      localPayment.catalog_version !== plan.catalogVersion || !localPayment.provider_product_id)) {
+    throw new Error("Local Dodo Upscale order is invalid");
   }
 
   // New checkouts persist the exact product at creation time. Legacy pending
@@ -101,7 +113,7 @@ export async function fulfillDodoPayment({ payment, localPayment: suppliedLocalP
   // Persist the provider's actual charge separately from the immutable catalog
   // snapshot. The RPC remains the final idempotent credit grant.
   const { data: grantRows, error: grantErr } = await adminSupabase.rpc(
-    "grant_dodo_payment_credits",
+    upscaleOffer ? "grant_dodo_upscale_credits" : "grant_dodo_payment_credits",
     {
       payment_row_id: localPayment.id,
       provider_payment_id: completePayment.payment_id,
@@ -137,7 +149,8 @@ export async function fulfillDodoPayment({ payment, localPayment: suppliedLocalP
     status: "paid",
     granted,
     credits: grantedCredits,
-    balance: await getBalance(localPayment.user_id),
+    balance: await getDodoWalletBalance(localPayment.user_id, Boolean(upscaleOffer)),
+    ...(upscaleOffer && { wallet: "upscale" }),
   };
 }
 

@@ -20,7 +20,7 @@ test("compact palette callout points to its actual button and follows viewport c
   await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
   await page.getByRole("button",{name:/Retry SVG/}).click();
   await expect(page.getByRole("button",{name:"2. HD UPSCALE",exact:true})).toHaveAttribute("aria-pressed","true");
-  await page.getByRole("button",{name:"Before / After Compare",exact:true}).click();
+  await expect(page.getByRole("dialog",{name:"Compare artwork"})).toBeVisible();
   await page.getByRole("button",{name:"Close comparison",exact:true}).click();
   const nudge=page.locator(".palette-ready-nudge");
   const target=page.locator('[data-palette-preview-anchor="true"]');

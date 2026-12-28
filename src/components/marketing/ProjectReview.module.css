@@ -27,6 +27,7 @@
   font-weight: 650;
 }
 
+.reminderHeadline { display: none; }
 .reminderTitle { flex: none; }
 .reminderCta > svg:first-child { color: var(--dc-warning); }
 .reminderTime { color: var(--secondary-text); font-weight: 500; }
@@ -57,31 +58,36 @@
   color: var(--muted);
 }
 
-@container library-summary (max-width: 575px) {
-  .reminderTime { display: none; }
+@container library-summary (min-width: 650px) {
+  .reminder { width: 100%; background: var(--control); border-radius: 6px; }
+  .reminder .reminderCta { flex: 1; height: 34px; padding: 0 0 0 12px; gap: 9px; }
+  .reminderTitle { display: none; }
+  .reminderHeadline { display: inline; font-weight: 700; }
+  .reminderDrive { margin-left: 4px; padding-left: 12px; gap: 7px; }
+  .reviewLabel { margin-left: auto; padding: 3px 9px; background: var(--divider); }
+  .reminder .reminderClose { width: 34px; }
 }
-@container library-summary (max-width: 850px) {
-  .reminderCta:has(.reminderDrive) .reminderTime { display: none; }
-}
-@container library-summary (max-width: 640px) {
+@container library-summary (width < 730px) {
   .reviewLabel span, .reviewLabel svg { display: none; }
 }
-@container library-summary (max-width: 600px) {
+@container library-summary (max-width: 530px) {
+  .reminderTime { display: none; }
+}
+@container library-summary (max-width: 430px) {
   .driveFullLabel { display: none; }
   .driveShortLabel { display: inline; }
 }
-@container library-summary (max-width: 480px) {
+@container library-summary (max-width: 320px) {
   .soonLabel { display: none; }
   .reminder .reminderCta { padding: 0 7px; gap: 5px; }
 }
-@container library-summary (max-width: 250px) {
+@container library-summary (max-width: 265px) {
   .expiringLabel { display: none; }
   .reminder .reminderCta { padding-inline: 5px; gap: 4px; }
   .reminderDrive { padding-inline-start: 4px; gap: 3px; }
   .reviewLabel { padding-inline: 4px; }
   .reminder .reminderClose { width: 25px; }
 }
-
 @media (max-width: 660px) {
   .reminder { margin-left: 0; }
 }

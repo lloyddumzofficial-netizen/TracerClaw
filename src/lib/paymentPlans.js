@@ -78,7 +78,16 @@ export function getPaymentOffer(provider, planKey) {
 
 export function getDodoProductId(offer) {
   if (!offer?.dodoProductEnv) return null;
-  return process.env[offer.dodoProductEnv] || null;
+  const configured = process.env[offer.dodoProductEnv];
+  if (configured) return configured;
+  if ((process.env.DODO_PAYMENTS_ENVIRONMENT || "live_mode") !== "live_mode") return null;
+  // Public product identifiers for the three verified live Upscale packs.
+  const liveUpscaleProducts = {
+    DODO_PRODUCT_UPSCALE_ESSENTIAL: "pdt_0Nv1YzMTQymCUYbgVlW5o",
+    DODO_PRODUCT_UPSCALE_PLUS: "pdt_0Nv1Z2wOp929ge8N3iIDb",
+    DODO_PRODUCT_UPSCALE_STUDIO: "pdt_0Nv1Z2zCcGPStBOb4Wipw",
+  };
+  return liveUpscaleProducts[offer.dodoProductEnv] || null;
 }
 
 export function getLegacyDodoProductId(planKey) {

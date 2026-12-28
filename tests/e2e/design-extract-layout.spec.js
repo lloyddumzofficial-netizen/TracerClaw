@@ -41,6 +41,10 @@ for(const count of [4,32]) test('fixed Layers sidebar and canvas inspector fit '
  const list=page.locator('[class*="layerListViewport"]').first();
  await expect(page.getByRole('textbox',{name:'Search layers',exact:true})).toBeVisible();
  await expect(page.locator('.studio-commandbar-shell[data-position="bottom"]')).toBeVisible();
+ const grid = page.getByRole("region", { name: "Design canvas", exact: true });
+ await expect(grid).toHaveCSS("background-color", "rgb(17, 19, 21)");
+ await expect(grid).toHaveCSS("background-size", "24px 24px");
+ await expect(grid).toHaveCSS("background-image", /radial-gradient\(circle, rgba\(244, 244, 241, 0\.08\) 0px, rgba\(244, 244, 241, 0\.08\) 0\.75px, .*0\.9px\)/);
  const barBounds=await page.locator('.studio-commandbar-shell').boundingBox();const canvasBounds=await page.getByRole('region',{name:'Design canvas',exact:true}).boundingBox();expect(barBounds.y).toBeGreaterThan(canvasBounds.y);expect(barBounds.y+barBounds.height).toBeLessThanOrEqual(canvasBounds.y+canvasBounds.height+1);const statusBounds=await page.locator(".studio-statusbar").boundingBox();expect(Math.abs(canvasBounds.y+canvasBounds.height-statusBounds.y)).toBeLessThanOrEqual(1);
  await expect(page.locator('.studio-projectbar')).toHaveCount(0);await expect(page.getByText('Artwork overview',{exact:true})).toHaveCount(0);
  for(const [width,height] of [[1440,1000],[1440,900],[1440,800],[1440,720],[1366,768],[1280,720],[1024,700],[1440,600]]){

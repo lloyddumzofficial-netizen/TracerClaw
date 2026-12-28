@@ -1553,8 +1553,10 @@
   border-radius: 4px;
 }
 .upscaleCanvas .canvasSurface {
-  background-color: var(--uw-bg);
-  background-image: radial-gradient(circle, #333333 0.75px, transparent 1px);
+  background-color: var(--dc-workspace-canvas);
+  background-image: var(--dc-workspace-grid);
+  background-size: var(--dc-workspace-grid-size);
+  background-position: 0 0;
 }
 @container upscale-canvas (max-width: 790px) {
   .upscaleCanvas .stageTools small { display: none; }

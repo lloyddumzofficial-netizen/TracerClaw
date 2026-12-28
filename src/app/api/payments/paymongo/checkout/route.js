@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminSupabase } from "@/lib/supabase";
 import { getPaymentOffer } from "@/lib/paymentPlans";
-import { UPSCALE_CREDIT_PACK } from "@/lib/standaloneUpscale";
+import { getUpscaleOffer } from "@/lib/standaloneUpscale";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { getPayMongoAuthHeader } from "@/lib/paymongo";
 import { getBearerToken, parseJsonRequest, stringField } from "@/lib/apiValidation";
@@ -42,8 +42,9 @@ export async function POST(request) {
     const parsed = await parseJsonRequest(request, checkoutSchema, { allowUnknown: false });
     if (!parsed.ok) return parsed.response;
 
-    const isUpscalePack = parsed.data.plan === UPSCALE_CREDIT_PACK.key;
-    const plan = isUpscalePack ? UPSCALE_CREDIT_PACK : getPaymentOffer("paymongo", parsed.data.plan);
+    const upscaleOffer = getUpscaleOffer(parsed.data.plan);
+    const isUpscalePack = Boolean(upscaleOffer);
+    const plan = upscaleOffer || getPaymentOffer("paymongo", parsed.data.plan);
     if (!plan) {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
     }
@@ -53,6 +54,20 @@ export async function POST(request) {
       if (error) {
         console.error("[PayMongo Checkout] Upscale wallet unavailable:", error);
         return NextResponse.json({ error: "Upscale Credit checkout is temporarily unavailable." }, { status: 503 });
+      }
+      // Confirm the ledger can bind the Upscale order before contacting PayMongo.
+      const { error: ledgerError } = await adminSupabase.from("paymongo_payments")
+        .select("paymongo_payment_intent_id,paymongo_payment_method_id", { head: true })
+        .limit(0);
+      if (ledgerError) {
+        console.error("[PayMongo Checkout] QRPh ledger unavailable:", ledgerError);
+        return NextResponse.json({ error: "Upscale Credit checkout is temporarily unavailable." }, { status: 503 });
+      }
+      if (plan.key !== "upscalepilot") {
+        const { data: ready, error: readyError } = await adminSupabase.rpc("upscale_credit_catalog_ready");
+        if (readyError || ready !== true) {
+          return NextResponse.json({ error: "This Upscale Credit pack is temporarily unavailable." }, { status: 503 });
+        }
       }
     }
     const payMongoAuthHeader = getPayMongoAuthHeader();
