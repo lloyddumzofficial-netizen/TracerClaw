@@ -30,7 +30,7 @@ export async function POST(request) {
     });
     if (!rateLimit.success) return rateLimit.response;
 
-    const { projectId, croppedImageUrl } = await request.json();
+    const { projectId, croppedImageUrl, expected } = await request.json();
 
     if (!projectId || !croppedImageUrl) {
       return NextResponse.json({ error: "Missing required fields (projectId, croppedImageUrl)" }, { status: 400 });
@@ -44,7 +44,7 @@ export async function POST(request) {
     }
 
     // Update project in Supabase — only if the user owns it
-    const { error } = await adminSupabase
+    let update = adminSupabase
       .from('projects')
       .update({
         original_image_url: croppedImageUrl,
@@ -58,7 +58,24 @@ export async function POST(request) {
       .eq('id', projectId)
       .eq('user_id', user.id); // ownership check
 
+    // Match the files the user actually reviewed, in the same write. Another
+    // tab may have finished tracing or applied a palette while Crop was open.
+    if (expected) {
+      for (const column of ["original_image_url", "generated_image_url", "upscaled_image_url", "svg_url"]) {
+        const value = expected[column];
+        if (value !== null && typeof value !== "string") {
+          return NextResponse.json({ error: "Invalid crop version." }, { status: 400 });
+        }
+        if (value !== null) update = update.eq(column, value);
+        else if (column === "generated_image_url") update = update.or("generated_image_url.is.null,generated_image_url.eq.REFUNDED");
+        else update = update.is(column, null);
+      }
+    }
+    const { data, error } = await update.select("id").maybeSingle();
     if (error) throw error;
+    if (!data) {
+      return NextResponse.json({ error: "This project changed or expired. Reopen it to review the latest results before cropping." }, { status: 409 });
+    }
 
     // Re-cropping starts a fresh run, so clear the previous failure stamp.
     // Best-effort and separate from the update above: these columns only exist
@@ -68,6 +85,7 @@ export async function POST(request) {
       .from('projects')
       .update({ failed_at: null, failed_step: null })
       .eq('id', projectId)
+      .eq('original_image_url', croppedImageUrl)
       .eq('user_id', user.id);
 
     return NextResponse.json({ success: true, cropped_image_url: croppedImageUrl });

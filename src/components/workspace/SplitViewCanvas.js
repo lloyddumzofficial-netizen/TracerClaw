@@ -8,6 +8,7 @@ import WorkspaceProcessingLoader from "./WorkspaceProcessingLoader";
 import { layerLight } from "@/features/design-extract/traceSequence";
 import traceStyles from "@/features/design-extract/designExtract.module.css";
 import { isGarmentProject } from "@/lib/artworkEdits";
+import { garmentWidthFactor } from "@/lib/garmentSides";
 import { GARMENT_MODERATION_PAUSED } from "@/lib/traceProviderErrors";
 import {
   calculateFittedArtworkLayout,
@@ -71,12 +72,41 @@ function WorkspaceOutputLoader({ label = "Loading preview" }) {
   );
 }
 
-function OutputRaster({ proxyUrl, directUrl, onReady, onError, magnify, showLoader, onRevealEnd }) {
+function DetailLens({ lensRef }) {
+  return <canvas ref={lensRef} className="workspace-detail-lens" width={DETAIL_LENS_SIZE * 2}
+    height={DETAIL_LENS_SIZE * 2} style={{ width: DETAIL_LENS_SIZE, height: DETAIL_LENS_SIZE }} hidden aria-hidden="true" />;
+}
+
+// Both previews use object-fit: contain. Letterboxing can differ between the two.
+function fittedImage(image) {
+  if (!image?.naturalWidth || !image.naturalHeight) return null;
+  const rect = image.getBoundingClientRect();
+  const scale = Math.min(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
+  if (scale <= 0) return null;
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  return { image, width, height, left: rect.left + (rect.width - width) / 2, top: rect.top + (rect.height - height) / 2 };
+}
+
+function drawLens(lens, frame, u, v) {
+  const context = lens.getContext("2d");
+  if (!context) return;
+  const half = lens.width / 2;
+  const detailScale = 3 * lens.width / DETAIL_LENS_SIZE;
+  const x = frame.width * u;
+  const y = frame.height * v;
+  context.clearRect(0, 0, lens.width, lens.height);
+  context.drawImage(frame.image, half - x * detailScale, half - y * detailScale, frame.width * detailScale, frame.height * detailScale);
+  // Anchor to the pane, outside the scroll area, so a lens never increases its scroll range.
+  const pane = lens.parentElement.getBoundingClientRect();
+  lens.style.transform = `translate(${frame.left + x - pane.left - DETAIL_LENS_SIZE / 2}px, ${frame.top + y - pane.top - DETAIL_LENS_SIZE / 2}px)`;
+  lens.hidden = false;
+}
+
+function OutputRaster({ proxyUrl, directUrl, onReady, onError, imageRef, lensEvents, showLoader, onRevealEnd }) {
   const [attempt, setAttempt] = useState(0);
   const [retry, setRetry] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
-  const lensRef = useRef(null);
-  const imageRef = useRef(null);
   const lightRef = useRef(null);
 
   useEffect(() => {
@@ -93,33 +123,7 @@ function OutputRaster({ proxyUrl, directUrl, onReady, onError, magnify, showLoad
     };
     frame = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(frame);
-  }, [isLoaded, onRevealEnd]);
-  const hideLens = () => {
-    if (lensRef.current) lensRef.current.hidden = true;
-  };
-
-  function showLens(event) {
-    const lens = lensRef.current;
-    if (!lens || event.pointerType !== "mouse" || event.buttons) return hideLens();
-    const image = event.currentTarget;
-    const rect = image.getBoundingClientRect();
-    const scale = Math.min(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
-    if (!Number.isFinite(scale) || scale <= 0) return hideLens();
-    const width = image.naturalWidth * scale;
-    const height = image.naturalHeight * scale;
-    const x = event.clientX - rect.left - (rect.width - width) / 2;
-    const y = event.clientY - rect.top - (rect.height - height) / 2;
-    if (x < 0 || x > width || y < 0 || y > height) return hideLens();
-    const context = lens.getContext("2d");
-    if (!context) return;
-    const half = lens.width / 2;
-    const detailScale = 3 * lens.width / DETAIL_LENS_SIZE;
-    context.clearRect(0, 0, lens.width, lens.height);
-    context.drawImage(image, half - x * detailScale, half - y * detailScale, width * detailScale, height * detailScale);
-    const parent = image.parentElement.getBoundingClientRect();
-    lens.style.transform = `translate(${event.clientX - parent.left - DETAIL_LENS_SIZE / 2}px, ${event.clientY - parent.top - DETAIL_LENS_SIZE / 2}px)`;
-    lens.hidden = false;
-  }
+  }, [isLoaded, onRevealEnd, imageRef]);
 
   useEffect(() => {
     if (attempt === 2) onError();
@@ -159,18 +163,14 @@ function OutputRaster({ proxyUrl, directUrl, onReady, onError, magnify, showLoad
           else reveal();
         }}
         onError={() => {
-          hideLens();
+          lensEvents?.onPointerLeave();
           setIsLoaded(false);
           setAttempt(current => current === 0 && directUrl ? 1 : 2);
         }}
-        onPointerMove={magnify && isLoaded ? showLens : undefined}
-        onPointerLeave={hideLens}
-        onPointerDown={hideLens}
-        onWheel={hideLens}
-        style={{ opacity: isLoaded ? 1 : 0, cursor: magnify && isLoaded ? "zoom-in" : undefined }}
+        {...(isLoaded && lensEvents)}
+        style={{ opacity: isLoaded ? 1 : 0, cursor: lensEvents && isLoaded ? "zoom-in" : undefined }}
       />
       {onRevealEnd && isLoaded && <canvas ref={lightRef} className={traceStyles.layerGlow} style={{ objectFit: "contain" }} aria-hidden="true" />}
-      {magnify && isLoaded && <canvas ref={lensRef} className="workspace-detail-lens" width={DETAIL_LENS_SIZE * 2} height={DETAIL_LENS_SIZE * 2} style={{ width: DETAIL_LENS_SIZE, height: DETAIL_LENS_SIZE }} hidden aria-hidden="true" />}
     </div>
   );
 }
@@ -204,13 +204,22 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   const [activeTab, setActiveTab] = useState("generated");
   const [zoomLevel, setZoomLevel] = useState(1);
   const [canvasViewport, setCanvasViewport] = useState({ width: 0, height: 0 });
-  const [artworkAspectRatio, setArtworkAspectRatio] = useState(null);
+  const [sourceRatio, setSourceRatio] = useState(null);
+  const [resultSize, setResultSize] = useState(null);
+  const widthFactor = project?.trace_type === "mockup" && resultSize && resultSize.source === project.original_image_url
+    && (project.generated_image_url || project.upscaled_image_url)
+    ? garmentWidthFactor(sourceRatio, resultSize.ratio) : 1;
+  const artworkAspectRatio = sourceRatio && sourceRatio * widthFactor;
   const leftScrollRef = useRef(null);
   const rightScrollRef = useRef(null);
   const leftZoomSpaceRef = useRef(null);
   const rightZoomSpaceRef = useRef(null);
   const leftArtworkRef = useRef(null);
   const rightArtworkRef = useRef(null);
+  const sourceImage = useRef(null);
+  const outputImage = useRef(null);
+  const sourceLens = useRef(null);
+  const outputLens = useRef(null);
   const zoomOutputRef = useRef(null);
   const canvasPairRef = useRef(null);
   const isSyncingLeft = useRef(false);
@@ -637,6 +646,32 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
   const finishedRaster = completed[1] ? proxyUpscaled : completed[0] ? proxyGenerated : null;
 
+  const hideLenses = useCallback(() => {
+    if (sourceLens.current) sourceLens.current.hidden = true;
+    if (outputLens.current) outputLens.current.hidden = true;
+  }, []);
+  useLayoutEffect(hideLenses, [hideLenses, activeUrl, canvasViewport, zoomLevel]);
+
+  function inspectDetail(event) {
+    if (event.pointerType !== "mouse" || event.buttons || wheelAnimationRef.current) return hideLenses();
+    const original = fittedImage(sourceImage.current);
+    const output = fittedImage(outputImage.current);
+    if (!original || !output || !sourceLens.current || !outputLens.current) return hideLenses();
+    const frame = event.currentTarget === original.image ? original : output;
+    const u = (event.clientX - frame.left) / frame.width;
+    const v = (event.clientY - frame.top) / frame.height;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return hideLenses();
+    const sourceU = frame === original ? u : 0.5 + (u - 0.5) * widthFactor;
+    const outputU = frame === output ? u : 0.5 + (u - 0.5) / widthFactor;
+    if (sourceU >= 0 && sourceU <= 1) drawLens(sourceLens.current, original, sourceU, v);
+    else sourceLens.current.hidden = true;
+    drawLens(outputLens.current, output, outputU, v);
+  }
+  const lensEvents = isGarmentWorkspace && traceState === "idle" && activeUrl && activeTab !== "svg"
+    && !completionRevealKey && !resultLightUrl && !failedPreviewUrl
+    ? { onPointerMove: inspectDetail, onPointerDown: hideLenses, onWheel: hideLenses, onPointerLeave: hideLenses }
+    : undefined;
+
   // Follow the running stage, then prefer the finished HD artwork for garments.
   useLayoutEffect(() => {
     if (traceState === "step1") setActiveTab("generated");
@@ -701,6 +736,10 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   const handlePreviewReady = useCallback(() => {
     const transitionKey = previewTransitionKeyRef.current;
     if (previousActiveUrlRef.current !== activeUrl) return;
+    const image = outputImage.current;
+    if (image?.naturalHeight && project?.trace_type === "mockup") {
+      setResultSize({ source: project.original_image_url, ratio: image.naturalWidth / image.naturalHeight });
+    }
     decodedPreviewUrlRef.current = activeUrl;
     setFailedPreviewUrl(null);
     if (!transitionKey) return;
@@ -721,7 +760,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
         setPreviewBackdropUrl(null);
       }, PREVIEW_REVEAL_MS);
     }, remaining);
-  }, [activeUrl]);
+  }, [activeUrl, project?.trace_type, project?.original_image_url]);
 
   const handlePreviewError = useCallback(() => {
     if (previousActiveUrlRef.current !== activeUrl) return;
@@ -918,12 +957,15 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       >
         {/* LEFT PANEL: Original Image */}
         <div className="garment-canvas-pane is-original" style={{ position: "relative", minWidth: 0, overflow: "hidden", display: "flex", flexDirection: "column", borderRight: "1px solid #2a2a2a" }}>
+          {lensEvents && <DetailLens lensRef={sourceLens} />}
           <div className="garment-canvas-label" style={{ position: "absolute", top: "14px", left: "14px", zIndex: 5, fontSize: "10px", fontWeight: "700", color: "#444", letterSpacing: "1.5px", textTransform: "uppercase", pointerEvents: "none" }}>ORIGINAL</div>
           <div ref={leftScrollRef} onScroll={handleLeftScroll} className="no-scrollbar workspace-canvas-surface" style={{ width: "100%", minWidth: 0, flex: 1, overflow: "auto", backgroundColor: "#1a1a1a", position: "relative" }}>
             {proxyOriginal ? (
               <div ref={leftZoomSpaceRef} className="workspace-canvas-zoom-space" style={{ position: "relative", width: surfaceWidth, height: surfaceHeight, minWidth: "100%", minHeight: "100%" }}>
                 <div ref={leftArtworkRef} className="workspace-canvas-artwork" style={{ position: "absolute", top: "50%", left: "50%", width: artworkWidth, height: artworkHeight, transform: "translate3d(-50%, -50%, 0)", padding: artworkPadding, boxSizing: "border-box", display: "flex", justifyContent: "center", alignItems: "center" }}>
                   <img
+                    ref={sourceImage}
+                    {...lensEvents}
                     className="workspace-original-artwork"
                     src={proxyOriginal}
                     draggable={false}
@@ -932,10 +974,10 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                       const image = event.currentTarget;
                       if (image.naturalWidth > 0 && image.naturalHeight > 0) {
                         const nextRatio = image.naturalWidth / image.naturalHeight;
-                        setArtworkAspectRatio((current) => current === nextRatio ? current : nextRatio);
+                        setSourceRatio(nextRatio);
                       }
                     }}
-                    style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, objectFit: "contain" }}
+                    style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, objectFit: "contain", cursor: lensEvents ? "zoom-in" : undefined }}
                   />
                 </div>
               </div>
@@ -947,6 +989,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
         {/* RIGHT PANEL: Outputs */}
         <div className="garment-canvas-pane is-output" style={{ position: "relative", minWidth: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+          {lensEvents && <DetailLens lensRef={outputLens} />}
           <div className="garment-canvas-label" style={{ position: "absolute", top: "14px", left: "14px", zIndex: 5, fontSize: "10px", fontWeight: "700", color: activeTab === "svg" ? "rgba(255,215,0,0.35)" : "#444", letterSpacing: "1.5px", textTransform: "uppercase", pointerEvents: "none" }}>{rightLabel}</div>
           <div ref={rightScrollRef} onScroll={handleRightScroll} className="no-scrollbar workspace-canvas-surface" style={{ width: "100%", minWidth: 0, flex: 1, overflow: "auto", backgroundColor: "#1c1c1c", position: "relative" }}>
             {activeUrl && traceState === "idle" ? (
@@ -983,7 +1026,8 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
                       key={activeUrl}
                       showLoader={!completionRevealKey}
                       onRevealEnd={!reduceTraceMotion && resultLightUrl === activeUrl && previewTransitionPhase !== "loading" ? finishResultLight : undefined}
-                      magnify={isGarmentWorkspace && activeTab === "upscaled"}
+                      imageRef={outputImage}
+                      lensEvents={lensEvents}
                       proxyUrl={activeUrl}
                       directUrl={activeTab === "generated" ? project?.generated_image_url : project?.upscaled_image_url}
                       onReady={handlePreviewReady}

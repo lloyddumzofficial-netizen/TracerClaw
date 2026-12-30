@@ -1,127 +1,56 @@
-import { EyedropperIcon as Pipette } from "@/components/icons";
-import { QUICK_COLORS } from "./PalettePreviewModal.utils";
+import { ArrowRightIcon, CheckIcon, LockSimpleIcon } from "@/components/icons";
+import { getReadableTextColor, QUICK_COLORS } from "./PalettePreviewModal.utils";
+import styles from "./PalettePreviewModal.module.css";
 
-export default function PaletteRecolorPanel({
-  editorRef,
-  selectedItem,
-  hexInput,
-  canLivePreview,
-  onUpdateSelectedColor,
-  onPreviewSelectedColor,
-  onCancelLivePreview,
-  onSetHexInput,
-}) {
-  const isValidHex = /^#[0-9a-f]{6}$/i.test(hexInput);
-  const colorInputValue = isValidHex ? hexInput : selectedItem?.color || "#ffd700";
-  const disabled = !selectedItem;
-
+export default function PaletteRecolorPanel({ selected, input, onInput, group, range, onRange, target, merge, pending, onCommit, shades, onToggle }) {
+  const count = group.reduce((total, item) => total + item.count - item.lockedUses, 0);
+  if (!group.length) return (
+    <section className={styles.editor}>
+      <h3><LockSimpleIcon size={14} /> {selected.toUpperCase()} is locked</h3>
+      <p>Choose another color or unlock this swatch to edit it.</p>
+    </section>
+  );
   return (
-    <div className="recolor-panel" ref={editorRef}>
-
-      {/* Header */}
-      <div className="recolor-panel-header">
-        <Pipette size={12} />
-        <span>Recolor Selection</span>
+    <section className={styles.editor}>
+      <div className={styles.row}>
+        <h3>{merge ? "Merge into" : "Replace color"}</h3>
+        <span>{count.toLocaleString()} {count === 1 ? "use" : "uses"}</span>
       </div>
-
-      {/* Controls row */}
-      <div className="recolor-panel-controls">
-
-        {/* Color swatch / native picker */}
-        <label className="recolor-swatch-label" title="Open color picker">
-          <input
-            type="color"
-            value={colorInputValue}
-            onInput={(e) => onPreviewSelectedColor?.(e.target.value)}
-            onChange={(e) => {
-              onSetHexInput(e.target.value);
-              onUpdateSelectedColor(e.target.value);
-            }}
-            disabled={disabled}
-          />
-          <span
-            className="recolor-swatch"
-            style={{ backgroundColor: disabled ? "#1a1a1a" : colorInputValue }}
-          />
-        </label>
-
-        {/* Right column: hex + quick colors */}
-        <div className="recolor-panel-right">
-          <div className="recolor-hex-row">
-            <span className="recolor-hex-prefix">#</span>
-            <input
-              type="text"
-              className="recolor-hex-input"
-              value={hexInput.replace(/^#/, "")}
-              spellCheck={false}
-              placeholder="000000"
-              aria-invalid={hexInput.length > 0 && !isValidHex}
-              onChange={(e) => {
-                const raw = e.target.value.replace(/^#/, "");
-                const next = `#${raw}`;
-                onSetHexInput(next);
-                if (/^#[0-9a-f]{6}$/i.test(next)) onPreviewSelectedColor?.(next);
-              }}
-              onBlur={() =>
-                isValidHex ? onUpdateSelectedColor(hexInput) : onCancelLivePreview?.()
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && isValidHex) onUpdateSelectedColor(hexInput);
-                if (e.key === "Escape") {
-                  onCancelLivePreview?.();
-                  onSetHexInput(selectedItem?.color || "#ffd700");
-                }
-              }}
-              disabled={disabled}
-            />
+      <div className={styles.pair}>
+        <div className={styles.color}><i style={{ backgroundColor: selected }} />{selected.toUpperCase()}</div>
+        <ArrowRightIcon size={16} />
+        {merge ? <div className={styles.color}><i style={{ backgroundColor: target }} />{pending ? target.toUpperCase() : "Choose"}</div> : (
+          <div className={styles.color}>
+            <label title="Open color picker" style={{ backgroundColor: target || selected }}>
+              <input type="color" aria-label="New color" value={target || selected} onChange={event => onInput(event.target.value)} />
+            </label>
+            <input type="text" spellCheck={false} aria-label="New hex color" aria-invalid={!target}
+              value={input} onChange={event => onInput(event.target.value.trim())}
+              onKeyDown={event => {
+                if (event.key === "Enter" && pending) onCommit();
+                if (event.key === "Escape") { event.preventDefault(); onInput(selected); }
+              }} />
           </div>
-
-          <div className="recolor-quick-colors" role="group" aria-label="Quick colors">
-            {QUICK_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                className="recolor-quick-dot"
-                style={{ backgroundColor: color }}
-                disabled={disabled}
-                aria-label={`Apply ${color}`}
-                title={color}
-                onMouseEnter={() => onPreviewSelectedColor?.(color)}
-                onMouseLeave={() => onCancelLivePreview?.()}
-                onFocus={() => onPreviewSelectedColor?.(color)}
-                onBlur={() => onCancelLivePreview?.()}
-                onClick={() => {
-                  onSetHexInput(color);
-                  onUpdateSelectedColor(color);
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Status bar */}
-      <div className="recolor-panel-status">
-        {selectedItem ? (
-          <>
-            <span
-              className="recolor-status-dot"
-              style={{ backgroundColor: selectedItem.color }}
-            />
-            <span className="recolor-status-hex">{selectedItem.color.toUpperCase()}</span>
-            <span className="recolor-status-sep">·</span>
-            <span className="recolor-status-count">
-              {selectedItem.count} path{selectedItem.count === 1 ? "" : "s"}
-            </span>
-            {!canLivePreview && (
-              <span className="recolor-status-warn">· live preview off</span>
-            )}
-          </>
-        ) : (
-          <span className="recolor-status-empty">Select a color to recolor</span>
         )}
       </div>
-
-    </div>
+      {!merge && <>
+        {!target && <p role="alert">Enter 3 or 6 hex digits.</p>}
+        <div className={styles.quick} role="group" aria-label="Quick colors">
+          {QUICK_COLORS.map(color => <button key={color} title={color.toUpperCase()}
+            aria-label={"Use " + color.toUpperCase()} onClick={() => onInput(color)} style={{ backgroundColor: color }} />)}
+        </div>
+        <label className={styles.row} htmlFor="shade-range">Similar shades <span>{range ? group.length + " selected" : "Exact only"}</span></label>
+        <input id="shade-range" type="range" min="0" max="90" step="1" value={range}
+          onChange={event => onRange(Number(event.target.value))} />
+        {shades.length > 1 ? <div className={styles.shades} role="group" aria-label="Included shades">
+          {shades.map(item => <button key={item.color} disabled={item.color === selected}
+            aria-label={"Include " + item.color.toUpperCase()} aria-pressed={group.includes(item)}
+            style={{ backgroundColor: item.color, color: getReadableTextColor(item.color) }}
+            onClick={() => onToggle(item.color)}>{group.includes(item) && <CheckIcon size={14} />}</button>)}
+        </div> : <p>Expand to include nearby shades of this color.</p>}
+        {group.some(item => item.lockedUses) && <p>Only unlocked parts will change.</p>}
+      </>}
+      <button className={styles.set} onClick={onCommit} disabled={!pending}>{merge ? "Merge colors" : "Set color"}</button>
+    </section>
   );
 }

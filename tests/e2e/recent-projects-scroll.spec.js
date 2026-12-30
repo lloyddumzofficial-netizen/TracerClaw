@@ -4,6 +4,11 @@ import { readFile } from 'node:fs/promises';
 
 loadEnvConfig(process.cwd());
 
+async function openProjectLibrary(page) {
+  await page.getByRole('button', { name: /Workspace menu for/ }).click();
+  await page.getByRole('button', { name: 'View all projects', exact: true }).click();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 760 });
   const user = { id: 'projects-scroll-user', email: 'scroll@example.test', app_metadata: {}, user_metadata: {} };
@@ -514,7 +519,7 @@ test('long filenames stay inside project cards and keep the full name on hover',
     }
   }
   await checkCards(page);
-  await page.getByRole('button', { name: 'View all projects', exact: true }).click();
+  await openProjectLibrary(page);
   await checkCards(page.getByRole('dialog', { name: 'All Projects' }));
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'List view' }).click();
@@ -523,8 +528,8 @@ test('long filenames stay inside project cards and keep the full name on hover',
 });
 
 test('All Projects scrolls without moving the dashboard behind it', async ({ page }) => {
-  const trigger = page.getByRole('button', { name: 'View all projects', exact: true });
-  await trigger.click();
+  const trigger = page.getByRole('button', { name: /Workspace menu for/ });
+  await openProjectLibrary(page);
   const dialog = page.getByRole('dialog', { name: 'All Projects' });
   await expect(dialog.locator('.recent-card')).toHaveCount(18);
   await expect.poll(() => dialog.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
@@ -569,7 +574,7 @@ test('browser Back restores the project list scroll and focuses the opened card'
 
 test('browser Back reopens All Projects at the card opened from the dialog', async ({ page }) => {
   await page.getByRole('button', { name: 'List view' }).click();
-  await page.getByRole('button', { name: 'View all projects' }).click();
+  await openProjectLibrary(page);
   const dialog = page.getByRole('dialog', { name: 'All Projects' });
   const card = dialog.getByRole('button', { name: /Artwork 15/ });
   await card.scrollIntoViewIfNeeded();
@@ -588,10 +593,13 @@ test('search finds projects across the grid and carries into All Projects', asyn
   await page.getByRole('button', { name: 'Focus project search' }).click();
   const search = page.getByRole('searchbox', { name: 'Search recent projects' });
   await expect(search).toBeFocused();
+  await search.press('Tab');
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
   await search.fill('Artwork 17');
   await expect(page.locator('.recent-card')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /Artwork 17/ })).toBeVisible();
-  await page.getByRole('button', { name: 'View all projects' }).click();
+  await openProjectLibrary(page);
   const dialog = page.getByRole('dialog', { name: 'All Projects' });
   const dialogSearch = dialog.getByRole('searchbox', { name: 'Search all projects' });
   await expect(dialogSearch).toHaveValue('Artwork 17');
@@ -680,7 +688,7 @@ test('rightmost project actions leave cards and scroll bounds unchanged', async 
   await checkMenu(library, cards.last());
   await page.getByRole('button', { name: 'List view' }).click();
   await checkMenu(library, cards.last());
-  await page.getByRole('button', { name: 'View all projects', exact: true }).click();
+  await openProjectLibrary(page);
   const dialog = page.getByRole('dialog', { name: 'All Projects' });
   await checkMenu(dialog, dialog.locator('.recent-card').last());
 });
@@ -722,7 +730,7 @@ test('dashboard actions stay reachable on narrow and short screens', async ({ pa
     await expect(trigger).toBeFocused();
   }
 
-  await page.getByRole('button', { name: 'View all projects', exact: true }).click();
+  await openProjectLibrary(page);
   const dialog = page.getByRole('dialog', { name: 'All Projects' });
   const modalCard = dialog.locator('.recent-card').first();
   await modalCard.getByRole('button', { name: 'Project actions' }).click();
@@ -1192,6 +1200,13 @@ test('Google Drive checks and retries keep the dashboard sidebar stationary', as
       await route.fulfill({ status: 503, json: { error: 'Temporary error' } });
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
+    if (width <= 660) {
+      const menu = sidebar.getByRole('button', { name: 'Menu', exact: true });
+      await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('.recent-card').first()).toBeInViewport();
+      await menu.click();
+      await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    }
     await expect(drive.getByRole('button')).toBeDisabled();
     await page.evaluate(() => document.fonts.ready);
     const before = await measure();
@@ -1271,7 +1286,7 @@ test('project preview opens by Space or menu and preserves the current library',
   await expect(preview.getByText(/SVG · PSD/)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(preview).toBeHidden();
-  await page.getByRole('button', { name: 'View all projects' }).click();
+  await openProjectLibrary(page);
   const all = page.getByRole('dialog', { name: 'All Projects' });
   await all.getByRole('button', { name: 'Project actions' }).click();
   await all.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -1368,6 +1383,7 @@ test('expiry reminder limits the review window and can stop after the current Dr
   await page.keyboard.press('Escape');
   const firstCard = page.locator('.recent-card').first();
   const widths = [320, 390, 1024, 1152, 1366, 1440, 1920];
+  await page.locator('[data-project-scroll]').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const reminder = page.getByRole('region', { name: 'Expiring projects reminder' });
   const viewSwitch = page.getByRole('group', { name: 'Project view' });
   const filters = page.getByRole('group', { name: 'Library filters' });
@@ -1380,6 +1396,7 @@ test('expiry reminder limits the review window and can stop after the current Dr
     expect(box.x + box.width).toBeLessThanOrEqual(view.x);
     expect(Math.abs(box.y + box.height / 2 - view.y - view.height / 2)).toBeLessThan(1);
     expect(await review.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    if (width >= 1440) expect(box.width).toBeLessThanOrEqual(570);
     if (width >= 1152) expect(box.x).toBeGreaterThan((await filters.boundingBox()).x + (await filters.boundingBox()).width);
     positions.set(width, [await firstCard.boundingBox(), view, await filters.boundingBox()]);
   }
@@ -1476,4 +1493,29 @@ test('project preview browses many layers on desktop and mobile without moving t
   }
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0);
+});
+
+test('Garment upload shows only the logo and waits for storage before opening', async ({ page }) => {
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/upload-url', async route => {
+    await waiting;
+    await route.fulfill({ status: 503, json: { error: 'Upload unavailable' } });
+  });
+  await page.locator('input[type=file][accept="image/*"]').setInputFiles('public/favicon-feature.png');
+  const picker = page.getByRole('dialog', { name: 'Choose a workspace' });
+  await picker.locator('[data-workspace-card="garment"]').click();
+  await page.getByRole('button', { name: /Select Image & Create/ }).click();
+  const transfer = page.getByRole('dialog', { name: 'Opening Garment Extract' });
+  try {
+    await expect(transfer.getByRole('status')).toHaveAccessibleName('Uploading artwork');
+    await expect(transfer.locator("svg")).toBeVisible();
+    await expect(transfer).toHaveText("");
+    await page.keyboard.press('Escape');
+    await expect(transfer).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(transfer).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retry upload' })).toBeVisible();
 });

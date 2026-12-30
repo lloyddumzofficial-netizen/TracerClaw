@@ -44,7 +44,7 @@ test(`${code} (${Object.keys(settlement)[0]}) explains the failure without a con
   await page.goto("/workspace/moderation-test");
   await page.getByRole('button', { name: 'Continue to crop', exact: true }).click();
   await page.getByRole("button", { name: "Close crop modal" }).click();
-  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
+  await page.getByRole("dialog", { name: "Extend sides" }).getByRole("button", { name: "Got it" }).click();
   const run = page.getByRole("button", { name: /Run Auto-Trace/ });
   await run.click();
   const alert = page.locator(".canvas-area").getByRole("alert");
@@ -83,7 +83,10 @@ test(`${code} (${Object.keys(settlement)[0]}) explains the failure without a con
     if (settlement.refunded) {
       await page.route("https://rejection.test/upload", route => route.fulfill({ status: 200, body: "" }));
       await page.route("**/api/crop", route => {
-        expect(route.request().postDataJSON()).toEqual({ projectId: "moderation-test", croppedImageUrl });
+        expect(route.request().postDataJSON()).toEqual({
+          projectId: "moderation-test", croppedImageUrl,
+          expected: { original_image_url: "https://rejection.test/crop_source.svg", generated_image_url: null, upscaled_image_url: null, svg_url: null },
+        });
         return route.fulfill({ json: { success: true } });
       });
       const sourceImage = editor.getByAltText("Crop source", { exact: true });

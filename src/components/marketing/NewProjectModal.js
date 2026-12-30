@@ -9,6 +9,7 @@ import WorkspaceToolThumbnail from "./WorkspaceToolThumbnail";
 import WorkspaceChooserIcon from "./WorkspaceChooserIcon";
 import GarmentPairCrops from "./GarmentPairCrops";
 import { createClient } from "@/utils/supabase/client";
+import ArtworkTransfer from "./ArtworkTransfer";
 import { uploadDesignFile } from "@/features/design-extract/upload";
 import { useAppRouter } from "@/hooks/useAppRouter";
 import { DEFAULT_PROJECT_NAME, projectNameFromFilename } from "@/lib/projectNaming";
@@ -131,7 +132,8 @@ const NewProjectModal = memo(function NewProjectModal({
   const [pairCropOpen, setPairCropOpen] = useState(false);
   const [pairCrops, setPairCrops] = useState(null);
   const [frontFilename, setFrontFilename] = useState("");
-  const [pairSubmitting, setPairSubmitting] = useState(false);
+  const [pairStage, setPairStage] = useState(null);
+  const pairSubmitting = Boolean(pairStage);
   const [pairError, setPairError] = useState("");
   const [draftStatus, setDraftStatus] = useState("");
   const pairRequest = useRef(null);
@@ -248,7 +250,7 @@ const NewProjectModal = memo(function NewProjectModal({
   async function generatePair() {
     if (!showPairCrops || !pairCrops?.back || pairCropOpen || isUploading || submitting.current) return;
     submitting.current = true;
-    setPairSubmitting(true);
+    setPairStage("prepare");
     setPairError("");
     try {
       const { data } = await createClient().auth.getSession();
@@ -259,10 +261,12 @@ const NewProjectModal = memo(function NewProjectModal({
       }
       const draft = pairRequest.current;
       if (!draft.urls) {
+        setPairStage("upload");
         draft.urls = await Promise.all(["front", "back"].map(side => uploadDesignFile({
           token, purpose: "standard", file: new File([pairCrops[side]], `garment-${side}.jpg`, { type: "image/jpeg" }),
         })));
       }
+      setPairStage("open");
       const response = await fetch("/api/garment-pair", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -278,7 +282,7 @@ const NewProjectModal = memo(function NewProjectModal({
       setPairError(error.message || "Could not generate both sides.");
     } finally {
       submitting.current = false;
-      setPairSubmitting(false);
+      setPairStage(null);
     }
   }
 
@@ -306,6 +310,7 @@ const NewProjectModal = memo(function NewProjectModal({
         backdropFilter: "blur(10px)",
       }}
     >
+      {pairSubmitting && <ArtworkTransfer pair stage={pairStage} />}
       <div
         className={`modal-content new-project-modal ${modalStyles.dialog}`}
         ref={dialogRef}

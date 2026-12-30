@@ -4,14 +4,17 @@ import { proxy } from "../../src/proxy";
 
 afterEach(() => vi.unstubAllEnvs());
 describe("emergency AI maintenance", () => {
-  it.each(["/", "/workspace/id", "/upscale", "/bg-remover/id", "/mobile"])("shows the screen at %s without loading the app", async path => {
+  it.each(["/", "/workspace/id", "/upscale", "/bg-remover/id", "/mobile", "/design-extract/id", "/garment-pair/id"])("shows the screen at %s without loading the app", async path => {
     vi.stubEnv("AI_MAINTENANCE_MODE", "on");
     const res = proxy(new NextRequest(`https://desaynclaw.com${path}`));
     expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toContain("no-store");
     expect(await res.text()).toContain("1:00 PM");
   });
-  it.each(["/api/trace", "/api/trace-step3", "/api/upscale", "/api/remove-bg", "/api/upload"])("blocks %s before handlers can charge or generate", async path => {
+  it.each(["/api/trace", "/api/trace-step3", "/api/upscale", "/api/remove-bg", "/api/upload",
+    "/api/garment-pair", "/api/design-extract", "/api/design-extract/id", "/api/design-extract/id/upscale",
+    "/api/design-extract/id/remove-background", "/api/design-extract/id/svg", "/api/projects/id/artwork-edits",
+  ])("blocks %s before handlers can charge or generate", async path => {
     vi.stubEnv("AI_MAINTENANCE_MODE", "on");
     const res = proxy(new NextRequest(`https://desaynclaw.com${path}`, { method: "POST" }));
     expect(res.status).toBe(503);

@@ -8561,23 +8561,5 @@ html:has(.has-guest-home) {
 }
 
 html[data-member-home-pending="true"] .start-screen-container.has-guest-home { visibility: hidden; }
-.workspace-opening-overlay { background: #08090Acc !important; backdrop-filter: blur(6px); }
-.workspace-opening-card { width: min(420px, calc(100vw - 40px)); box-sizing: border-box; padding: 24px; display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; background: #111315; border: 2px solid #333333; border-radius: 12px; color: #F4F4F1; box-shadow: 0 16px 48px #08090A66; }
-.workspace-opening-icon { width: 52px; height: 52px; display: grid; place-items: center; position: relative; flex-shrink: 0; color: #F4F4F1; background: #1A1C1E; border-radius: 50%; }
-.workspace-opening-icon > span { position: absolute; inset: 0; border: 2px solid #333333; border-top-color: #F4F4F1; border-right-color: #F4F4F1; border-radius: 50%; animation: workspaceOpeningSpin 1.2s linear infinite; }
-.workspace-opening-card > div:not(.workspace-opening-track) { flex: 1; min-width: 0; }
-.workspace-opening-card small { color: #929591; font-size: 9px; letter-spacing: .1em; }
-.workspace-opening-card h2 { color: #F4F4F1; font-size: 15px; line-height: 1.4; font-weight: 600; margin: 5px 0 7px; }
-.workspace-opening-card p { color: #929591; font-size: 12px; line-height: 1.6; margin: 0; }
-.workspace-opening-track { width: 100%; height: 3px; background: #1A1C1E; overflow: hidden; border-radius: 3px; margin-top: 4px; }
-.workspace-opening-track span { display: block; width: 35%; height: 100%; background: #F4F4F1; animation: workspaceOpeningSlide 1.8s ease-in-out infinite; }
-@keyframes workspaceOpeningSpin { to { transform: rotate(360deg); } }
-@keyframes workspaceOpeningSlide { from { transform: translateX(-110%); } to { transform: translateX(400%); } }
-/* This brief transfer indicator stays animated, like the editor's default progress. */
-@media (prefers-reduced-motion: reduce) {
-  .workspace-opening-icon > span { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
-  .workspace-opening-track span { animation-duration: 3.6s !important; animation-iteration-count: infinite !important; }
-}
-
 .start-screen-container.has-member-dashboard { padding: 0 !important; }
 .start-screen-container.has-member-dashboard::before { display: none; }

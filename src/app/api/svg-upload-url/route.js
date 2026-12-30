@@ -40,7 +40,7 @@ export async function POST(request) {
     });
     if (!rateLimit.success) return rateLimit.response;
 
-    const { projectId, fileSize } = await request.json();
+    const { projectId, fileSize, purpose } = await request.json();
     if (!projectId) {
       return NextResponse.json({ error: "Missing projectId" }, { status: 400 });
     }
@@ -68,7 +68,9 @@ export async function POST(request) {
       return NextResponse.json({ error: "Project not found or access denied" }, { status: 403 });
     }
 
-    const fileName = `projects/${projectId}/vector_${Date.now()}.svg`;
+    // Distinguish a saved palette from a generated SVG on subsequent opens.
+    const folder = purpose === "garment-palette" ? "palette/" : "";
+    const fileName = `projects/${projectId}/${folder}vector_${Date.now()}.svg`;
     const urls = await getUploadUrl(fileName, "image/svg+xml", {
       fileSize: size,
       maxBytes: DEFAULT_MAX_SVG_BYTES,

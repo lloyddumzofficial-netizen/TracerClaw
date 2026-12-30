@@ -13,7 +13,7 @@ const sourceSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="
   <path fill="#2020e0" d="M768 512h768v512H768z"/>
 </svg>`;
 
-async function setupCrop(page, traceType = "standard", dismissGuide = true, artwork) {
+async function setupCrop(page, traceType = "standard", dismissGuide = true, artwork, existing) {
   await page.setViewportSize(artwork?.viewport ?? { width: 1440, height: 1000 });
   const user = { id: "crop-test-user", email: "crop@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
   const reference = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
@@ -32,13 +32,17 @@ async function setupCrop(page, traceType = "standard", dismissGuide = true, artw
   await page.route("**/api/**", route => route.fulfill({ json: { enabled: false } }));
   await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
   await page.route("**/rest/v1/**", route => route.fulfill({ json: route.request().url().includes("/projects")
-    ? { id: "crop-test", name: "Crop test", trace_type: traceType, original_image_url: "https://crop.test/source.svg", generated_image_url: null }
+    ? { id: "crop-test", name: "Crop test", trace_type: traceType, original_image_url: "https://crop.test/source.svg", generated_image_url: null, ...existing }
     : { credits: 10 } }));
   await page.route("**/api/proxy?*", route => route.fulfill(artwork
     ? { contentType: "image/jpeg", body: artwork.buffer }
     : { contentType: "image/svg+xml", body: sourceSvg }));
   await page.route("**/crop-guide-*.mp4", route => route.fulfill({ status: 204, body: "" }));
   await page.goto("/workspace/crop-test");
+  if (existing) {
+    await page.getByRole("dialog", { name: "Extend sides" }).getByRole("button", { name: "Got it" }).click();
+    await page.getByRole("button", { name: "Crop", exact: true }).click();
+  }
   const guide = page.getByRole("dialog", { name: /Crop it right|Keep the complete logo|Frame the exact pattern/ });
   await expect(guide).toBeVisible();
   if (dismissGuide) {
@@ -128,7 +132,7 @@ test("crop reminder requires five seconds and appears again on every crop", asyn
   }
   await drawCrop(page);
   await page.getByRole("button", { name: "Close crop modal", exact: true }).click();
-  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
+  await page.getByRole("dialog", { name: "Extend sides" }).getByRole("button", { name: "Got it" }).click();
   await page.getByRole("button", { name: "Crop", exact: true }).click();
   await expect(guide).toBeVisible();
   await expect(guide.getByRole("button", { name: /Continue in [45]s/ })).toBeDisabled();
@@ -344,12 +348,16 @@ test("applying a crop after zoom exports the selected source pixels with the exi
     return route.fulfill({ json: { success: true } });
   });
   await drawCrop(page);
+  await expect(page.getByRole("status").filter({ hasText: "Crop input" })).toContainText("Below 1K");
   await page.locator(".crop-workspace-modal").getByRole("button", { name: "Zoom in", exact: true }).click();
   const expected = await selectionInSourcePixels(page);
-  await page.getByRole("button", { name: "Apply Crop & Extract", exact: true }).click();
+  await page.getByRole("button", { name: "Apply crop", exact: true }).click();
   await expect(page.locator(".crop-workspace-modal")).toHaveCount(0);
   expect(uploadRequest).toMatchObject({ contentType: "image/jpeg", purpose: "standard" });
-  expect(savedCrop).toEqual({ projectId: "crop-test", croppedImageUrl: "https://crop.test/uploads/1796889600001_crop_1796889600000.jpg" });
+  expect(savedCrop).toEqual({
+    projectId: "crop-test", croppedImageUrl: "https://crop.test/uploads/1796889600001_crop_1796889600000.jpg",
+    expected: { original_image_url: "https://crop.test/source.svg", generated_image_url: null, upscaled_image_url: null, svg_url: null },
+  });
   await page.route("**/rest/v1/projects?**", route => route.fulfill({ json: {
     id: "crop-test", name: "Crop test", trace_type: "mockup", original_image_url: savedCrop.croppedImageUrl, generated_image_url: null,
   } }));
@@ -368,6 +376,63 @@ test("applying a crop after zoom exports the selected source pixels with the exi
   expect(bottomRight[0]).toBeLessThan(60);
   expect(bottomRight[2]).toBeGreaterThan(180);
 });
+
+for (const copy of [true, false]) {
+  test(`recrop waits for confirmation and ${copy ? "creates an independent project" : "replaces only on explicit request"}`, async ({ page }) => {
+    const artwork = { width: 4000, height: 2000 };
+    artwork.buffer = await sharp({ create: { ...artwork, channels: 3, background: "#929591" } }).jpeg().toBuffer();
+    await setupCrop(page, "mockup", true, artwork, {
+      generated_image_url: "https://crop.test/flat.png", ai_prompt: "ERASE_LOGOS",
+      svg_url: "https://crop.test/vector.svg",
+    });
+    const url = "https://crop.test/uploads/1796889600001_crop_1796889600000.jpg";
+    const writes = [];
+    let uploaded;
+    await page.route("**/api/upload-url", route => {
+      writes.push("sign");
+      return route.fulfill({ json: { uploadUrl: "https://crop.test/upload", publicUrl: url } });
+    });
+    await page.route("https://crop.test/upload", route => {
+      uploaded = route.request().postDataBuffer();
+      return route.fulfill({ status: 200, body: "" });
+    });
+    await page.route(/\/api\/(upload|crop|trace)$/, route => {
+      writes.push([new URL(route.request().url()).pathname, route.request().postDataJSON()]);
+      return route.fulfill({ json: { success: true, projectId: "copy-test" } });
+    });
+    await drawCrop(page);
+    const hint = page.getByRole("status").filter({ hasText: "Crop input" });
+    await expect(hint).toContainText("1,536 px input limit");
+    const expected = await hint.locator("strong").innerText();
+    const apply = page.getByRole("button", { name: "Apply crop", exact: true });
+    const prompt = page.getByRole("dialog", { name: "Keep your current results?" });
+    await apply.click();
+    await expect(prompt).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(prompt).toBeHidden();
+    expect(writes).toEqual([]);
+    await apply.click();
+    await prompt.getByRole("button", { name: copy ? "Create new version" : "Replace current results" }).click();
+    await expect(page.locator(".crop-workspace-modal")).toHaveCount(0);
+    const { width, height } = await sharp(uploaded).metadata();
+    expect(expected).toContain(`${width} × ${height} px`);
+    expect(width).toBe(1536);
+    if (copy) {
+      expect(writes).toEqual(["sign", ["/api/upload", {
+        imageUrl: url, projectName: "Crop test (copy)", traceType: "mockup_erase", requestId: expect.any(String),
+      }]]);
+      await expect(page).toHaveURL(/\/workspace\/copy-test$/);
+    } else {
+      expect(writes).toEqual(["sign", ["/api/crop", {
+        projectId: "crop-test", croppedImageUrl: url, expected: {
+          original_image_url: "https://crop.test/source.svg", generated_image_url: "https://crop.test/flat.png",
+          upscaled_image_url: null, svg_url: "https://crop.test/vector.svg",
+        },
+      }]]);
+      await expect(page.getByRole("button", { name: "Compare", exact: true })).toBeDisabled();
+    }
+  });
+}
 
 for (const mode of ["mockup", "logo"]) {
   test(`${mode} crop zoom stays pinned at edges and fits a panned selection`, async ({page}) => {

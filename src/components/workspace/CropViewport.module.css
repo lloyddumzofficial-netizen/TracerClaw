@@ -169,6 +169,42 @@
 .example strong { font-size: 13px; font-weight: 700; }
 .example p { margin: 4px 0 0; }
 .actions { border-top: 1px solid #333; justify-content: flex-end; }
+.quality {
+  margin-right: auto;
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  color: #929591;
+  line-height: 1.4;
+}
+.quality strong { font-size: 12px; color: #f4f4f1; font-variant-numeric: tabular-nums; }
+.versionDialog {
+  width: min(390px, 100vw - 32px);
+  margin: auto;
+  padding: 20px;
+  border: 2px solid #333;
+  border-radius: 12px;
+  color: #f4f4f1;
+  background: var(--dc-bg);
+  font: inherit;
+}
+.versionDialog::backdrop { background: rgb(11 11 11 / 78%); }
+.versionDialog h3 { margin: 0; font-size: 17px; }
+.versionDialog p { color: #929591; margin: 8px 0 16px; font-size: 13px; line-height: 1.55; }
+.versionDialog button {
+  width: 100%;
+  min-height: 38px;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  font: 650 13px var(--font-manrope), sans-serif;
+  cursor: var(--dc-cursor-pointer, pointer);
+}
+.versionDialog button:first-of-type { color: #0b0b0b; background: #f4f4f1; }
+.versionDialog button:nth-of-type(2) { border: 2px solid #333; margin: 8px 0 2px; }
+.versionDialog button:last-of-type { color: #929591; }
+.versionDialog button:focus-visible { outline: 2px solid #929591; outline-offset: 2px; }
 .shortcuts { margin-right: auto; gap: 20px; }
 .shortcuts span { gap: 6px; white-space: nowrap; }
 .shortcuts kbd {
@@ -228,6 +264,7 @@
   .actions button { padding-inline: 9px; }
 }
 @media (max-width: 590px) {
+  .quality { flex-basis: 100%; }
   .toolbar .controls { flex-basis: 100%; justify-content: center; }
   .selection { margin-left: auto; }
   .actions { flex-wrap: wrap; }

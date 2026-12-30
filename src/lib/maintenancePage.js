@@ -1,23 +1,49 @@
-import { solarIconsEnabled } from "../components/icons/iconTheme";
-import { MAINTENANCE_RETURN_DATE, MAINTENANCE_RETURN_LABEL } from "./maintenance";
-
-// A complete server response: no hydration, provider calls, or application
-// initialization is needed to show the outage notice, including on mobile.
+// Keep the notice independent of app startup, session state and AI services.
 export function maintenancePageHtml() {
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#08090a">
-<title>AI service maintenance | DesaynClaw</title>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#0B0B0B">
+<title>System maintenance | DesaynClaw</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#08090a;color:#f4f4f1;font-family:Manrope,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}a{color:inherit}button{font:inherit}
-.page{max-width:1280px;min-height:100svh;margin:auto;padding:30px 48px;display:flex;flex-direction:column}.header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-bottom:26px;border-bottom:1px solid #252728}.logo{width:184px;height:auto}.status{display:flex;align-items:center;gap:9px;color:#929591;font-size:11px}.status i{width:6px;height:6px;background:#c8cbc6;border-radius:50%}
-main{flex:1;display:grid;grid-template-columns:1.35fr 1fr;align-items:center;gap:80px;padding:76px 0}.eyebrow{font-size:11px;color:#929591;letter-spacing:.08em;text-transform:uppercase;margin:0 0 24px}h1{font-size:clamp(38px,4.6vw,66px);line-height:1.08;font-weight:550;letter-spacing:-.055em;margin:0 0 24px}h1 span{color:#929591}.description{max-width:440px;font-size:15px;line-height:1.8;color:#929591;margin:0 0 30px}.refresh{display:inline-flex;align-items:center;gap:30px;padding:14px 19px;border:1px solid #f4f4f1;border-radius:6px;background:#f4f4f1;color:#08090a;font-size:12px;font-weight:600;text-decoration:none}.refresh:hover{background:#dedfda}.refresh:focus-visible{outline:2px solid #f4f4f1;outline-offset:5px}.hint{font-size:11px;color:#929591;line-height:1.7;margin:17px 0 0}
-.notice{border:1px solid #303233;border-radius:12px;overflow:hidden;background:#101112}.notice-head{display:flex;justify-content:space-between;gap:15px;padding:20px 24px;border-bottom:1px solid #252728;font-size:11px;color:#929591}.notice-head strong{color:#f4f4f1;font-weight:500}.return{padding:30px 24px}.return-label{font-size:11px;color:#929591;margin:0 0 14px}.time{font-size:58px;font-weight:500;letter-spacing:-.055em;line-height:1;margin:0 0 12px}.date{margin:0;color:#929591;font-size:12px;line-height:1.7}.service{margin:0 24px;padding:17px 0;border-top:1px solid #252728;display:flex;justify-content:space-between;gap:12px;font-size:11px;color:#929591}.service strong{color:#f4f4f1;font-weight:500}.note{margin:0 24px;padding:18px 0 22px;border-top:1px solid #252728;color:#929591;font-size:11px;line-height:1.7}footer{display:flex;justify-content:space-between;gap:18px;padding-top:23px;border-top:1px solid #252728;color:#929591;font-size:10px;line-height:1.7}footer p{margin:0}.links{display:flex;gap:18px}.links a{text-decoration:none}.links a:hover{text-decoration:underline}
-@media(max-width:800px){.page{padding:23px 24px}.logo{width:153px}.status{font-size:10px}main{grid-template-columns:1fr;gap:36px;padding:48px 0}.description{max-width:530px}h1{max-width:570px}.notice{max-width:530px;width:100%}.time{font-size:48px}footer{flex-direction:column}.header{gap:12px}}@media(max-width:380px){.page{padding-inline:18px}.status{max-width:110px}.notice-head,.return{padding-inline:20px}}
-</style></head><body><div class="page">
-<header class="header"><img class="logo" src="/new-logo/wordmark-logo.png" alt="DesaynClaw" width="184"><span class="status"><i aria-hidden="true"></i>AI service maintenance</span></header>
-<main><section><p class="eyebrow">A brief pause in the studio</p><h1>We’ll be back.<br><span>Your next design<br>can wait a little.</span></h1><p class="description">Our AI processing service is temporarily unavailable. We’re working to restore it, and generation is paused in the meantime.</p><a class="refresh" href="/">Check availability ${solarIconsEnabled ? '<img src="/icons/solar-arrow-right-up-linear.svg" alt="" width="16" height="16">' : '<span aria-hidden="true">↗</span>'}</a><p class="hint">Please wait for our service update before generating again.</p></section>
-<aside class="notice" aria-label="Service availability"><div class="notice-head"><strong>Service update</strong><span>Processing paused</span></div><div class="return"><p class="return-label">Expected return</p><p class="time">${MAINTENANCE_RETURN_LABEL}</p><p class="date">${MAINTENANCE_RETURN_DATE}<br>Philippine time · UTC+8</p></div><div class="service"><span>AI generation</span><strong>Temporarily unavailable</strong></div><div class="service"><span>New generation requests</span><strong>Paused</strong></div><p class="note">New generation requests are blocked during maintenance and will not use Claws. The return time is an estimate; processing resumes once service is confirmed.</p></aside></main>
-<footer><p>Thank you for your patience. We’re sorry for the interruption.</p><nav class="links" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
+*{box-sizing:border-box}
+body{margin:0;background:#0B0B0B;color:#F4F4F1;font:15px/1.6 Manrope,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.page{min-height:100svh;max-width:1140px;padding:0 5%;margin:auto;display:flex;flex-direction:column}
+header,footer,.status,.action,aside,.icon{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:16px;padding:26px 0;font-size:13px;color:#929591}
+header{border-bottom:1px solid #333}
+header img{width:clamp(122px,25vw,166px);height:auto}
+.status{gap:9px;line-height:1.3}
+.status::before{content:"";width:7px;height:7px;border-radius:50%;background:#FFD700;flex:none}
+main{margin:auto;width:min(100%,620px);padding:56px 0;text-align:center}
+h1,p{margin:0}
+h1{font-size:clamp(36px,6vw,64px);letter-spacing:-.055em;line-height:1.12;font-weight:650}
+.intro{margin:20px auto 30px;max-width:475px;color:#929591;font-size:clamp(15px,2vw,17px)}
+aside{margin:0 auto 28px;text-align:left;max-width:480px;gap:16px;border:2px solid #333;border-radius:14px;background:#111315;padding:18px 20px}
+.icon{border-radius:10px;background:#1A1C1E;justify-content:center;flex:none;width:46px;height:46px}
+aside p{font-size:13px;color:#929591}
+strong{font-weight:600}
+a{color:inherit;text-decoration:none}
+.action{justify-content:center;gap:12px;background:#F4F4F1;border-radius:8px;color:#0B0B0B;font-size:14px;font-weight:600;min-height:46px;width:fit-content;margin:auto;padding:10px 24px}
+.action:hover{opacity:.9}
+a:focus-visible{outline:2px solid #FFD700;outline-offset:5px}
+footer{border-top:1px solid #333}
+nav{display:flex;gap:20px}
+nav a:hover{text-decoration:underline}
+@media(max-width:540px){header,footer{font-size:12px;padding:20px 0}footer{flex-direction:column}aside{padding:15px;gap:12px}.action{width:100%}main{padding:40px 0}.icon{width:36px;height:36px}}
+</style></head>
+<body><div class="page">
+<header><img src="/new-logo/wordmark-logo.png" alt="DesaynClaw"><span class="status">System maintenance</span></header>
+<main>
+<h1>We’ll be back soon.</h1>
+<p class="intro">The studio is temporarily offline. We’re restoring AI processing and improving how your design tools work. New generation requests are paused.</p>
+<aside aria-label="Service update">
+<div class="icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+<div><strong>Check back at <time datetime="2026-12-30T13:00:00+08:00">1:00 PM</time></strong>
+<p>December 30, 2026 · Philippine time (UTC+8)</p></div>
+</aside>
+<a href="/" class="action"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>Check availability</a>
+</main>
+<footer><span>Thank you for your patience.</span><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
 </div></body></html>`;
 }

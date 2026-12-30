@@ -25,6 +25,7 @@ import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";
 import PropertiesPanel from "@/components/workspace/PropertiesPanel";
 import { exportGarmentPsd } from "@/components/workspace/exportGarmentPsd";
 import CropModal from "@/components/workspace/CropModal";
+import { canCompareArtwork, pendingOutputLabel } from "@/components/workspace/garmentResults";
 import WorkspaceVideoGuide from "@/components/marketing/WorkspaceVideoGuide";
 import PalettePreviewModal from "@/components/workspace/PalettePreviewModal";
 import NoCreditsModal from "@/components/workspace/NoCreditsModal";
@@ -89,6 +90,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
 
   // ─── Modal State ──────────────────────────────────────────────────────────
   const [showCropModal, setShowCropModal] = useState(false);
+  const extendGuide = useRef(null);
   const [comparison, setComparison] = useState("closed");
   const openCompare = useCallback(() => setComparison("open"), []);
   const [showPalettePreview, setShowPalettePreview] = useState(false);
@@ -192,7 +194,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         // Crop uploads retain their timestamped filename in the persisted source URL.
         const savedCrop = isGarmentProject(normalizedProject) &&
           /(?:^|[/_-])crop_\d+\.jpe?g$/i.test(normalizedProject.original_image_url?.split(/[?#]/, 1)[0] || "");
-        setShowCropModal(!savedCrop && !normalizedProject.generated_image_url && !projData.garment_pair_role);
+        setShowCropModal(!savedCrop && !normalizedProject.generated_image_url && !canCompareArtwork(normalizedProject) && !projData.garment_pair_role);
 
         if (session?.user) {
           const { data: profile } = await supabase
@@ -277,7 +279,10 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify({ projectId: project.id, fileSize: svgBlob.size }),
+        body: JSON.stringify({
+          projectId: project.id, fileSize: svgBlob.size,
+          purpose: isGarmentProject(project) ? "garment-palette" : undefined,
+        }),
       });
       const urlData = await safeJson(urlRes, "Could not prepare the upload");
       if (!urlRes.ok || !urlData.uploadUrl) {
@@ -378,9 +383,9 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   }, [project, logToConsole, forceDownload]);
 
   // ─── Trace Execution Wrapper ──────────────────────────────────────────────
-  const onExecuteTrace = useCallback(async (vectorColors, svgEngine, resolution) => {
+  const onExecuteTrace = useCallback(async (vectorColors, svgEngine, resolution, sideExtension) => {
     setComparison("closed");
-    const result = await handleExecuteTrace(vectorColors, svgEngine, resolution);
+    const result = await handleExecuteTrace(vectorColors, svgEngine, resolution, sideExtension);
     if (result?.success) {
       setComparison(isGarmentProject(project) ? "waiting" : "open");
       // Hold the Palette Studio nudge until the comparison is dismissed, so the
@@ -474,6 +479,9 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         generated_image_url: null,
         upscaled_image_url: null,
         svg_url: null,
+        zip_url: null,
+        zip_signature: null,
+        zip_generated_at: null,
       }));
       logToConsole("[Success] Crop applied and saved! You can now re-trace.", "success");
     }
@@ -506,6 +514,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
       isBusy={isBusy}
       hasProject={hasProject}
       hasSvg={hasSvg}
+      canCompare={canCompareArtwork(project) && !loadingPairSide}
       onSelectTool={setActiveTool}
       onOpenCrop={pairedSide ? undefined : () => setShowCropModal(true)}
       onOpenCompare={openCompare}
@@ -533,7 +542,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
             <small>Clean shapes, optimized paths, and high quality output.</small>
           </>
         ) : project ? (
-          <span>{displayedTraceState !== "idle" ? "Processing trace..." : pairedSide?.finishFailed ? "Flat Extract ready · HD or SVG needs a retry" : "Ready"}</span>
+          <span>{displayedTraceState !== "idle" ? "Processing trace..." : pairedSide?.finishFailed ? "Flat Extract ready · HD or SVG needs a retry" : pendingOutputLabel(project) || "Ready"}</span>
         ) : null}
         statusRight={(
           <>
@@ -587,6 +596,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
           userCredits={userCredits}
           consoleRef={consoleRef}
           onExecuteTrace={onExecuteTrace}
+          onReplayExtend={() => extendGuide.current?.replay()}
           reviewCrop={canRecropAfterDecline}
           onDownloadSvg={handleDownloadSvg}
           onDownloadPsd={isGarmentProject(project) ? handleDownloadPsd : undefined}
@@ -656,14 +666,23 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
 
       {/* ─── Modals ─────────────────────────────────────────────────────────── */}
       {!pairedSide && !project?.garment_pair_role && isGarmentProject(project) && <WorkspaceVideoGuide
-        key={project.id}
-        guideId="garment-export-psd"
-        title="Export as PSD"
-        lead="Take your garment artwork into Photoshop."
-        description="Once your SVG is ready, choose Export as PSD to download a Photoshop file with editable shape layers."
-        video="/video_marketing/garment-psd.mp4"
-        aspectRatio="1920 / 1034"
-        blocked={showCropModal}
+        key={`extend-${project.id}`}
+        ref={extendGuide}
+        guideId="garment-extend-sides"
+        title="Extend sides"
+        lead="Fit a wider panel without stretching your design."
+        description="Before Auto-Trace, choose Extend sides in AI Trace Settings. Adding 15% on each side makes the print 30% wider. Check the new edges before printing."
+        video="/video_marketing/garment-extend-sides.mp4"
+        aspectRatio="4 / 3"
+        everyOpen
+        blocked={showCropModal || isBusy}
+        nextGuide={{
+          title: "Export as PSD",
+          lead: "Take your garment artwork into Photoshop.",
+          description: "Once your SVG is ready, choose Export as PSD to download a Photoshop file with editable shape layers.",
+          video: "/video_marketing/garment-psd.mp4",
+          aspectRatio: "1920 / 1034",
+        }}
       />}
       <CropModal
         show={showCropModal}
@@ -671,6 +690,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         supabase={supabase}
         onClose={() => { setShowCropModal(false); setActiveTool("pointer"); }}
         onCropApplied={handleCropApplied}
+        onVersionCreated={id => router.push(`/workspace/${encodeURIComponent(id)}`)}
         cropRecovery={canRecropAfterDecline}
         onLoginRequired={handleLogin}
       />

@@ -8,6 +8,7 @@ const WorkspaceCommandBar = memo(function WorkspaceCommandBar({
   isBusy,
   hasProject,
   hasSvg,
+  canCompare,
   onSelectTool,
   onOpenCrop,
   onOpenCompare,
@@ -42,7 +43,7 @@ const WorkspaceCommandBar = memo(function WorkspaceCommandBar({
         <button
           className="workspace-command-btn"
           onClick={onOpenCompare}
-          disabled={!hasSvg}
+          disabled={!canCompare || isBusy}
           aria-label="Compare"
           title="Compare before and after"
         >

@@ -29,6 +29,7 @@ import { deleteGarmentPairDraft, listGarmentPairDrafts, saveGarmentPairDraft } f
 import { ImageIcon as ImageIcon, MonitorIcon as Monitor, TrashIcon as Trash2, CheckCircleIcon as CheckCircle2, XIcon as X, ScanIcon as Scan, ScissorsIcon as Scissors, MagnifyingGlassIcon as Search, StackIcon as Layers, LightningIcon as Zap, ArrowUpRightIcon as ArrowUpRight, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, PrinterIcon, StarIcon, ShieldCheckIcon, MagicWandIcon } from "@/components/icons";
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
+import ArtworkTransfer from "@/components/marketing/ArtworkTransfer";
 import "./home.css";
 import actionStyles from "@/components/marketing/HomepageAction.module.css";
 import projectDashboardStyles from "@/components/marketing/ProjectDashboard.module.css";
@@ -440,8 +441,9 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
   }, [user, recentProjects, isLoadingProjects, credits]);
 
   // ─── UI State ───────────────────────────────────────────────────────────────
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadStage, setUploadStage] = useState("Preparing your workspace");
+  const [activeUpload, setActiveUpload] = useState(null);
+  const isUploading = Boolean(activeUpload);
+  const [uploadStage, setUploadStage] = useState("prepare");
   const uploadInFlight = useRef(false);
   const uploadNavigationTimer = useRef(null);
   const [uploadFailure, setUploadFailure] = useState(null);
@@ -1152,8 +1154,8 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
     if (uploadInFlight.current || isUploading) return;
     uploadInFlight.current = true;
     setUploadFailure(null);
-    setIsUploading(true);
-    setUploadStage(attempt.imageUrl ? "Opening workspace" : "Preparing image");
+    setActiveUpload({ traceType: attempt.traceType });
+    setUploadStage(attempt.imageUrl ? "open" : "prepare");
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session || session.user.id !== attempt.owner) {
@@ -1164,7 +1166,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
 
       const design = attempt.purpose === "design_extract";
       if (design && !attempt.imageUrl && !attempt.destination) {
-        setUploadStage("Checking workspace access");
+        setUploadStage("access");
         const access = await fetch("/api/design-extract?scope=access", {
           headers: { Authorization: `Bearer ${token}` },
           signal: AbortSignal.timeout(20000),
@@ -1172,7 +1174,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
         checkUploadRateLimit(access);
         const data = await safeJson(access, "Could not verify Design Extract access");
         if (!access.ok || data.enabled !== true) throw new Error(data.error || "Design Extract is unavailable. Try again.");
-        setUploadStage("Uploading artwork");
+        setUploadStage("upload");
         attempt.imageUrl = await uploadDesignFile({ file: attempt.file, token });
       } else if (!attempt.imageUrl && !attempt.destination) {
         if (!attempt.preparedFile) {
@@ -1187,7 +1189,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
           return;
         }
 
-        setUploadStage("Uploading artwork");
+        setUploadStage("upload");
         attempt.imageUrl = await uploadImageToStorage({
           token,
           file: attempt.preparedFile,
@@ -1195,7 +1197,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
         });
       }
 
-      setUploadStage("Opening workspace");
+      setUploadStage("open");
       if (!attempt.destination) {
         const response = await fetch(design ? "/api/design-extract" : "/api/upload", {
           method: "POST",
@@ -1226,7 +1228,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
       uploadNavigationTimer.current = window.setTimeout(() => {
         uploadNavigationTimer.current = null;
         uploadInFlight.current = false;
-        setIsUploading(false);
+        setActiveUpload(null);
         if (projectLoadRef.current.owner === attempt.owner) setUploadFailure({ attempt, retryAt: 0 });
       }, 12000);
     } catch (error) {
@@ -1239,8 +1241,8 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
     } finally {
       if (uploadNavigationTimer.current === null) {
         uploadInFlight.current = false;
-        setIsUploading(false);
-        setUploadStage("Preparing your workspace");
+        setActiveUpload(null);
+        setUploadStage("prepare");
       }
     }
   };
@@ -1942,15 +1944,7 @@ export default function StartScreen({ initialDesignExtractAvailable, publicArtwo
         )}
 
         {/* Uploading Overlay */}
-        {isUploading && !showModal && (
-          <div className="modal-overlay workspace-opening-overlay" style={{ zIndex: 9999 }}>
-            <section className="workspace-opening-card" role="status" aria-live="polite" aria-busy="true">
-              <span className="workspace-opening-icon" aria-hidden="true"><span /><img src="/favicon-feature.png" width={30} height={30} alt="" /></span>
-              <div><small>DESAYNCLAW · WORKSPACE</small><h2>{uploadStage}</h2><p>Preparing your artwork for the editor.</p></div>
-              <div className="workspace-opening-track" aria-hidden="true"><span /></div>
-            </section>
-          </div>
-        )}
+        {activeUpload && !showModal && <ArtworkTransfer {...activeUpload} stage={uploadStage} />}
 
 
 

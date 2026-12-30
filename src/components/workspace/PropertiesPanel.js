@@ -18,6 +18,7 @@ import {
   CheckIcon,
   ImageSquareIcon as ImagePlus,
   ListChecksIcon as ListChecks,
+  PlayCircleIcon,
   PaletteIcon as Palette,
   ColumnsIcon as SplitSquareHorizontal,
   CheckCircleIcon as CheckCircle2,
@@ -29,10 +30,12 @@ import {
 import GoogleDriveMark from "./integrations/GoogleDriveMark";
 import CompareModal from "./CompareModal";
 import { exportGarmentPng } from "./exportGarmentPng";
+import { canCompareArtwork, pendingOutputLabel, savedRaster } from "./garmentResults";
 import PrintReadinessInspector from "./PrintReadinessInspector";
 import { ArchiveMark, PaletteMark, CompareMark } from "./GarmentActionIcons";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
 import { GARMENT_CLAWS, getTraceResumePlan } from "@/lib/traceResume";
+import { SIDE_EXTENSIONS } from "@/lib/garmentSides";
 import { isCompleteDesignProject, isGarmentProject } from "@/lib/artworkEdits";
 import aiOutlineStyles from "@/components/ui/AiOutlineButton.module.css";
 import panelStyles from "./PropertiesPanel.module.css";
@@ -50,6 +53,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
   userCredits,
   consoleRef,
   onExecuteTrace,
+  onReplayExtend,
   onDownloadSvg,
   onDownloadPsd,
   onSaveToDrive,
@@ -118,7 +122,8 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const garmentPanel = isGarmentProject(project) && !compact;
   const completeDesign = isCompleteDesignProject(project);
 
-  const resolution = tier && tier.projectId === project?.id ? tier.resolution : "1K";
+  const settings = tier && tier.projectId === project?.id ? tier : {};
+  const { resolution = "1K", sideExtension = 0 } = settings;
   const standardPlan = getTraceResumePlan(project, "standard", resolution);
   const precisionPlan = getTraceResumePlan(project, "precision", resolution);
   const retrySvgOnly = standardPlan.resumeVectorization;
@@ -131,6 +136,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isCropped = project?.original_image_url?.includes("crop") || project?.generated_image_url || project?.upscaled_image_url;
   const isBusy = traceState !== "idle" || isSavingCrop || isEditingArtwork;
   const hasSvg = Boolean(project?.svg_url);          // ← permanent gate: SVG already exists
+  const pendingOutput = !isBusy && !readOnly && !outputUnavailable && pendingOutputLabel(project);
   const canUsePaletteStudio = hasSvg;
   const showResolution = garmentPanel && project?.trace_type === "mockup" && !project.garment_pair_role &&
     !readOnly && !outputUnavailable && !hasSvg && !resumeSavedOutput;
@@ -146,6 +152,8 @@ const PropertiesPanel = memo(function PropertiesPanel({
       : ["Keep the full logo inside the crop.", "Leave a small margin around the outer edges."]
     : showPrintingGuide
       ? ["Check details at print size.", "Check fit on your panel template."]
+      : showResolution && sideExtension
+      ? ["Keep logos inside the crop.", "Check extended edges before printing."]
       : ["Keep the full design inside the crop.", completeDesign || garmentPanel ? "Leave room around fine details." : "Leave room around small text and thin lines."];
   const showPsdExport = Boolean(onDownloadPsd || outputUnavailable);
   const brandedActions = isPatternWorkspace || showPsdExport;
@@ -156,6 +164,8 @@ const PropertiesPanel = memo(function PropertiesPanel({
     ? "Crop tightly around the mark and remove empty background."
     : compact || project?.garment_pair_role
       ? null
+      : showResolution && sideExtension
+      ? `+${sideExtension}% per side · Same center size.`
       : "Crop one garment side at a time.";
   const hasCurrentDriveExport = String(project?.google_drive_export_signature || "").startsWith("gdrive:v2:");
   const driveFolderUrl = hasCurrentDriveExport ? project?.google_drive_folder_url || "" : "";
@@ -292,10 +302,22 @@ const PropertiesPanel = memo(function PropertiesPanel({
                   ? creditCost === 0 ? "Resume HD + SVG — No Claws" : "Resume HD + Precision SVG  (−1 Claw)"
                 : `${isPatternWorkspace ? "Run Pattern Retrace" : "Run Auto-Trace"}  (−${creditCost} Claw${creditCost > 1 ? "s" : ""})`;
 
-  const printChecklist = (
+  const printChecklist = pendingOutput ? (
+    <aside className={panelStyles.printChecklist} aria-label="Saved artwork">
+      <h3><CheckCircle2 size={15} aria-hidden="true" /> PNG ready to download</h3>
+      <p className={panelStyles.printNote} role="status">{pendingOutput}</p>
+      <p className={panelStyles.printNote}>Continue from the saved image without running Flat Extract again.</p>
+    </aside>
+  ) : (
     <aside className={panelStyles.printChecklist} data-print-ready={showPrintingGuide || undefined} aria-label={checklistTitle}>
       <h3>
         <ListChecks size={15} aria-hidden="true" /> {checklistTitle}
+        {showResolution && onReplayExtend && (
+          <button type="button" className={panelStyles.extendGuide} onClick={onReplayExtend}
+            disabled={isBusy} aria-label="Replay Extend sides demo">
+            <PlayCircleIcon size={14} aria-hidden="true" /> Watch demo
+          </button>
+        )}
         {hasSvg && !outputUnavailable && !readOnly && (
           <PrintReadinessInspector project={project} disabled={isBusy} />
         )}
@@ -348,6 +370,14 @@ const PropertiesPanel = memo(function PropertiesPanel({
       </div>
 
       <div className={comparing ? panelStyles.comparisonRows : panelStyles.exportGrid}>
+        {!comparing && pendingOutput && (
+          <button className="pp-sec" type="button" disabled={Boolean(downloading)}
+            onClick={event => handleDownloadClick("png", () => exportGarmentPng(savedRaster(project), project), event.currentTarget)}>
+            <ImagePlus size={15} aria-hidden="true" />
+            <span>{downloading === "png" ? "Preparing PNG…" : "Download as PNG"}</span>
+            <Download className={panelStyles.rowEnd} size={15} aria-hidden="true" />
+          </button>
+        )}
         <button className={comparing ? undefined : "pp-sec"}
           aria-label="Download all (ZIP)" title="Download all (ZIP)"
           onClick={event => handleDownloadClick("all", onDownloadAll, event.currentTarget)}
@@ -368,7 +398,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <span>{outputUnavailable ? "Save to Drive" : driveButtonText}</span>
           {(garmentPanel || comparing) && <ArrowUpRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
         </button>
-        <button className={comparing ? undefined : "pp-sec"}
+        {(comparing || !pendingOutput) && <button className={comparing ? undefined : "pp-sec"}
           // Anchor target for the "Palette Studio ready" nudge, which measures
           // this button's position instead of using fixed offsets.
           data-palette-preview-anchor={comparing ? undefined : "true"}
@@ -381,11 +411,11 @@ const PropertiesPanel = memo(function PropertiesPanel({
           {brandedActions ? <PaletteMark /> : <Palette solarVariant="duotone" size={15} aria-hidden="true" />}
           <span>{comparing ? "Palette Studio" : "Palette preview"}</span>
           {(garmentPanel || comparing) && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
-        </button>
+        </button>}
         {!comparing && <button className="pp-sec"
           aria-label="Before / After Compare"
           onClick={onOpenCompare}
-          disabled={outputUnavailable || !project?.svg_url}>
+          disabled={outputUnavailable || isBusy || !canCompareArtwork(project)}>
           {brandedActions ? <CompareMark /> : <SplitSquareHorizontal solarVariant="duotone" size={15} aria-hidden="true" />}
           <span>Compare results</span>
           {garmentPanel && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
@@ -608,10 +638,27 @@ const PropertiesPanel = memo(function PropertiesPanel({
                 <label key={size} title={`${size} · ${cost} Claw${cost > 1 ? "s" : ""} for extraction`}>
                   <input type="radio" name="trace-resolution" value={size} checked={resolution === size}
                     disabled={isBusy} aria-label={`${size}, ${cost} Claw${cost > 1 ? "s" : ""}`}
-                    onChange={() => setTier({ projectId: project.id, resolution: size })} />
+                    onChange={() => setTier({ projectId: project.id, resolution: size, sideExtension })} />
                   <span>{size}</span>
                 </label>
               ))}
+            </div>
+          </div>}
+          {showResolution && <div>
+            <label className={`pp-lbl ${panelStyles.resolutionLabel}`} htmlFor="trace-side-extension">
+              Extend sides
+              <span className={panelStyles.baseCost}>Per side</span>
+            </label>
+            <div className="pp-sel-wrap">
+              <span className="pp-sel-ico"><SplitSquareHorizontal size={14} aria-hidden="true" /></span>
+              <select id="trace-side-extension" className="pp-sel" value={sideExtension} disabled={isBusy}
+                title="Continue edge colors and lines on both sides without stretching the center. Check complex edges before printing."
+                onChange={event => setTier({ projectId: project.id, resolution, sideExtension: Number(event.target.value) })}>
+                {SIDE_EXTENSIONS.map(percent => (
+                  <option key={percent} value={percent}>{percent ? `+${percent}% · ${100 + percent * 2}% wide` : "Off"}</option>
+                ))}
+              </select>
+              <span className="pp-sel-arr"><ChevronDown size={14} /></span>
             </div>
           </div>}
         </div>
@@ -706,7 +753,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           onClick={() => {
             if (isBusy) return;
             if (noCredits) { onOpenTopUp?.(); return; }
-            if (isCropped) onExecuteTrace(vectorColors, svgEngine, resolution);
+            if (isCropped) onExecuteTrace(vectorColors, svgEngine, resolution, sideExtension);
           }}
           disabled={isBusy || hasSvg || (!isCropped && !noCredits)}
           aria-busy={isBusy}
@@ -770,10 +817,10 @@ const PropertiesPanel = memo(function PropertiesPanel({
         <CompareModal key={project.id} project={project} onClose={() => {
           setComparisonMessage(null);
           onCloseCompare();
-        }} checklist={printChecklist} message={comparisonMessage}
+        }} message={comparisonMessage}
           downloading={downloading}
           onDownloadPng={isGarmentProject(project) && !outputUnavailable && !readOnly
-            ? (url, button) => handleDownloadClick("png", () => exportGarmentPng(url, project), button)
+            ? (url, button, palette) => handleDownloadClick("png", () => exportGarmentPng(url, project, palette), button)
             : undefined}>
           <div className={panelStyles.comparisonTools}>{renderExportTools(true)}</div>
         </CompareModal>,

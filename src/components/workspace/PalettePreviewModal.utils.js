@@ -1,20 +1,9 @@
 import DOMPurify from "dompurify";
-import { scaleSvgToContainer } from "@/lib/svgDisplay";
 
-export const MAX_SWATCHES = 512;
-export const MAX_CLUSTER_CHILDREN = 12;
-export const MAX_BITMAP_EXPORT_SIDE = 4096;
 export const QUICK_COLORS = ["#ffd700", "#ffffff", "#111111", "#c1121f", "#0b4f9c", "#00a86b", "#ff7a00", "#7c3aed"];
-export const DEFAULT_BUBBLE_LAYOUT = [
-  { x: 58, y: 12, size: 118 },
-  { x: 8, y: 14, size: 96 },
-  { x: 32, y: 42, size: 96 },
-  { x: 8, y: 60, size: 78 },
-  { x: 84, y: 64, size: 64 },
-];
 
 export function expandHex(value) {
-  const hex = value.replace("#", "").trim().toLowerCase();
+  const hex = value.trim().replace(/^#/, "").toLowerCase();
   if (/^[0-9a-f]{3}$/i.test(hex)) {
     return `#${hex.split("").map(ch => ch + ch).join("")}`;
   }
@@ -22,100 +11,7 @@ export function expandHex(value) {
   return null;
 }
 
-function rgbToHex(value) {
-  const match = value.match(/rgba?\(([^)]+)\)/i);
-  if (!match) return null;
-  const parts = match[1].split(",").map(part => part.trim());
-  const alpha = parts[3] === undefined ? 1 : Number(parts[3]);
-  if (Number.isFinite(alpha) && alpha <= 0) return null;
 
-  const channels = parts.slice(0, 3).map(part => {
-    const num = part.endsWith("%") ? Math.round((Number(part.replace("%", "")) / 100) * 255) : Number(part);
-    return Math.max(0, Math.min(255, Math.round(num || 0)));
-  });
-
-  return `#${channels.map(channel => channel.toString(16).padStart(2, "0")).join("")}`;
-}
-
-export function normalizeColor(value) {
-  if (!value) return null;
-  const color = value.trim().toLowerCase();
-  if (!color || color === "none" || color === "transparent" || color === "currentcolor" || color === "inherit") return null;
-  if (color.startsWith("url(") || color.includes("var(")) return null;
-  if (color.startsWith("#")) return expandHex(color);
-  if (color.startsWith("rgb")) return rgbToHex(color);
-  return null;
-}
-
-export function extractPalette(svgText) {
-  const counts = new Map();
-  const rawValues = new Map();
-  const add = (rawColor) => {
-    const color = normalizeColor(rawColor);
-    if (!color) return;
-    counts.set(color, (counts.get(color) || 0) + 1);
-    if (!rawValues.has(color)) rawValues.set(color, new Set());
-    rawValues.get(color).add(rawColor.trim());
-  };
-
-  for (const match of svgText.matchAll(/(?:fill|stroke|stop-color)\s*=\s*["']([^"']+)["']/gi)) add(match[1]);
-  for (const match of svgText.matchAll(/(?:fill|stroke|stop-color)\s*:\s*([^;"'}]+)/gi)) add(match[1]);
-
-  return [...counts.entries()]
-    .map(([color, count]) => ({ color, count, rawValues: [...(rawValues.get(color) || [])] }))
-    .sort((a, b) => b.count - a.count);
-}
-
-function serializeSvgDocument(document) {
-  return new XMLSerializer().serializeToString(document.documentElement);
-}
-
-function updatePaintStyle(styleText, targetColors, nextColor) {
-  return styleText.replace(/(^|;)\s*(fill|stroke|stop-color)\s*:\s*([^;]+)/gi, (match, prefix, prop, value) => {
-    const color = normalizeColor(value);
-    if (!color || !targetColors.has(color)) return match;
-    return `${prefix}${prop}:${nextColor}`;
-  });
-}
-
-export function replacePaletteColor(svgText, paletteItem, nextColor) {
-  if (!svgText || !paletteItem || !/^#[0-9a-f]{6}$/i.test(nextColor)) return svgText;
-  if (typeof DOMParser === "undefined") return svgText;
-
-  const targetColors = new Set([paletteItem.color, ...(paletteItem.rawValues || [])]
-    .map(value => normalizeColor(value))
-    .filter(Boolean));
-  if (targetColors.size === 0) return svgText;
-
-  const parser = new DOMParser();
-  const document = parser.parseFromString(svgText, "image/svg+xml");
-  if (document.querySelector("parsererror")) return svgText;
-
-  document.querySelectorAll("*").forEach((element) => {
-    ["fill", "stroke", "stop-color"].forEach((attr) => {
-      const color = normalizeColor(element.getAttribute(attr));
-      if (color && targetColors.has(color)) element.setAttribute(attr, nextColor);
-    });
-
-    const style = element.getAttribute("style");
-    if (style) {
-      const nextStyle = updatePaintStyle(style, targetColors, nextColor);
-      if (nextStyle !== style) element.setAttribute("style", nextStyle);
-    }
-  });
-
-  document.querySelectorAll("style").forEach((styleElement) => {
-    const text = styleElement.textContent || "";
-    const nextText = updatePaintStyle(text, targetColors, nextColor);
-    if (nextText !== text) styleElement.textContent = nextText;
-  });
-
-  return serializeSvgDocument(document);
-}
-
-// Parsing hex is cheap, but clustering does featured x palette comparisons on
-// every edit, so the same handful of colors get re-parsed thousands of times.
-// Cache them, bounded so a long session across many projects cannot grow forever.
 const COLOR_METRIC_CACHE_LIMIT = 4096;
 const colorMetricCache = new Map();
 
@@ -173,19 +69,12 @@ export function getColorMetrics(hex) {
   return metrics;
 }
 
-/** Compact path count that still fits inside a small swatch (e.g. 1240 -> 1.2k). */
-export function formatCount(count) {
-  const value = Number(count) || 0;
-  if (value < 1000) return String(value);
-  if (value < 10000) return `${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-  return `${Math.round(value / 1000)}k`;
-}
 
 /** Text color that stays readable on top of the given swatch color. */
 export function getReadableTextColor(hex) {
   const metrics = getColorMetrics(hex);
-  if (!metrics) return "#ffffff";
-  return metrics.luminance > 0.45 ? "#111111" : "#ffffff";
+  if (!metrics) return "#f4f4f1";
+  return metrics.luminance > 0.45 ? "#0b0b0b" : "#f4f4f1";
 }
 
 export function colorDistance(a, b) {
@@ -207,7 +96,7 @@ export const PALETTE_SORTS = [
  */
 export function sortPalette(items, mode) {
   const list = [...items];
-  const byUsage = (a, b) => b.count - a.count || a.color.localeCompare(b.color);
+  const byUsage = (a, b) => b.count - a.count;
 
   if (mode === "hue") {
     return list.sort((a, b) => {
@@ -237,71 +126,218 @@ export function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
-export function getClusterChildPosition(index) {
-  const positions = [
-    { left: 48, top: 18 },
-    { left: 30, top: 27 },
-    { left: 66, top: 27 },
-    { left: 17, top: 45 },
-    { left: 48, top: 44 },
-    { left: 79, top: 45 },
-    { left: 30, top: 63 },
-    { left: 66, top: 63 },
-    { left: 12, top: 76 },
-    { left: 48, top: 79 },
-    { left: 84, top: 76 },
-    { left: 48, top: 72 },
-  ];
-  if (positions[index]) return positions[index];
 
-  const angle = index * 2.399963229728653;
-  const radius = 18 + (index % 6) * 4;
+// Let the browser resolve named colors and legacy/modern rgb() values.
+// Never resolve inherited paints, gradients or variables into flat fills.
+let colorContext;
+export function normalizeColor(value) {
+  const raw = value?.trim().toLowerCase();
+  if (!raw) return null;
+  if (raw.startsWith("#")) return expandHex(raw);
+  if (!/^(?:[a-z]+|(?:rgb|hsl)a?\([\d.,%+\s/-]+\))$/.test(raw) ||
+      /^(currentcolor|inherit|initial|transparent|unset|revert)$/.test(raw) ||
+      !CSS.supports("color", raw)) return null;
+  colorContext ??= document.createElement("canvas").getContext("2d");
+  colorContext.fillStyle = raw;
+  const resolved = colorContext.fillStyle;
+  return resolved.startsWith("#") ? resolved : null;
+}
+
+export function parsePaint(raw) {
+  const hex = raw.match(/^#([\da-f]{3})([\da-f])$|^#([\da-f]{6})([\da-f]{2})$/i);
+  if (hex) {
+    const alpha = hex[4] || hex[2].repeat(2);
+    return parseInt(alpha, 16) ? { color: expandHex(hex[1] || hex[3]), alpha } : null;
+  }
+  const rgba = raw.match(/^(rgba?\([\d.%\s,]+?)[,/]\s*([\d.]+%?)\s*\)$/i);
+  if (rgba && rgba[1].split(/[\s,]+/).length === 3) {
+    const opacity = parseFloat(rgba[2]) / (rgba[2].endsWith("%") ? 100 : 1);
+    const color = normalizeColor(rgba[1] + ")");
+    if (color && opacity > 0) return { color, opacity: rgba[2] };
+    return null;
+  }
+  const color = normalizeColor(raw);
+  return color ? { color } : null;
+}
+
+// Record paint declarations once. All edits reference the source colors, so
+// simultaneous replacements never cascade, even when two colors swap.
+export function indexPaints(root) {
+  const paints = new Map();
+  const counts = new Map();
+  const bindings = new Map();
+  let previous = {};
+  const track = (value) => {
+    const raw = value.trim();
+    if (!paints.has(raw)) paints.set(raw, parsePaint(raw));
+    const paint = paints.get(raw);
+    if (paint) counts.set(paint.color, (counts.get(paint.color) || 0) + 1);
+    return paint;
+  };
+  const replace = (paint, changes, original) => {
+    const next = changes[paint.color];
+    if (!next) return original;
+    if (paint.opacity) {
+      const { r, g, b } = hexToRgb(next);
+      return "rgba(" + [r, g, b, paint.opacity].join(", ") + ")";
+    }
+    return next + (paint.alpha || "");
+  };
+  function bind(colors, original, render, write) {
+    let current = original;
+    const update = changes => {
+      const next = render(changes);
+      if (current !== next) {
+        write(next);
+        current = next;
+      }
+    };
+    for (const color of colors) {
+      if (!bindings.has(color)) bindings.set(color, []);
+      bindings.get(color).push(update);
+    }
+  }
+  function bindStyles(text, write) {
+    const declarations = /(^|[;{])(\s*(?:fill|stroke|stop-color)\s*:\s*)([^;}!]+)(\s*!important)?/gi;
+    const matches = [...text.matchAll(declarations)].map(match => track(match[3]));
+    if (!matches.some(Boolean)) return;
+    bind(new Set(matches.filter(Boolean).map(paint => paint.color)), text, changes => {
+      let i = 0;
+      return text.replace(declarations, (all, sep, prop, raw, priority) => {
+        const paint = matches[i++];
+        return paint && changes[paint.color]
+          ? sep + prop + replace(paint, changes, raw) + (priority || "")
+          : all;
+      });
+    }, write);
+  }
+  for (const node of [root, ...root.querySelectorAll("[fill],[stroke],[stop-color],[style],style")]) {
+    if (node.closest("clipPath, mask")) continue;
+    for (const attr of ["fill", "stroke", "stop-color"]) {
+      const raw = node.getAttribute(attr);
+      const paint = raw && track(raw);
+      if (paint) bind([paint.color], raw, changes => replace(paint, changes, raw), next => node.setAttribute(attr, next));
+    }
+    if (node.hasAttribute("style")) bindStyles(node.getAttribute("style"), next => node.setAttribute("style", next));
+    if (node.localName === "style") bindStyles(node.textContent, next => { node.textContent = next; });
+  }
   return {
-    left: clamp(50 + Math.cos(angle) * radius, 18, 82),
-    top: clamp(50 + Math.sin(angle) * radius, 18, 82),
+    palette: [...counts].map(([color, count]) => ({ color, count })).sort((a, b) => b.count - a.count),
+    apply(changes) {
+      if (previous === changes) return;
+      // Include removals (undo/reset). One CSS rule may depend on several colors.
+      const updates = new Set();
+      for (const key of new Set([...Object.keys(previous), ...Object.keys(changes)])) {
+        if (previous[key] === changes[key]) continue;
+        for (const update of bindings.get(key) || []) updates.add(update);
+      }
+      updates.forEach(update => update(changes));
+      previous = changes;
+    },
   };
 }
 
-export function sanitizeSvg(svgText) {
-  return DOMPurify.sanitize(scaleSvgToContainer(svgText), {
+function svgRoot(text) {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "svg") {
+    throw new Error("Invalid SVG");
+  }
+  return doc.documentElement;
+}
+
+export function serializeArtwork(source, changes) {
+  const root = svgRoot(source);
+  indexPaints(root).apply(changes);
+  return new XMLSerializer().serializeToString(root);
+}
+
+export function readArtwork(source) {
+  const root = svgRoot(source);
+  const pixelLength = attr => Number(root.getAttribute(attr)?.trim().match(/^([\d.]+)(?:px)?$/i)?.[1]);
+  const box = root.getAttribute("viewBox")?.trim().split(/[\s,]+/).map(Number);
+  // Some providers map a square coordinate space onto a portrait output.
+  // Keep their preserveAspectRatio and use the actual viewport for fitting.
+  let width = pixelLength("width");
+  let height = pixelLength("height");
+  if (width > 0 && height > 0) {
+    if (!box) root.setAttribute("viewBox", [0, 0, width, height].join(" "));
+  } else {
+    width = box?.[2];
+    height = box?.[3];
+  }
+  const dimensions = width > 0 && height > 0 && Number.isFinite(width + height) ? { width, height } : null;
+  const preview = DOMPurify.sanitize(new XMLSerializer().serializeToString(root), {
     USE_PROFILES: { svg: true, svgFilters: true },
-    FORBID_TAGS: ["script", "foreignObject", "iframe", "object", "embed"],
-    FORBID_ATTR: ["onerror", "onload", "onclick", "onmouseover", "onfocus", "onbegin", "onend"],
-  });
+    FORBID_TAGS: ["script", "foreignObject", "iframe", "object", "embed", "a"],
+    RETURN_DOM_FRAGMENT: true,
+  }).querySelector("svg");
+  if (!preview) throw new Error("Invalid SVG");
+  preview.style.setProperty("width", "100%", "important");
+  preview.style.setProperty("height", "100%", "important");
+  preview.style.display = "block";
+  return { source, dimensions, preview, ...indexPaints(preview) };
 }
 
-export function getSvgDimensions(svgText) {
-  const svgTag = svgText.match(/<svg\b[^>]*>/i)?.[0] || "";
-  const viewBox = svgTag.match(/viewBox=["']([^"']+)["']/i)?.[1];
-  if (viewBox) {
-    const nums = viewBox.split(/\s+/).map(Number);
-    if (nums.length === 4 && nums.every(Number.isFinite)) {
-      return { width: Math.max(1, Math.round(nums[2])), height: Math.max(1, Math.round(nums[3])) };
-    }
+export function currentPalette(palette, changes, locks = new Set()) {
+  const groups = new Map();
+  for (const item of palette) {
+    const color = changes[item.color] || item.color;
+    if (!groups.has(color)) groups.set(color, { color, count: 0, sources: [], editable: [], lockedUses: 0 });
+    const group = groups.get(color);
+    group.sources.push(item.color);
+    if (locks.has(item.color)) group.lockedUses += item.count;
+    else group.editable.push(item.color);
+    group.count += item.count;
   }
-  const width = svgTag.match(/\swidth=["']([^"']+)["']/i)?.[1]?.replace(/px/i, "");
-  const height = svgTag.match(/\sheight=["']([^"']+)["']/i)?.[1]?.replace(/px/i, "");
-  if (width && height) {
-    return {
-      width: Math.max(1, Math.round(parseFloat(width))),
-      height: Math.max(1, Math.round(parseFloat(height))),
-    };
+  return [...groups.values()];
+}
+
+export function tint(color, from, to) {
+  if (color === from || to === from) return color === from ? to : color;
+  const target = hexToRgb(to);
+  const base = getColorMetrics(from).l;
+  const diff = getColorMetrics(color).l - base;
+  const ratio = diff > 0 ? diff / (1 - base) : diff < 0 ? -diff / base : 0;
+  return "#" + [target.r, target.g, target.b].map(value =>
+    Math.round(value + ((diff > 0 ? 255 : 0) - value) * ratio).toString(16).padStart(2, "0")
+  ).join("");
+}
+
+export function updateSources(result, item, next) {
+  for (const source of item.editable) {
+    if (source === next) delete result[source];
+    else result[source] = next;
   }
-  return null;
 }
 
-export function getSvgSize(svgText) {
-  const dimensions = getSvgDimensions(svgText);
-  if (dimensions) return `${dimensions.width} x ${dimensions.height} px`;
-  return "SVG vector";
+export function recolor(changes, group, from, to, merge) {
+  if (!from || !to || from === to || !group.length) return changes;
+  const result = { ...changes };
+  for (const item of group) {
+    updateSources(result, item, merge ? to : tint(item.color, from, to));
+  }
+  return result;
 }
 
-export function prepareSvgForBitmap(svgText, width, height) {
-  return svgText.replace(/<svg([^>]*?)>/i, (_, attrs) => {
-    const clean = attrs
-      .replace(/\s+width=["'][^"']*["']/gi, "")
-      .replace(/\s+height=["'][^"']*["']/gi, "");
-    const xmlns = /\sxmlns=["']/i.test(clean) ? "" : ' xmlns="http://www.w3.org/2000/svg"';
-    return `<svg${clean}${xmlns} width="${width}" height="${height}">`;
-  });
+export function similarShade(color, base, range) {
+  if (color === base) return true;
+  if (!range || colorDistance(color, base) > range) return false;
+  const a = getColorMetrics(color), b = getColorMetrics(base);
+  const neutral = metric => Math.max(metric.r, metric.g, metric.b) - Math.min(metric.r, metric.g, metric.b) <= 15;
+  if (neutral(a) || neutral(b)) return neutral(a) && neutral(b);
+  const hue = Math.abs(a.h - b.h);
+  return Math.min(hue, 360 - hue) <= 32;
+}
+
+// This display-only map is never part of history or the saved SVG.
+export function locatePaint(palette, changes, swatch) {
+  if (!swatch) return changes;
+  const actual = changes[swatch.sources[0]] || swatch.sources[0];
+  const background = getColorMetrics(actual).l > .5 ? "#333333" : "#929591";
+  const matches = new Set(swatch.sources);
+  const preview = { ...changes };
+  for (const item of palette) {
+    if (!matches.has(item.color)) preview[item.color] = background;
+  }
+  return preview;
 }

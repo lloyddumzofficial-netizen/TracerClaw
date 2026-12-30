@@ -1,9 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { CheckCircleIcon, XIcon, CaretLeftIcon, CaretRightIcon, DownloadIcon } from "@/components/icons";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CheckCircleIcon, XIcon, CaretLeftIcon, CaretRightIcon, DownloadIcon, ArrowsOutSimpleIcon } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import { CompareMark } from "./GarmentActionIcons";
+import { pendingOutputLabel, savedRaster } from "./garmentResults";
+import { garmentWidthFactor } from "@/lib/garmentSides";
 import styles from "./CompareModal.module.css";
 
 // Load cached artwork directly. Only retry through the proxy when a direct URL fails.
@@ -16,6 +18,46 @@ function retryThroughProxy(event, onFailure) {
 
 function imageInfo(image) {
   return { url: image.currentSrc, width: image.naturalWidth, height: image.naturalHeight };
+}
+
+function validDimensions(image) {
+  return Number.isFinite(image?.width) && image.width > 0 &&
+    Number.isFinite(image.height) && image.height > 0;
+}
+
+function megapixels(image) {
+  if (!validDimensions(image)) return "—";
+  const mp = image.width * image.height / 1_000_000;
+  if (!Number.isFinite(mp)) return "—";
+  if (mp < 0.01) return "<0.01 MP";
+  return `${Number(mp.toFixed(mp < 1 ? 2 : 1))} MP`;
+}
+
+function ResolutionGain({ original, result }) {
+  const ready = validDimensions(original) && validDimensions(result);
+  const widthScale = ready ? result.width / original.width : 0;
+  const heightScale = ready ? result.height / original.height : 0;
+  const matched = ready && Math.abs(widthScale - heightScale) <=
+    Math.max(widthScale, heightScale) * 0.01;
+  const formatScale = value => `${Number(value.toFixed(value < 0.1 ? 3 : 1))}×`;
+  return (
+    <section className={styles.resolution} aria-label="Resolution gain">
+      <h3>Resolution gain <ArrowsOutSimpleIcon size={14} aria-hidden="true" /></h3>
+      <dl className={styles.resolutionStats}>
+        <div>
+          <dt>{matched && widthScale > 1 ? "Larger dimensions" : ready && !matched ? "Dimension scaling" : "Dimension scale"}</dt>
+          <dd>{!ready ? "—" : matched ? formatScale(widthScale) : (
+            <span className={styles.axisScales}><span>W {formatScale(widthScale)}</span><span>H {formatScale(heightScale)}</span></span>
+          )}</dd>
+        </div>
+        <div>
+          <dt>Output resolution</dt>
+          <dd>{megapixels(result)}</dd>
+        </div>
+      </dl>
+      <p>Original: {megapixels(original)}</p>
+    </section>
+  );
 }
 
 function ArtworkDetails({ original, result, output }) {
@@ -34,7 +76,7 @@ function ArtworkDetails({ original, result, output }) {
   );
 }
 
-function ComparisonViewer({ project, ratio, raster, output, onOriginal, onResult }) {
+function ComparisonViewer({ project, ratio, raster, output, onOriginal, onResult, palette, onPalette }) {
   const [split, setSplit] = useState(50);
   const views = [[100, "Original"], [50, "Split"], [0, output]];
 
@@ -44,13 +86,16 @@ function ComparisonViewer({ project, ratio, raster, output, onOriginal, onResult
         <div className={styles.canvas} id="compare-container"
           style={{ "--split": `${split}%`, "--ratio": ratio || 1, visibility: ratio ? "visible" : "hidden" }}>
           {raster ? (
-            <img src={raster} alt="After" className={styles.image} decoding="async"
+            <img src={raster} alt="After" className={styles.image} decoding="async" hidden={Boolean(palette)}
               draggable={false} onError={event => retryThroughProxy(event, () => onResult({ failed: true }))}
               onLoad={event => onResult(imageInfo(event.currentTarget))} />
           ) : (
             <SafeInlineSVG url={project.svg_url ? `/api/proxy?url=${encodeURIComponent(project.svg_url)}` : null}
               className={styles.image} />
           )}
+          {palette?.url && <img src={palette.url} alt="Palette colors" className={styles.image}
+            draggable={false} onError={() => onPalette({ failed: true })}
+            onLoad={event => onPalette({ url: palette.url, image: event.currentTarget })} />}
           <img src={project.original_image_url} alt="Original" decoding="async" draggable={false}
             id="compare-overlay-img" className={`${styles.image} ${styles.original}`}
             onError={event => retryThroughProxy(event, () => onOriginal({ failed: true }))}
@@ -77,15 +122,47 @@ function ComparisonViewer({ project, ratio, raster, output, onOriginal, onResult
   );
 }
 
-export default function CompareModal({ project, onClose, children, checklist, message, downloading, onDownloadPng }) {
+export default function CompareModal({ project, onClose, children, message, downloading, onDownloadPng }) {
   const dialog = useRef(null);
   const [original, setOriginal] = useState(null);
   const [result, setResult] = useState(null);
-  const ratio = original?.width ? original.width / original.height : null;
-  const raster = [project.upscaled_image_url, project.generated_image_url]
-    .find(url => url && url !== "REFUNDED");
+  const sourceRatio = original?.width ? original.width / original.height : null;
+  const ratio = project.trace_type === "mockup" && sourceRatio && validDimensions(result)
+    ? sourceRatio * garmentWidthFactor(sourceRatio, result.width / result.height) : sourceRatio;
+  const raster = savedRaster(project);
+  const canChoosePalette = Boolean(onDownloadPng && raster && project.svg_url);
+  const [usePalette, setUsePalette] = useState(canChoosePalette && /\/palette\/vector_\d+\.svg(?:[?#]|$)/.test(project.svg_url));
+  const [palette, setPalette] = useState(null);
+  const paletteSelected = canChoosePalette && usePalette;
+  const pending = pendingOutputLabel(project);
   const output = project.trace_type === "pattern" ? "Retraced" : !raster ? "Vector"
     : raster === project.upscaled_image_url && raster !== project.generated_image_url ? "HD Upscale" : "Flat Extract";
+  // Decode the saved SVG as an image only when requested. The preview and
+  // the PNG export share this exact source, including transparent regions.
+  useEffect(() => {
+    if (!paletteSelected) return;
+    const controller = new AbortController();
+    let url;
+    async function loadPalette() {
+      try {
+        const response = await fetch(`/api/proxy?url=${encodeURIComponent(project.svg_url)}`, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
+        });
+        if (!response.ok) throw new Error();
+        const svg = await response.blob();
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        setPalette({ url });
+      } catch {
+        if (!controller.signal.aborted) setPalette({ failed: true });
+      }
+    }
+    loadPalette();
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [paletteSelected, project.svg_url]);
   useLayoutEffect(() => {
     const element = dialog.current;
     element.showModal();
@@ -107,13 +184,14 @@ export default function CompareModal({ project, onClose, children, checklist, me
           <h2 id="comparison-title">Compare artwork</h2>
           <p>Drag the divider to compare the original and the result.</p>
         </div>
-        <span className={styles.status}><CheckCircleIcon size={15} /> Output ready</span>
+        <span className={styles.status}><CheckCircleIcon size={15} /> {pending || "Output ready"}</span>
         <button type="button" onClick={onClose} aria-label="Close comparison"><XIcon size={17} /></button>
       </header>
       {original?.failed || result?.failed ? (
         <p className={styles.unavailable} role="alert">Preview unavailable. Close and reopen Compare to retry.</p>
       ) : (
-        <ComparisonViewer project={project} ratio={ratio} raster={raster} output={output}
+        <ComparisonViewer project={project} ratio={ratio} raster={raster} output={paletteSelected ? "Palette" : output}
+          palette={paletteSelected ? palette || {} : null} onPalette={setPalette}
           onOriginal={setOriginal} onResult={setResult} />
       )}
       <aside className={styles.sidebar} aria-label="Export and tools">
@@ -121,17 +199,37 @@ export default function CompareModal({ project, onClose, children, checklist, me
           <h3>Export &amp; tools</h3>
           {children}
           {raster && onDownloadPng && (
-            <button type="button" className={styles.action} disabled={Boolean(downloading)}
-              aria-busy={downloading === "png"} title={`Download the full-size ${output} as PNG`}
-              onClick={event => onDownloadPng(raster, event.currentTarget)}>
-              <DownloadIcon size={16} aria-hidden="true" />
-              {downloading === "png" ? "Preparing PNG…" : "Download as PNG"}
-            </button>
+            <div className={styles.pngExport}>
+              {canChoosePalette && (
+                <select aria-label="PNG color source" disabled={Boolean(downloading)}
+                  title={paletteSelected ? "Current SVG palette" : `${output} · Original colors`}
+                  value={paletteSelected ? "palette" : "raster"}
+                  onChange={event => {
+                    setPalette(null);
+                    setUsePalette(event.target.value === "palette");
+                  }}>
+                  <option value="raster">{output === "HD Upscale" ? "HD" : "Flat"}</option>
+                  <option value="palette">Palette</option>
+                </select>
+              )}
+              <button type="button" className={styles.action}
+                disabled={Boolean(downloading) || (paletteSelected && (!palette?.image || !validDimensions(result)))}
+                aria-busy={downloading === "png"} title={`Download ${paletteSelected ? "the current SVG palette" : output} as PNG`}
+                onClick={event => onDownloadPng(raster, event.currentTarget, paletteSelected
+                  ? { image: palette.image, width: result.width, height: result.height } : null)}>
+                <DownloadIcon size={16} aria-hidden="true" />
+                {downloading === "png" ? "Preparing PNG…" : "Download as PNG"}
+              </button>
+            </div>
           )}
+          {paletteSelected && !palette?.image && (palette?.failed
+            ? <p role="alert" className={styles.feedback}>Palette unavailable. Switch to {output} or reselect Palette to retry.</p>
+            : <p role="status" className={styles.feedback}>Loading palette…</p>)}
           {message && <p className={styles.feedback} role={message.error ? "alert" : "status"}>{message.text}</p>}
         </div>
-        {raster && <ArtworkDetails original={original} result={result} output={output} />}
-        <div className={styles.checks}>{checklist}</div>
+        {raster && <ArtworkDetails original={original} result={paletteSelected && palette?.image && result
+          ? { ...result, url: palette.url } : result} output={paletteSelected && palette?.image ? "Palette PNG" : output} />}
+        <ResolutionGain original={original} result={result} />
         <button type="button" className={styles.action} onClick={onClose}>Done</button>
       </aside>
     </dialog>

@@ -69,7 +69,7 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
     }
   }, []);
 
-  const handleExecuteTrace = useCallback(async (vectorColors = "auto", svgEngine = "standard", resolution = "1K") => {
+  const handleExecuteTrace = useCallback(async (vectorColors = "auto", svgEngine = "standard", resolution = "1K", sideExtension = 0) => {
     if (isRunningRef.current || !project || traceState !== "idle") return;
     const isPrecisionSvg = svgEngine === "precision";
     const { resumeVectorization, resumeUpscale, creditCost } = getTraceResumePlan(project, svgEngine, resolution);
@@ -130,7 +130,8 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
           "Content-Type": "application/json",
           ...(authToken ? { "Authorization": `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ projectId: project.id, step: 1, requestKey, ...(project.trace_type === "mockup" && { resolution }) }),
+        body: JSON.stringify({ projectId: project.id, step: 1, requestKey,
+          ...(project.trace_type === "mockup" && { resolution, sideExtension }) }),
       });
 
       if (!res1.ok) {

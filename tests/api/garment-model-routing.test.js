@@ -102,6 +102,16 @@ describe("garment smart upscale", () => {
 });
 
 describe("workspace model dispatch", () => {
+  it.each([-5, 25, "15", null, 0.2])("rejects invalid side extension %j before charging", async sideExtension => {
+    mocks.from.mockReturnValue(mockQuery({ data: { id: "project-1", user_id: "user-1", trace_type: "mockup" } }));
+    const { POST } = await import("@/app/api/trace/route.js");
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, sideExtension }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ charged: false });
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
   it.each([["1K", 1], ["2K", 2], ["4K", 2]])("charges the server price for %s and refunds the same attempt on failure", async (resolution, price) => {
     vi.stubEnv("NODE_ENV", "production");
     const sourceUrl = "https://storage.example/source.png";
@@ -112,7 +122,7 @@ describe("workspace model dispatch", () => {
       id: "project-1", user_id: "user-1", trace_type: request.traceType, ai_prompt: request.aiPrompt, original_image_url: sourceUrl,
     }, error: null }));
     const { POST } = await import("@/app/api/trace/route.js");
-    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, resolution, chargeAmount: 0, requestKey: "resolution-test-key" }));
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, resolution, sideExtension: 20, chargeAmount: 0, requestKey: "resolution-test-key" }));
     expect(mocks.claim).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ chargeAmount: price }));
     expect(mocks.subscribe).toHaveBeenCalledExactlyOnceWith("google/nano-banana-3/edit", expect.objectContaining({ input: { ...baseline.input, resolution } }));
     expect(mocks.refund).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attemptId: "attempt-1" }));

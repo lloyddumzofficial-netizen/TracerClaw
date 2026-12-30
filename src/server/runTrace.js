@@ -14,6 +14,7 @@ import { upscaleLogoDeterministically } from "@/server/logoProcessing";
 import { prepareFlatTraceOutput } from "@/server/flatTraceOutput";
 import { getFlatExtractMaxBytes } from "@/lib/traceAssetLimits";
 import { GARMENT_CLAWS, vectorInputLimit } from "@/lib/traceResume";
+import { SIDE_EXTENSIONS } from "@/lib/garmentSides";
 import { getRecoverableAttemptOutput } from "@/server/billing/recoverAttemptOutput";
 import { AI_CONTENT_BLOCKED, getTraceProviderFailure } from "@/lib/traceProviderErrors";
 import { getTraceRequestDiagnostics } from "@/server/traceRequestDiagnostics";
@@ -249,8 +250,11 @@ export async function runTrace(request, trustedOwnerId) {
       return NextResponse.json({ error: "Project has no owner. Please re-upload your image." }, { status: 403 });
     }
 
-    const { resolution = "1K" } = body;
+    const { resolution = "1K", sideExtension = 0 } = body;
     if (step === 1 && project.trace_type === "mockup") {
+      if (!SIDE_EXTENSIONS.includes(sideExtension)) {
+        return NextResponse.json({ error: "Choose a valid extension up to 20% per side.", charged: false }, { status: 400 });
+      }
       if (typeof resolution !== "string" || !Object.hasOwn(GARMENT_CLAWS, resolution)) {
         return NextResponse.json({ error: "Choose 1K, 2K or 4K for Garment Extract.", charged: false }, { status: 400 });
       }
@@ -481,7 +485,7 @@ export async function runTrace(request, trustedOwnerId) {
         }
 
         ({ generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(
-          result.data.images[0], metadata, project.trace_type, providerInput.resolution, rawSourceBuffer,
+          result.data.images[0], metadata, project.trace_type, providerInput.resolution, rawSourceBuffer, sideExtension,
         ));
         geminiThinking = `Generated via fal.ai ${flatExtractionModel}`;
 

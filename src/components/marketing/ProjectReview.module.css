@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  margin-inline: auto;
+  margin-inline-start: auto;
   border-radius: 8px;
   background: var(--surface);
   box-shadow: var(--selection-edge);
@@ -16,7 +16,7 @@
   justify-content: center;
   gap: 7px;
   min-width: 0;
-  height: 32px;
+  height: 36px;
   padding: 0 10px;
   border: 0;
   border-radius: inherit;
@@ -59,25 +59,21 @@
 }
 
 @container library-summary (min-width: 650px) {
-  .reminder { width: 100%; background: var(--control); border-radius: 6px; }
-  .reminder .reminderCta { flex: 1; height: 34px; padding: 0 0 0 12px; gap: 9px; }
-  .reminderTitle { display: none; }
-  .reminderHeadline { display: inline; font-weight: 700; }
-  .reminderDrive { margin-left: 4px; padding-left: 12px; gap: 7px; }
-  .reviewLabel { margin-left: auto; padding: 3px 9px; background: var(--divider); }
-  .reminder .reminderClose { width: 34px; }
+  .reminder { width: fit-content; max-width: 100%; }
+  .reminder .reminderCta { padding-inline: 10px 4px; }
 }
-@container library-summary (width < 730px) {
-  .reviewLabel span, .reviewLabel svg { display: none; }
+.reviewLabel span { display: none; }
+@container library-summary (width < 650px) {
+  .reviewLabel svg { display: none; }
 }
-@container library-summary (max-width: 530px) {
+@container library-summary (max-width: 560px) {
   .reminderTime { display: none; }
 }
-@container library-summary (max-width: 430px) {
+@container library-summary (max-width: 455px) {
   .driveFullLabel { display: none; }
   .driveShortLabel { display: inline; }
 }
-@container library-summary (max-width: 320px) {
+@container library-summary (max-width: 370px) {
   .soonLabel { display: none; }
   .reminder .reminderCta { padding: 0 7px; gap: 5px; }
 }

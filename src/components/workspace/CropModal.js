@@ -17,6 +17,8 @@ import viewportStyles from "./CropViewport.module.css";
 import "react-image-crop/dist/ReactCrop.css";
 import { formatUploadLimit, resolveImageUploadLimit, validateImageUploadRequest } from "@/lib/uploadLimits";
 import { safeJson } from "@/lib/safeJson";
+import { isCompleteDesignProject, isGarmentProject } from "@/lib/artworkEdits";
+import { canCompareArtwork } from "./garmentResults";
 import useDialogFocus from "@/hooks/useDialogFocus";
 
 // Opens at 90%, not 50%. The crop modal opens automatically right after upload,
@@ -27,6 +29,21 @@ const MIN_CROP_ZOOM = 0.1;
 const MAX_CROP_ZOOM = 4;
 const CROP_ZOOM_FACTOR = 1.2;
 const CROP_STAGE_PADDING = 24;
+const MAX_CROP_EDGE = 1536;
+
+// Use source pixels for both the quality hint and the JPEG, independent of canvas zoom.
+function measureCrop(crop, image) {
+  if (!image || !crop?.width || !crop.height) return null;
+  const source = convertToPixelCrop(crop, image.width, image.height);
+  const longEdge = Math.max(source.width, source.height);
+  const scale = Math.min(1, MAX_CROP_EDGE / longEdge);
+  return {
+    source,
+    width: Math.max(1, Math.round(source.width * scale)),
+    height: Math.max(1, Math.round(source.height * scale)),
+    reduced: scale < 1,
+  };
+}
 
 
 async function uploadCropThroughServer({ token, blob, fileName }) {
@@ -119,6 +136,7 @@ const CropModal = memo(function CropModal({
   supabase,
   onClose,
   onCropApplied,
+  onVersionCreated,
   onLoginRequired,
   cropRecovery = false,
   localSource,
@@ -127,6 +145,9 @@ const CropModal = memo(function CropModal({
 }) {
   const [cropResetVersion, setCropResetVersion] = useState(0);
   const [completedCrop, setCompletedCrop] = useState(null);
+  const versionDialog = useRef(null);
+  const versionRequest = useRef(null);
+  const protectResults = !localSource && isGarmentProject(project) && canCompareArtwork(project);
   const [cropError, setCropError] = useState("");
   const filePicker = useRef(null);
   const [replacementUrl, setReplacementUrl] = useState(null);
@@ -231,6 +252,7 @@ const CropModal = memo(function CropModal({
       setSpaceHeld(false);
       setCropResetVersion(version => version + 1);
       setCompletedCrop(null);
+      versionRequest.current = null;
       setCropError("");
       setImageSize(null);
       setShowCropGuideIntro(!cropRecovery);
@@ -252,6 +274,7 @@ const CropModal = memo(function CropModal({
 
   const handleCropComplete = useCallback((pixelCrop, percentCrop) => {
     selectionDragging.current = false;
+    versionRequest.current = null;
     setCompletedCrop(percentCrop);
     setCropError("");
   }, []);
@@ -461,54 +484,29 @@ const CropModal = memo(function CropModal({
     if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
   };
 
-  const handleApply = useCallback(async () => {
+  const selection = measureCrop(completedCrop, imageSize);
+  const handleApply = async (choice) => {
     if (isSaving) return;
-
-    if (!completedCrop || !imgRef.current || !completedCrop.width || !completedCrop.height) {
-      if (cropRecovery || !project?.generated_image_url) {
-        setCropError("Please draw a crop area first! You must choose either the front or the back.");
-        return;
-      }
-      onClose();
+    if (!selection || !imgRef.current) {
+      setCropError("Draw a crop area first.");
       return;
     }
+    if (protectResults && !choice) {
+      versionDialog.current.showModal();
+      return;
+    }
+    versionDialog.current?.close();
 
     stopZoom();
     setIsSaving(true);
     setCropError("");
 
-    const canvas = document.createElement("canvas");
-    const image = imgRef.current;
-    const imageRect = image.getBoundingClientRect();
-    const pixelCrop = completedCrop.unit === "%"
-      ? convertToPixelCrop(completedCrop, imageRect.width, imageRect.height)
-      : completedCrop;
-    const scaleX = image.naturalWidth / imageRect.width;
-    const scaleY = image.naturalHeight / imageRect.height;
-
-    const MAX_SIZE = 1536;
-    let targetWidth = pixelCrop.width * scaleX;
-    let targetHeight = pixelCrop.height * scaleY;
-
-    if (targetWidth > MAX_SIZE || targetHeight > MAX_SIZE) {
-      const ratio = Math.min(MAX_SIZE / targetWidth, MAX_SIZE / targetHeight);
-      targetWidth *= ratio;
-      targetHeight *= ratio;
-    }
-
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(
-      image,
-      pixelCrop.x * scaleX,
-      pixelCrop.y * scaleY,
-      pixelCrop.width * scaleX,
-      pixelCrop.height * scaleY,
-      0, 0, targetWidth, targetHeight
-    );
-
     try {
+      const canvas = document.createElement("canvas");
+      const { source, width, height } = selection;
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(imgRef.current, source.x, source.y, source.width, source.height, 0, 0, width, height);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.90));
       const maxUploadBytes = resolveImageUploadLimit();
       if (!blob || blob.size > maxUploadBytes) {
@@ -533,20 +531,43 @@ const CropModal = memo(function CropModal({
         return;
       }
 
-      const croppedImageUrl = await uploadCropToStorage({ token, blob });
-
-      const res = await fetch("/api/crop", {
+      // A retry of the same selection must not create a second project.
+      const createVersion = choice === "copy";
+      if (createVersion && !versionRequest.current) {
+        versionRequest.current = { requestId: crypto.randomUUID(), imageUrl: await uploadCropToStorage({ token, blob }) };
+      }
+      const croppedImageUrl = createVersion ? versionRequest.current.imageUrl : await uploadCropToStorage({ token, blob });
+      const res = await fetch(createVersion ? "/api/upload" : "/api/crop", {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}` // Required: route now verifies auth
         },
-        body: JSON.stringify({ projectId: project.id, croppedImageUrl }),
+        body: JSON.stringify(createVersion ? {
+          imageUrl: croppedImageUrl,
+          traceType: isCompleteDesignProject(project) ? "mockup_preserve" : "mockup_erase",
+          projectName: `${(project.name || "Garment").slice(0, 93)} (copy)`,
+          requestId: versionRequest.current.requestId,
+        } : {
+          projectId: project.id,
+          croppedImageUrl,
+          expected: isGarmentProject(project) ? {
+            original_image_url: project.original_image_url,
+            generated_image_url: project.generated_image_url || null,
+            upscaled_image_url: project.upscaled_image_url || null,
+            svg_url: project.svg_url || null,
+          } : undefined,
+        }),
       });
       const data = await safeJson(res, "Failed to save crop");
       if (!res.ok) throw new Error(data.error);
 
-      onCropApplied?.(croppedImageUrl);
+      if (createVersion) {
+        if (!data.projectId) throw new Error("Could not open the new version. Try saving again.");
+        onVersionCreated(data.projectId);
+      } else {
+        onCropApplied?.(croppedImageUrl);
+      }
       onClose();
     } catch (err) {
       const message = err.message || "Failed to apply crop.";
@@ -555,13 +576,14 @@ const CropModal = memo(function CropModal({
     } finally {
       setIsSaving(false);
     }
-  }, [completedCrop, isSaving, cropRecovery, project, supabase, onClose, onCropApplied, onLoginRequired, stopZoom, localSource, onLocalCrop, garmentSide]);
+  };
 
   if (!show || (!project && !localSource)) return null;
 
-  const cropSizeLabel = completedCrop?.width && completedCrop?.height && imageSize
-    ? `${Math.round((completedCrop.width / 100) * imageSize.width)} x ${Math.round((completedCrop.height / 100) * imageSize.height)} px`
+  const cropSizeLabel = selection
+    ? `${Math.round(selection.source.width)} x ${Math.round(selection.source.height)} px`
     : "No selection";
+  const smallCrop = selection && Math.max(selection.width, selection.height) < 1024;
   const sourceMetaLabel = imageSize ? `${imageSize.width} x ${imageSize.height} px` : "Loading image";
   const isLogoMode = project?.trace_type === 'logo';
   const isPatternMode = project?.trace_type === 'pattern';
@@ -722,6 +744,12 @@ const CropModal = memo(function CropModal({
                 {checkingImage ? "Checking image…" : "Choose another image"}
               </button>
             </div>
+          ) : selection && !isLogoMode && !isPatternMode ? (
+            <div className={viewportStyles.quality} role="status">
+              <strong>Crop input · {selection.width} × {selection.height} px</strong>
+              <span>{smallCrop ? "Below 1K · Fine details may soften. Try a larger source if available."
+                : selection.reduced ? "Resized to fit the 1,536 px input limit." : "Full crop resolution retained."}</span>
+            </div>
           ) : <div className={viewportStyles.shortcuts}>
             <span>Scroll to zoom</span>
             <span><kbd>Space</kbd> + drag to pan</span>
@@ -740,7 +768,7 @@ const CropModal = memo(function CropModal({
             <RotateCcw size={13} />
             Reset
           </button>
-          <button className={viewportStyles.primary} onClick={handleApply} disabled={isSaving || checkingImage}>
+          <button className={viewportStyles.primary} onClick={() => handleApply()} disabled={isSaving || checkingImage}>
             {isSaving ? (
               <>
                 <Loader2 size={14} className="crop-saving-spinner" />
@@ -748,12 +776,23 @@ const CropModal = memo(function CropModal({
               </>
             ) : (
               <>
-                {cropRecovery ? "Save crop" : garmentSide ? `Apply ${garmentSide.toLowerCase()} crop` : localSource ? "Apply Crop" : isPatternMode ? "Apply Crop & Retrace" : "Apply Crop & Extract"}
+                {cropRecovery ? "Save crop" : garmentSide ? `Apply ${garmentSide.toLowerCase()} crop` : isPatternMode ? "Apply Crop & Retrace" : isLogoMode ? "Apply Crop & Extract" : "Apply crop"}
                 <ArrowRight size={14} />
               </>
             )}
           </button>
         </footer>
+        {protectResults && (
+          <dialog ref={versionDialog} className={viewportStyles.versionDialog}
+            aria-labelledby="crop-version-title" aria-describedby="crop-version-description"
+            onKeyDown={event => event.stopPropagation()}>
+            <h3 id="crop-version-title">Keep your current results?</h3>
+            <p id="crop-version-description">Create a separate project with this crop. Replacing the current crop removes access to its saved results. Claws are only used when you run a new trace.</p>
+            <button type="button" onClick={() => handleApply("copy")}>Create new version</button>
+            <button type="button" onClick={() => handleApply("replace")}>Replace current results</button>
+            <button type="button" onClick={() => versionDialog.current.close()}>Cancel</button>
+          </dialog>
+        )}
         {localSource && garmentSide && isSaving && (
         <div className={viewportStyles.cropConfirmation} role="status">
           {showCropCheck

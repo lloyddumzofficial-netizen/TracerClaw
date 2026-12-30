@@ -1,142 +1,118 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleNotchIcon as Loader2, ArrowsOutSimpleIcon as Maximize2, MinusIcon as Minus, PlusIcon as Plus } from "@/components/icons";
-import { normalizeColor } from "./PalettePreviewModal.utils";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowsLeftRightIcon, ArrowsOutSimpleIcon, EyedropperIcon, MinusIcon, PlusIcon, SquaresFourIcon } from "@/components/icons";
+import { clamp, parsePaint } from "./PalettePreviewModal.utils";
+import styles from "./PalettePreviewModal.module.css";
 
-function getRenderedPaintColors(element) {
-  const colors = [];
-  ["fill", "stroke", "stop-color"].forEach((attr) => {
-    const color = normalizeColor(element.getAttribute(attr));
-    if (color) colors.push(color);
-  });
+const FIT = { zoom: 1, x: 0, y: 0 };
 
-  const inlineStyle = element.getAttribute("style") || "";
-  for (const match of inlineStyle.matchAll(/(?:fill|stroke|stop-color)\s*:\s*([^;]+)/gi)) {
-    const color = normalizeColor(match[1]);
-    if (color) colors.push(color);
-  }
-
-  const computed = window.getComputedStyle(element);
-  ["fill", "stroke", "stopColor"].forEach((prop) => {
-    const color = normalizeColor(computed[prop]);
-    if (color) colors.push(color);
-  });
-
-  return [...new Set(colors)];
+function zoomAt(view, factor, x = 0, y = 0) {
+  const zoom = clamp(view.zoom * factor, 0.25, 12);
+  const ratio = zoom / view.zoom;
+  return { zoom, x: x + (view.x - x) * ratio, y: y + (view.y - y) * ratio };
 }
 
-export default function PaletteCanvas({
-  svgUrl,
-  sanitizedSvg,
-  selectedColor,
-  svgDimensions,
-  sizeLabel,
-  viewZoom,
-  viewPan,
-  onZoom,
-  onResetView,
-  onWheel,
-  onPointerDown,
-  onPointerMove,
-  onPointerUp,
-  onClick,
-}) {
-  const canvasRef = useRef(null);
-  const previewRef = useRef(null);
-  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+function paintAt(element, event) {
+  if (!(element instanceof SVGGraphicsElement) || element instanceof SVGSVGElement) return null;
+  const style = getComputedStyle(element);
+  if (element instanceof SVGGeometryElement && style.stroke !== "none" && Number(style.strokeOpacity)) {
+    const matrix = element.getScreenCTM();
+    const point = new DOMPoint(event.clientX, event.clientY);
+    if (matrix && element.isPointInStroke(point.matrixTransform(matrix.inverse()))) return parsePaint(style.stroke)?.color;
+  }
+  return Number(style.fillOpacity) ? parsePaint(style.fill)?.color : null;
+}
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !onWheel) return;
+export default function PaletteCanvas({ art, changes, original, dirty, onOriginal, onCompare, onSelect, spotlight }) {
+  const surface = useRef(null);
+  const stage = useRef(null);
+  const drag = useRef(null);
+  const scheduled = useRef(0);
+  const [view, setView] = useState(FIT);
+  const [checker, setChecker] = useState(false);
+  const { dimensions } = art;
 
-    const handleWheel = (event) => onWheel(event);
-    canvas.addEventListener("wheel", handleWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", handleWheel);
-  }, [onWheel]);
+  useLayoutEffect(() => {
+    // Keep SVG styles separate from the workspace and preserve the original
+    // viewport. The same sanitized nodes stay mounted while paints change.
+    const host = surface.current;
+    const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+    shadow.replaceChildren(art.preview);
+    return () => shadow.replaceChildren();
+  }, [art]);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof ResizeObserver === "undefined") return;
-
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      setCanvasSize({ width, height });
+  useLayoutEffect(() => {
+    // Paint discrete clicks immediately. Coalesce subsequent picker events
+    // in this frame into one final update, including the last drag position.
+    if (!scheduled.current) art.apply(changes);
+    else cancelAnimationFrame(scheduled.current);
+    scheduled.current = requestAnimationFrame(() => {
+      scheduled.current = 0;
+      art.apply(changes);
     });
-    observer.observe(canvas);
-    return () => observer.disconnect();
+  }, [art, changes]);
+  useLayoutEffect(() => () => cancelAnimationFrame(scheduled.current), []);
+
+  useEffect(() => {
+    const canvas = stage.current;
+    function wheel(event) {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      setView(current => zoomAt(current, Math.exp(-event.deltaY * 0.0015),
+        event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2));
+    }
+    canvas.addEventListener("wheel", wheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", wheel);
   }, []);
 
-  const previewSize = useMemo(() => {
-    if (!svgDimensions || !canvasSize.width || !canvasSize.height) return null;
-    const availableWidth = Math.max(120, canvasSize.width - 88);
-    const availableHeight = Math.max(120, canvasSize.height - 88);
-    const scale = Math.min(
-      availableWidth / svgDimensions.width,
-      availableHeight / svgDimensions.height
-    );
-
-    return {
-      width: Math.max(1, Math.round(svgDimensions.width * scale)),
-      height: Math.max(1, Math.round(svgDimensions.height * scale)),
-    };
-  }, [canvasSize, svgDimensions]);
-
-  useEffect(() => {
-    const preview = previewRef.current;
-    if (!preview) return;
-
-    const previous = preview.querySelectorAll(".dc-palette-focus-hit, .dc-palette-focus-muted");
-    previous.forEach((element) => {
-      element.classList.remove("dc-palette-focus-hit", "dc-palette-focus-muted");
-    });
-
-    const normalizedSelected = normalizeColor(selectedColor);
-    if (!normalizedSelected) return;
-
-    preview.querySelectorAll("svg *").forEach((element) => {
-      if (element.tagName?.toLowerCase() === "svg") return;
-      const colors = getRenderedPaintColors(element);
-      if (colors.length === 0) return;
-      element.classList.add(colors.includes(normalizedSelected) ? "dc-palette-focus-hit" : "dc-palette-focus-muted");
-    });
-  }, [sanitizedSvg, selectedColor]);
+  function start(event) {
+    if (!event.isPrimary || event.button !== 0) return;
+    const hit = event.nativeEvent.composedPath()[0];
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, view, hit };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function move(event) {
+    const gesture = drag.current;
+    if (gesture?.id !== event.pointerId) return;
+    const x = event.clientX - gesture.x;
+    const y = event.clientY - gesture.y;
+    if (!gesture.moved && Math.hypot(x, y) < 4) return;
+    gesture.moved = true;
+    setView({ zoom: gesture.view.zoom, x: gesture.view.x + x, y: gesture.view.y + y });
+  }
+  function end(event) {
+    const gesture = drag.current;
+    if (gesture?.id !== event.pointerId) return;
+    drag.current = null;
+    if (!gesture.moved && !original) onSelect(paintAt(gesture.hit, event));
+  }
 
   return (
-    <div className="palette-artboard">
-      <div className="palette-view-controls" aria-label="Palette preview zoom controls">
-        <button onClick={() => onZoom(viewZoom / 1.35)} title="Zoom out"><Minus size={14} /></button>
-        <span>{Math.round(viewZoom * 100)}%</span>
-        <button onClick={() => onZoom(viewZoom * 1.35)} title="Zoom in"><Plus size={14} /></button>
-        <button onClick={onResetView} title="Reset view"><Maximize2 size={14} /></button>
+    <section className={styles.canvas} aria-label="SVG preview">
+      <div className={styles.toolbar}>
+        <button aria-label="Show transparency grid" title="Show transparency grid" aria-pressed={checker}
+          onClick={() => setChecker(!checker)}><SquaresFourIcon size={17} /></button>
+        {dimensions && <span>{Math.round(dimensions.width)} × {Math.round(dimensions.height)} px</span>}
+        {dirty ? <div className={styles.tabs}>
+          <button aria-pressed={original} onClick={() => onOriginal(true)}>Original</button>
+          <button aria-pressed={!original} onClick={() => onOriginal(false)}>Edited</button>
+        </div> : <button onClick={onCompare}><ArrowsLeftRightIcon size={15} /> Compare</button>}
       </div>
-      <div
-        ref={canvasRef}
-        className="palette-canvas"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onClick={onClick}
-      >
-        {svgUrl && (
-          sanitizedSvg
-            ? (
-              <div
-                ref={previewRef}
-                className={`palette-svg-preview${selectedColor ? " is-color-focused" : ""}`}
-                style={{
-                  ...(previewSize ? {
-                    width: `${previewSize.width}px`,
-                    height: `${previewSize.height}px`,
-                  } : null),
-                  transform: `translate3d(${viewPan.x}px, ${viewPan.y}px, 0) scale(${Math.max(0.25, viewZoom)})`,
-                }}
-                dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
-              />
-            )
-            : <div className="palette-loading"><Loader2 size={18} className="animate-spin" /> Loading SVG</div>
-        )}
-        <span>{sizeLabel}</span>
+      <div className={styles.stage} ref={stage}
+        onPointerDown={start} onPointerMove={move} onPointerUp={end}
+        onLostPointerCapture={() => { drag.current = null; }}>
+        <div ref={surface} className={styles.art} data-checker={checker}
+          style={{ "--ratio": dimensions ? dimensions.width / dimensions.height : 1,
+            transform: "translate3d(" + view.x + "px," + view.y + "px,0) scale(" + view.zoom + ")" }} />
       </div>
-    </div>
+      <div className={styles.toolbar}>
+        <span><EyedropperIcon size={15} /> {original ? "Viewing original" : spotlight ? "Locating " + spotlight.toUpperCase() : "Pick a color on the artwork"}</span>
+        <div className={styles.zoom}>
+          <button aria-label="Zoom out" onClick={() => setView(zoomAt(view, 1 / 1.25))}><MinusIcon size={15} /></button>
+          <output>{Math.round(view.zoom * 100)}%</output>
+          <button aria-label="Zoom in" onClick={() => setView(zoomAt(view, 1.25))}><PlusIcon size={15} /></button>
+          <button onClick={() => setView(FIT)}><ArrowsOutSimpleIcon size={15} /> Fit</button>
+        </div>
+      </div>
+    </section>
   );
 }

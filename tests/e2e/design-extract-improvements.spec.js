@@ -396,7 +396,12 @@ test("garment pair opens the shared crop dialog before showing a preview", async
     expect(data.purpose).toBe("standard");
     return route.fulfill({ json: { uploadUrl: `https://pair.test/${data.fileName}`, publicUrl: `https://pair.test/users/improvements-admin/${data.fileName}` } });
   });
-  await page.route("https://pair.test/**", route => route.fulfill({ status: 200 }));
+  let releaseBack;
+  const backUpload = new Promise(resolve => { releaseBack = resolve; });
+  await page.route("https://pair.test/**", async route => {
+    if (route.request().url().endsWith("garment-back.jpg")) await backUpload;
+    await route.fulfill({ status: 200 });
+  });
   let submissions = 0;
   let statusPolls = 0;
   await page.route("**/api/garment-pair**", route => {
@@ -447,6 +452,15 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await expect(setup.getByAltText("Back torso crop", { exact: true })).toBeVisible();
   expect(submissions).toBe(0);
   await generate.click();
+  const transfer = page.getByRole("dialog", { name: "Opening Garment Extract" });
+  try {
+    await expect(transfer.getByRole("status")).toHaveAccessibleName("Uploading both sides");
+    await expect(transfer.locator("svg")).toBeVisible();
+    await expect(transfer).toHaveText("");
+    expect(submissions).toBe(0);
+  } finally {
+    releaseBack();
+  }
   await expect.poll(() => submissions).toBe(1);
   await expect(page.locator(".garment-workspace-ui .garment-canvas-pair")).toBeVisible();
   expect(await page.evaluate(() => new Promise((resolve, reject) => {
@@ -473,10 +487,11 @@ test("garment pair opens the shared crop dialog before showing a preview", async
   await expect(backDownload).toHaveAttribute("href", /[?&]download=garment-back\.png$/);
   await expect(sidebar.getByRole("button", { name: "Front", exact: true })).toBeVisible();
   await expect(sidebar.getByText("Automatically balances detail and performance for the best vector output.")).toBeVisible();
-  await expect(sidebar.getByRole("complementary", { name: "Before tracing" })).toBeVisible();
+  const savedArtwork = sidebar.getByRole("complementary", { name: "Saved artwork" });
+  await expect(savedArtwork).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 780 });
   await expect.poll(async () => {
-    const tracingGuide = await sidebar.getByRole("complementary", { name: "Before tracing" }).boundingBox();
+    const tracingGuide = await savedArtwork.boundingBox();
     const tracingFooter = await page.locator(".studio-statusbar").boundingBox();
     return tracingGuide.y + tracingGuide.height - tracingFooter.y;
   }).toBeLessThanOrEqual(0);
@@ -646,6 +661,7 @@ test("project manager shows a single card for a paired garment", async ({ page }
   await expect(page.getByRole("button", { name: /Paired jersey/ })).toHaveCount(1);
   await expect(page.getByText("1 project", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Hidden (front|back)/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /Workspace menu for/ }).click();
   await page.getByRole("button", { name: /View all projects/i }).click();
   const dialog = page.getByRole("dialog", { name: "All Projects" });
   await expect(dialog.getByRole("button", { name: /Paired jersey/ })).toHaveCount(1);
@@ -752,8 +768,8 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   } finally {
     releaseScripts();
   }
-  const loadingCards = page.locator(".recent-projects > .recent-grid .skeleton-card");
-  const measureThumbnails = () => page.locator(".recent-projects > .recent-grid .recent-thumb").evaluateAll(thumbs => {
+  const loadingCards = page.locator("[data-project-scroll] > .recent-grid .skeleton-card");
+  const measureThumbnails = () => page.locator("[data-project-scroll] > .recent-grid .recent-thumb").evaluateAll(thumbs => {
     const panel = thumbs[0].closest(".recent-projects").getBoundingClientRect();
     return thumbs.map(thumb => {
       const { x, y, width, height } = thumb.getBoundingClientRect();
@@ -771,17 +787,18 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   }
   const projectCard = page.getByRole("button", { name: /Project 0/ });
   await expect(projectCard).toBeVisible();
+  await page.locator("[data-project-scroll]").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   expect(await measureThumbnails()).toEqual(loadingBounds);
   expect(loadingBounds[0].width).toBeGreaterThanOrEqual(220);
-  await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toHaveCSS("height", "42px");
+  await expect(page.getByRole("searchbox", { name: "Search recent projects" })).toHaveCSS("height", "40px");
   await expect(page.locator(".recent-privacy-note")).toContainText("Private projects · Auto-delete after 3 days");
   await expect(page.locator(".recent-privacy-note").getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
-  await expect(page.locator(".recent-projects > .recent-grid")).toHaveCSS("gap", "16px");
+  await expect(page.locator("[data-project-scroll] > .recent-grid")).toHaveCSS("gap", "16px");
   await expect(projectCard.locator(".recent-info")).toHaveCSS("border-top-style", "none");
   const newProject = page.locator(".hero-action-bar").getByRole("button", { name: "New Project", exact: true });
   await expect(newProject).toHaveCSS("background-image", "none");
   await expect(newProject).toHaveCSS("background-color", "rgb(255, 215, 0)");
-  await expect(newProject).toHaveCSS("border-top-left-radius", "999px");
+  await expect(newProject).toHaveCSS("border-top-left-radius", "8px");
   await newProject.click();
   const workspacePicker = page.getByRole("dialog", { name: "Choose a workspace" });
   expect(await workspacePicker.locator("[data-workspace-card]").evaluateAll(cards =>
@@ -820,6 +837,7 @@ test("recent project expiry dates stay aligned during reload and appear in All P
   await expect(projectCard.locator(".recent-tool-label")).toHaveCSS("white-space", "nowrap");
   await expect(page.getByRole("button", { name: /Project 1/ }).locator(".recent-project-expiry")).toHaveAttribute("datetime",
     new Date(Date.parse(projects[1].created_at) + 3 * 86400000).toISOString());
+  await page.getByRole("button", { name: /Workspace menu for/ }).click();
   await page.getByRole("button", { name: "View all projects" }).click();
   await expect(page.getByRole("dialog", { name: "All Projects" }).getByRole("button", { name: /Project 0/ }).locator(".recent-project-expiry"))
     .toHaveAttribute("datetime", projects[0].expires_at);

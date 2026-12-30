@@ -36,8 +36,42 @@ async function openGarment(page) {
   await expect(page.getByRole("button", { name: "Refine design", exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue to crop', exact: true }).click();
   await page.getByRole("button", { name: "Close crop modal" }).click();
-  await page.getByRole("dialog", { name: "Export as PSD" }).getByRole("button", { name: "Got it" }).click();
+  await page.getByRole("dialog", { name: "Extend sides" }).getByRole("button", { name: "Got it" }).click();
 }
+
+test("Extend sides plays after crop on every open and replays on demand", async ({ page }) => {
+  await setupGarment(page);
+  await page.goto("/workspace/progress-test");
+  const guide = page.getByRole("dialog", { name: "Extend sides" });
+  const video = guide.locator("video");
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click();
+  await expect(guide).toBeHidden();
+  await page.getByRole("button", { name: "Close crop modal" }).click();
+  await expect(guide).toBeVisible();
+  await expect(video).toHaveAttribute("src", "/video_marketing/garment-extend-sides.mp4");
+  await expect.poll(() => video.evaluate(v => v.muted && v.loop && v.videoWidth > 0 && v.currentTime > 0)).toBe(true);
+  await expect(page.getByRole("dialog", { name: "Export as PSD" })).toHaveCount(0);
+  await guide.getByRole("button", { name: "Got it" }).click();
+  await expect(page.locator("video[src*='garment-extend-sides']")).toHaveCount(0);
+  await page.getByRole("button", { name: "Crop", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click();
+  await page.getByRole("button", { name: "Close crop modal" }).click();
+  await expect(page.getByRole("button", { name: "Replay Extend sides demo" })).toBeVisible();
+  await expect(guide).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click();
+  await page.getByRole("button", { name: "Close crop modal" }).click();
+  await expect(guide).toBeVisible();
+  await guide.getByRole("button", { name: "Got it" }).click();
+  const replay = page.getByRole("button", { name: "Replay Extend sides demo" });
+  await expect(replay).toBeVisible();
+  await expect(guide).toBeHidden();
+  await replay.click();
+  await expect(video).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeHidden();
+  await expect(replay).toBeFocused();
+});
 
 test("a new HD garment gets its rainbow reveal even when SVG needs a retry", async ({ page }) => {
   await setupGarment(page);
@@ -165,6 +199,9 @@ test("garment progress waits for actual stage results and shows elapsed time", a
     }), { message: `Keep Complete Design controls fit at ${height}px` }).toEqual({ overflow: 0, outside: [] });
   };
   const resolution = page.getByRole("radiogroup", { name: "Resolution" });
+  const sides = page.getByRole("combobox", { name: /Extend sides/ });
+  await expect(sides).toHaveValue("0");
+  await sides.selectOption("15");
   await expect(resolution.getByRole("radio", { name: "1K, 1 Claw" })).toBeChecked();
   await resolution.getByRole("radio", { name: "2K, 2 Claws" }).check();
   await expect(page.getByRole("button", { name: /Run Auto-Trace.*2 Claws/ })).toBeVisible();
@@ -179,7 +216,7 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   await expect(page.getByRole("complementary", { name: "Before printing" })).toHaveCount(0);
   const request = page.waitForRequest("**/api/trace");
   await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
-  expect((await request).postDataJSON()).toMatchObject({ step: 1, resolution: "4K" });
+  expect((await request).postDataJSON()).toMatchObject({ step: 1, resolution: "4K", sideExtension: 15 });
   const trace = page.locator('[data-trace="source"]');
   const active = page.locator('section[aria-label$=" progress"] h2[role="status"]');
   const checks = page.getByRole("group", { name: "Completed steps" });
@@ -206,8 +243,17 @@ test("garment progress waits for actual stage results and shows elapsed time", a
   const moved = await positions();
   for (const [i, point] of start.entries()) expect(moved[i]).not.toBe(point);
   await expect(bar).not.toHaveAttribute("aria-valuenow");
+  // Cursor checks take real time. Measure the jump from a frozen baseline.
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
+  const elapsed = page.getByText(/^\d+:\d{2} elapsed$/);
+  const readSeconds = async () => {
+    const [minutes, seconds] = (await elapsed.innerText()).match(/\d+/g).map(Number);
+    return minutes * 60 + seconds;
+  };
+  const baseline = await readSeconds();
   await page.clock.fastForward(15000);
-  await expect(page.getByText("0:15 elapsed")).toBeVisible();
+  await expect.poll(readSeconds).toBe(baseline + 15);
+  await page.clock.resume();
   await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
   const reduce = page.getByRole("checkbox", { name: /Reduced Motion/ });
   await reduce.check();

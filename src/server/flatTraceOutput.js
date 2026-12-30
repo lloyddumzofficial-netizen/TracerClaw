@@ -3,8 +3,9 @@ import { fetchWithSSRFProtection, getAllowedProviderHosts } from "@/lib/ssrf";
 import { getFlatExtractMaxBytes } from "@/lib/traceAssetLimits";
 import { logger } from "@/lib/logger";
 import { matchGarmentContrast } from "./garmentContrast";
+import { extendGarmentSides } from "./extendGarmentSides";
 
-export async function prepareFlatTraceOutput(image, metadata, traceType, resolution, sourceBuffer) {
+export async function prepareFlatTraceOutput(image, metadata, traceType, resolution, sourceBuffer, sideExtension = 0) {
   const outputUrl = image.url;
   const { response: imgRes, buffer: generatedBuffer } = await fetchWithSSRFProtection(outputUrl, {
     allowedHosts: getAllowedProviderHosts(),
@@ -70,6 +71,15 @@ export async function prepareFlatTraceOutput(image, metadata, traceType, resolut
       // An optional tone adjustment must never invalidate a paid extraction.
       logger.warn("[Trace] Skipped garment contrast matching", { reason: error.name });
     }
+  }
+  // Register and match tone on the true crop first. All following stages read
+  // the same expanded asset, including HD/SVG retries on a reopened project.
+  if (traceType === "mockup" && sideExtension) {
+    generatedImageBuffer = await extendGarmentSides(generatedImageBuffer, sideExtension);
+    if (generatedImageBuffer.length > getFlatExtractMaxBytes(traceType)) {
+      throw new Error("Expanded garment exceeds the processing limit.");
+    }
+    generatedMimeType = "image/png";
   }
   return { generatedImageBuffer, generatedMimeType };
 }

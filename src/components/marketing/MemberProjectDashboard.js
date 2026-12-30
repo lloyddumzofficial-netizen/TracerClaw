@@ -72,6 +72,7 @@ export default function MemberProjectDashboard({
   projectManager,
 }) {
   const [selectedFilter, setFilter] = useState(returnPosition?.filter ?? "");
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const [query, setQuery] = useState(returnPosition?.query ?? "");
   const projectScroll = useRef(null);
   const allProjects = useRef(null);
@@ -167,8 +168,13 @@ export default function MemberProjectDashboard({
     };
   }, [folders, storageKey]);
 
-  function selectFolder(id) {
+  function selectNavigation(id) {
     setFilter(id);
+    setNavigationOpen(false);
+  }
+
+  function selectFolder(id) {
+    selectNavigation(id);
     setQuery("");
   }
 
@@ -285,6 +291,21 @@ export default function MemberProjectDashboard({
     return { folderName: next.find(folder => folder.id === folderId)?.name };
   }
   const searchInput = useRef(null);
+  const shortcutHint = useRef(null);
+  useEffect(() => {
+    if (navigator.platform?.startsWith("Mac")) shortcutHint.current.textContent = "⌘ K";
+    function focusSearch(event) {
+      if (event.defaultPrevented || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      const input = searchInput.current;
+      if (!input || input.disabled || document.querySelector('dialog[open], [aria-modal="true"], :popover-open')) return;
+      if (event.target !== input && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, []);
   const focusProjectSearch = useCallback(() => {
     searchInput.current?.focus({ preventScroll: true });
   }, []);
@@ -368,7 +389,7 @@ export default function MemberProjectDashboard({
         <div className={styles.sidePanel}>
           <div className={styles.workspace}>
             <button className={styles.workspaceTrigger} type="button" popoverTarget="dashboard-workspace"
-              aria-label={`Workspace menu for ${workspaceName}`} onClick={event => positionDashboardMenu(event, 250, 145)}>
+              aria-label={`Workspace menu for ${workspaceName}`} onClick={event => positionDashboardMenu(event, 250, 190)}>
               {user.user_metadata?.avatar_url ? (
                 <Image className={styles.initials} src={user.user_metadata.avatar_url} alt="" width={34} height={34} unoptimized referrerPolicy="no-referrer" />
               ) : <span className={styles.initials} aria-hidden="true">{name === "Your" ? "D" : name[0]?.toUpperCase()}</span>}
@@ -378,12 +399,24 @@ export default function MemberProjectDashboard({
               </span>
               <CaretDownIcon className={styles.workspaceCaret} size={14} weight="light" aria-hidden="true" />
             </button>
+            <button type="button" className={styles.navigationToggle} aria-expanded={navigationOpen}
+              aria-controls="dashboard-navigation" onClick={() => setNavigationOpen(open => !open)}>
+              Menu <CaretDownIcon size={14} aria-hidden="true" />
+            </button>
             <div ref={workspacePopover} id="dashboard-workspace" popover="auto" data-home-native-scroll
               className={`${styles.supportPopover} ${styles.workspacePopover}`} role="group" aria-label="Workspace options">
               <div className={styles.workspaceMenuHeading}>
                 <strong>{workspaceName}</strong>
                 {user.email && <span>{user.email}</span>}
               </div>
+              <button type="button" aria-haspopup="dialog" aria-controls="all-projects-dialog"
+                disabled={!projects.length || filter === "trash"}
+                onClick={() => {
+                  workspacePopover.current.hidePopover();
+                  allProjects.current.open();
+                }}>
+                <FoldersIcon size={18} weight="light" aria-hidden="true" /> View all projects
+              </button>
               <button type="button" onClick={() => { workspacePopover.current.hidePopover(); onTopUp(); }}>
                 <PackageIcon size={18} weight="light" aria-hidden="true" /> Plans &amp; pricing
               </button>
@@ -393,20 +426,15 @@ export default function MemberProjectDashboard({
             </div>
           </div>
 
+          <div id="dashboard-navigation" className={styles.navigationContent} data-expanded={navigationOpen}>
           <div className={styles.navigationGroups}>
             <nav className={styles.navigation} aria-label="Project navigation">
               <p className={styles.navLabel}>Projects</p>
-              <div className={styles.allProjectsRow}>
-                <button type="button" aria-pressed={!filter} onClick={() => setFilter("")}>
-                  <FoldersIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> All projects
-                </button>
-                <button type="button" aria-haspopup="dialog" aria-controls="all-projects-dialog"
-                  aria-label="View all projects" title="Expand project library" disabled={!projects.length || filter === "trash"}
-                  onClick={() => allProjects.current.open()}>
-                  <CornersOutIcon size={14} aria-hidden="true" />
-                </button>
-              </div>
-              <button type="button" aria-pressed={filter === "expiring"} onClick={() => setFilter("expiring")}>
+              <button type="button" aria-pressed={!filter} onClick={() => selectNavigation("")}>
+                <FoldersIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> All projects
+              </button>
+              <button type="button" aria-pressed={filter === "expiring"} onClick={() => selectNavigation("expiring")}
+                title="Projects expiring within 48 hours" aria-description={`${expiringCount} expiring within 48 hours`}>
                 <TimerIcon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> Expiring soon
                 <span className={styles.navCount} aria-hidden="true">{expiringCount}</span>
               </button>
@@ -414,7 +442,7 @@ export default function MemberProjectDashboard({
             <nav className={`${styles.navigation} ${styles.workspaceNavigation}`} aria-label="Project workspaces">
               <p className={styles.navLabel}>Workspaces</p>
               {WORKSPACE_FILTERS.map(({ id, label, icon: Icon }) => (
-                <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                <button key={id} type="button" aria-pressed={filter === id} onClick={() => selectNavigation(id)}>
                   <Icon size={18} weight="light" solarVariant="duotone" aria-hidden="true" /> {label}
                 </button>
               ))}
@@ -472,7 +500,7 @@ export default function MemberProjectDashboard({
             })}
           </nav>
           <nav className={`${styles.navigation} ${styles.trashNav}`} aria-label="Trash navigation">
-            <button type="button" aria-pressed={filter === "trash"} onClick={() => { setFilter("trash"); setQuery(""); }}>
+            <button type="button" aria-pressed={filter === "trash"} onClick={() => selectFolder("trash")}>
               <TrashIcon size={18} weight="light" aria-hidden="true" /> Trash
               {trashCount > 0 && <span className={styles.navCount} aria-hidden="true">{trashCount}</span>}
             </button>
@@ -516,6 +544,7 @@ export default function MemberProjectDashboard({
             disabled={isUploading}
             onStart={category => category === "design_extract" ? onDesignExtract() : onStartFeature(category)}
           />
+          </div>
         </div>
       </aside>
 
@@ -617,9 +646,11 @@ export default function MemberProjectDashboard({
               value={query}
               onChange={event => setQuery(event.target.value)}
               aria-label="Search recent projects"
+              aria-keyshortcuts="Control+k Meta+k"
               placeholder="Search projects"
               disabled={projectManager.isLoadingProjects && projects.length === 0}
             />
+            <kbd ref={shortcutHint} aria-hidden="true">Ctrl K</kbd>
           </div>
         </div>
 

@@ -4,11 +4,10 @@ import { seedDesignPreview } from "@/features/design-extract/projectClient";
 import { StackIcon as Layers3 } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import useDesignExtractAccess from "@/hooks/useDesignExtractAccess";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { toast } from "@/components/ui/Toast";
-import LogoLoader from "@/components/ui/LogoLoader";
-import styles from "./DesignExtractEntry.module.css";
+import ArtworkTransfer from "./ArtworkTransfer";
 export default function DesignExtractEntry({ sourceProjectId, hasResult = true, disabled = false, className = "studio-ghost-btn design-extract-entry", fallback = null, onRequestOpen, badge }) {
   const access = useDesignExtractAccess(true, true);
   const router = useRouter();
@@ -17,12 +16,8 @@ export default function DesignExtractEntry({ sourceProjectId, hasResult = true, 
   const [linked, setLinked] = useState(null);
   const linkedId = linked?.source === sourceProjectId ? linked?.id : null;
   const canLookUp = Boolean(access?.enabled && hasResult && sourceProjectId);
-  const loader = useRef(null);
   const inFlight = useRef(false);
   const navigationTimeout = useRef(null);
-  useLayoutEffect(() => {
-    if (busy && !loader.current?.open) loader.current?.showModal();
-  }, [busy]);
   useEffect(() => () => clearTimeout(navigationTimeout.current), []);
   useEffect(() => {
     if (!canLookUp) return;
@@ -79,13 +74,7 @@ export default function DesignExtractEntry({ sourceProjectId, hasResult = true, 
     else open();
   }}><Layers3 size={16} />{busy ? "Opening design…" : linkedId ? "Already in Design Extract" : sourceProjectId ? access?.refinement ? "Refine design" : "Extract design elements" : "Design Extract"}{!busy && !linkedId && badge}</button>
   {busy && (
-    <dialog ref={loader} className={styles.loader} aria-label="Opening Design Extract" onCancel={event => event.preventDefault()}>
-      <div className={styles.loaderBody} role="status">
-        <div className={styles.loaderMark}><LogoLoader size={76} color="#F4F4F1" decorative animated={false} /></div>
-        <strong>Opening Design Extract</strong>
-        <span>{opening || linkedId ? "Loading your workspace…" : "Preparing your artwork…"}</span>
-        <div className={styles.loaderTrack} aria-hidden="true" />
-      </div>
-    </dialog>
+    <ArtworkTransfer traceType="design_extract"
+      stage={opening || linkedId ? "open" : "prepare"} />
   )}</>;
 }
