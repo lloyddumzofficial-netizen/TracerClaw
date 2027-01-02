@@ -1,6 +1,9 @@
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
 import { garmentWidthFactor } from "@/lib/garmentSides";
+import { paintGarmentMargins } from "@/lib/garmentMargins";
+import { cropBox, stripBox, validAccuracy } from "@/lib/garmentAccuracy";
+import { panelFit, reviewTiles } from "@/lib/garmentReview";
 import { extendGarmentSides } from "@/server/extendGarmentSides";
 import { prepareFlatTraceOutput } from "@/server/flatTraceOutput";
 import { fetchWithSSRFProtection } from "@/lib/ssrf";
@@ -27,6 +30,72 @@ for (let y = 0; y < height; y++) {
   for (let x = 0; x < width; x++) input.set(color(x, y), (y * width + x) * 4);
 }
 const flat = await sharp(input, { raw: { width, height, channels: 4 } }).png().toBuffer();
+
+it("keeps a previously estimated right margin identical when the left width changes", () => {
+  const right = 35;
+  function estimate(left) {
+    const stride = (left + width + right) * 4;
+    const data = Buffer.alloc(height * stride);
+    for (let y = 0; y < height; y++) input.copy(data, y * stride + left * 4, y * width * 4, (y + 1) * width * 4);
+    paintGarmentMargins(data, { width: stride / 4, height, channels: 4 }, [left, right]);
+    return Buffer.concat(Array.from({ length: height }, (_, i) => data.subarray((i + 1) * stride - right * 4, (i + 1) * stride)));
+  }
+  expect(estimate(70).equals(estimate(0))).toBe(true);
+});
+
+it("keeps the full-source position after a second crop and requires enough print on each side", () => {
+  const size = { width: 400, height: 600 };
+  const parent = cropBox({ x: 0, y: 60, width: 320, height: 300 }, size);
+  const rect = cropBox({ x: 20, y: 120, width: 300, height: 360 }, size, parent);
+  expect(rect.x).toBeCloseTo(.04);
+  expect(rect.y).toBeCloseTo(.2);
+  expect(stripBox(rect, 400, 600, 240, 48, false)).toBeNull();
+  expect(stripBox(rect, 400, 600, 240, 48, true).area).toMatchObject({ height: 180, top: 120, width: 59 });
+  expect(validAccuracy({ locks: [rect] })).toBe(true);
+  expect(validAccuracy({ locks: [{ ...rect, width: NaN }] })).toBe(false);
+});
+
+it.each([5, 10, 15, 20])("restores actual printed pixels at %i%% and rejects an unrelated right edge independently", async percent => {
+  const w = 200, h = 180, pad = w * percent / 100;
+  const fullWidth = 280;
+  const bytes = Buffer.alloc(fullWidth * h * 3);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 57 + Math.floor(i / 91)) % 256;
+  const full = sharp(bytes, { raw: { width: fullWidth, height: h, channels: 3 } });
+  const crop = await full.clone().extract({ left: 40, top: 0, width: w, height: h }).png().toBuffer();
+  const rect = { x: 40 / fullWidth, y: 0, width: w / fullWidth, height: 1 };
+  const run = async buffer => sharp(await extendGarmentSides(crop, percent, { reference: { rect, buffer } })).raw().toBuffer();
+  const expected = await full.clone().extract({ left: 40 - pad, top: 0, width: w + 2 * pad, height: h }).raw().toBuffer();
+  expect((await run(await full.clone().png().toBuffer())).equals(expected)).toBe(true);
+  const mismatch = await full.clone().composite([{
+    input: { create: { width: 60, height: h, channels: 3, background: "#FF00BB" } }, left: 220, top: 0,
+  }]).removeAlpha().png().toBuffer();
+  const guarded = await run(mismatch);
+  const estimated = await sharp(await extendGarmentSides(crop, percent)).raw().toBuffer();
+  const stride = (w + 2 * pad) * 3;
+  for (let y = 0; y < h; y++) {
+    const end = (y + 1) * stride;
+    const seam = end - pad * 3;
+    expect(guarded.subarray(y * stride, seam).equals(expected.subarray(y * stride, seam))).toBe(true);
+    expect(guarded.subarray(seam, end).equals(estimated.subarray(seam, end))).toBe(true);
+  }
+});
+
+it("locks selected source pixels before expansion and leaves every other registered pixel alone", async () => {
+  const modified = await sharp(flat).negate({ alpha: false }).png().toBuffer();
+  const locks = [{ x: .2, y: .1, width: .3, height: .2 }, { x: .3, y: .2, width: .1, height: .1 }];
+  async function render(accuracy) {
+    fetchWithSSRFProtection.mockResolvedValueOnce({ response: { ok: true }, buffer: modified });
+    const result = await prepareFlatTraceOutput({ url: "test", content_type: "image/png" },
+      { width, height }, "mockup", "1K", flat, 10, accuracy);
+    return sharp(result.generatedImageBuffer).extract({ left: 35, top: 0, width, height }).raw().toBuffer();
+  }
+  const expected = await render();
+  for (let y = 62; y < 186; y++) {
+    const start = (y * width + 70) * 4;
+    input.copy(expected, start, start, start + 105 * 4);
+  }
+  expect((await render({ locks })).equals(expected)).toBe(true);
+});
 
 it.each([5, 10, 15, 20])("adds %i percent on both sides with no seam or change to the crop", async percent => {
   const png = await extendGarmentSides(flat, percent);
@@ -225,6 +294,48 @@ it.each([5, 10, 15, 20])("continues both wing outlines at %i percent without she
     expect(error).toBeLessThanOrEqual(2);
     expect(lost).toBe(0);
   }
+});
+
+it("protects isolated lettering on a lightly textured background on either side", async () => {
+  const read = await expandPrint(400, 320, (x, y) => {
+    const d = Math.min(x, 399 - x);
+    const ink = y > 100 && y < 180 && d >= 12 && d <= 38;
+    return ink ? [245, 241, 241] : [9 + (d * 17 + y * 7) % 19, 23, 45];
+  });
+  for (let i = 1; i <= 80; i++) {
+    expect(read(-i, 140)[0]).toBeLessThan(30);
+    expect(read(399 + i, 140)[0]).toBeLessThan(30);
+  }
+});
+
+it("keeps a nearby badge out of a vertically shaded background without flattening its texture", async () => {
+  const read = await expandPrint(400, 480, (x, y) => {
+    const d = Math.min(x, 399 - x);
+    if (d > 20 && d < 54 && y > 50 && y < 420) return [252, 15, 20];
+    return [15 + d % 11, 70 + Math.floor(y / 4), 50 + y % 9];
+  });
+  for (const edge of [0, 399]) {
+    const samples = Array.from({ length: 80 }, (_, i) => read(edge + (edge ? 1 : -1) * (i + 1), 200)[0]);
+    expect(Math.max(...samples)).toBeLessThan(30);
+    expect(new Set(samples).size).toBeGreaterThan(5);
+  }
+});
+
+it("rounds up to a real width preset and checks template height independently", () => {
+  expect(panelFit(21, 24, .25, 1, .75, .8)).toMatchObject({ short: 1.75, vertical: 1.25, preset: 10 });
+  expect(panelFit(21, 24, .25, 1.2, .75)).toMatchObject({ short: 0, vertical: null });
+  expect(panelFit(20, 28, 0, 1, .75).preset).toBe(20);
+  expect(panelFit(20, 28, .01, 1, .75).preset).toBeUndefined();
+  expect(panelFit(0, 24, 0, 1, .75)).toBeNull();
+  expect(panelFit(21, 24, -1, 1, .75)).toBeNull();
+});
+
+it("localizes a changed area and keeps the review empty for identical artwork", () => {
+  const original = new Uint8Array(40 * 60 * 4);
+  const changed = original.slice();
+  for (let y = 20; y < 30; y++) changed.fill(255, (y * 40 + 10) * 4, (y * 40 + 20) * 4);
+  expect(reviewTiles(original, changed, 40, 60).regions).toEqual([9]);
+  expect(reviewTiles(original, original, 40, 60).regions).toEqual([]);
 });
 
 it("does not re-encode disabled outputs or extend other tools", async () => {

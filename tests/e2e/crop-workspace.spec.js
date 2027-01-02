@@ -353,7 +353,11 @@ test("applying a crop after zoom exports the selected source pixels with the exi
   const expected = await selectionInSourcePixels(page);
   await page.getByRole("button", { name: "Apply crop", exact: true }).click();
   await expect(page.locator(".crop-workspace-modal")).toHaveCount(0);
-  expect(uploadRequest).toMatchObject({ contentType: "image/jpeg", purpose: "standard" });
+  expect(uploadRequest).toMatchObject({ contentType: "image/png", fileName: expect.stringMatching(/\.png$/), purpose: "standard" });
+  const remembered = await page.evaluate(() => JSON.parse(sessionStorage.getItem("garment:source:crop-test")));
+  expect(remembered.source).toBe("https://crop.test/source.svg");
+  expect(remembered.rect.width * sourceWidth).toBeCloseTo(expected.width, 0);
+  expect(remembered.rect.height * sourceHeight).toBeCloseTo(expected.height, 0);
   expect(savedCrop).toEqual({
     projectId: "crop-test", croppedImageUrl: "https://crop.test/uploads/1796889600001_crop_1796889600000.jpg",
     expected: { original_image_url: "https://crop.test/source.svg", generated_image_url: null, upscaled_image_url: null, svg_url: null },
@@ -365,6 +369,7 @@ test("applying a crop after zoom exports the selected source pixels with the exi
   await expect(page.getByRole("button", { name: /Run Auto-Trace/ })).toBeEnabled();
   await expect(page.locator(".crop-workspace-modal")).toHaveCount(0);
   const metadata = await sharp(uploadedImage).metadata();
+  expect(metadata.format).toBe("png");
   expect(Math.abs(metadata.width - expected.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(metadata.height - expected.height)).toBeLessThanOrEqual(1);
   const { data, info } = await sharp(uploadedImage).raw().toBuffer({ resolveWithObject: true });
@@ -375,6 +380,13 @@ test("applying a crop after zoom exports the selected source pixels with the exi
   expect(topLeft[1]).toBeLessThan(60);
   expect(bottomRight[0]).toBeLessThan(60);
   expect(bottomRight[2]).toBeGreaterThan(180);
+  await page.getByRole("dialog", { name: "Extend sides" }).getByRole("button", { name: "Got it" }).click();
+  await page.getByRole("button", { name: "Crop", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click();
+  await page.getByRole("button", { name: "Use full image" }).click();
+  await expect(page.getByAltText("Crop source")).toHaveAttribute("src", /source\.svg$/);
+  await page.getByRole("button", { name: "Use saved crop" }).click();
+  await expect(page.getByAltText("Crop source")).toHaveAttribute("src", /crop_1796889600000\.jpg$/);
 });
 
 for (const copy of [true, false]) {
@@ -402,7 +414,7 @@ for (const copy of [true, false]) {
     });
     await drawCrop(page);
     const hint = page.getByRole("status").filter({ hasText: "Crop input" });
-    await expect(hint).toContainText("1,536 px input limit");
+    await expect(hint).toContainText("Full crop resolution retained");
     const expected = await hint.locator("strong").innerText();
     const apply = page.getByRole("button", { name: "Apply crop", exact: true });
     const prompt = page.getByRole("dialog", { name: "Keep your current results?" });
@@ -416,7 +428,8 @@ for (const copy of [true, false]) {
     await expect(page.locator(".crop-workspace-modal")).toHaveCount(0);
     const { width, height } = await sharp(uploaded).metadata();
     expect(expected).toContain(`${width} × ${height} px`);
-    expect(width).toBe(1536);
+    expect(width).toBeGreaterThan(1536);
+    expect(width).toBeLessThanOrEqual(4096);
     if (copy) {
       expect(writes).toEqual(["sign", ["/api/upload", {
         imageUrl: url, projectName: "Crop test (copy)", traceType: "mockup_erase", requestId: expect.any(String),

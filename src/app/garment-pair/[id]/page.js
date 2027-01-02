@@ -8,6 +8,7 @@ import { createClient } from "@/utils/supabase/client";
 import StudioShell from "@/components/shared/StudioShell";
 import SplitViewCanvas from "@/components/workspace/SplitViewCanvas";
 import PropertiesPanel from "@/components/workspace/PropertiesPanel";
+import ReviewButton from "@/components/workspace/ReviewButton";
 import ImageToolSettingsToggle from "@/components/image-tools/ImageToolSettingsToggle";
 import Workspace from "../../workspace/[id]/page";
 import { useAppRouter } from "@/hooks/useAppRouter";
@@ -178,7 +179,16 @@ export default function GarmentPairResults() {
       </button>;
     })}
   </div>;
-  const renderPairActions = disabled => <div className={styles.sidebarActions}>{sideControls(disabled)}{download}</div>;
+  const flatFor = side => {
+    const item = sides.find(entry => entry.side === side && entry.status === "completed");
+    return item?.project?.generated_image_url || item?.url;
+  };
+  const front = flatFor("front"), back = flatFor("back");
+  const renderPairActions = disabled => <div className={styles.sidebarActions}>
+    {sideControls(disabled)}{download}
+    {front && back && <ReviewButton pair className={styles.seamButton}
+      disabled={disabled} sourceUrl={front} resultUrl={back}>Check side seams</ReviewButton>}
+  </div>;
 
   if (showCompletedWorkspace) {
     return <Workspace pairedSide={current} renderPairActions={renderPairActions} />;

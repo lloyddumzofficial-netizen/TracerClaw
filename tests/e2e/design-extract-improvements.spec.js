@@ -541,6 +541,30 @@ test("Garment pair keeps the crop and support reference when repeat extraction i
   expect(retryCalls).toBe(0);
 });
 
+test("paired garments can inspect both seams without changing project files", async ({ page }) => {
+  const png = await session(page);
+  const sides = ["front", "back"].map(side => {
+    const url = "https://improvements.test/" + side + ".png";
+    const project = { id: side, trace_type: "mockup", garment_pair_role: side,
+      original_image_url: url, generated_image_url: url };
+    return { side, projectId: side, url, project, status: "completed" };
+  });
+  await page.route("**/api/garment-pair?**", route => route.fulfill({ json: { sides } }));
+  await page.route("**/rest/v1/projects?**", route => route.fulfill({ json: sides[0].project }));
+  await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/png", body: png }));
+  await page.goto("/garment-pair/seams");
+  await page.getByRole("button", { name: "Check side seams" }).click();
+  const review = page.getByRole("dialog", { name: "Check side seams" });
+  await review.getByText("Left to right").click();
+  await expect(review).toContainText("Back right · Front left");
+  await review.getByRole("slider").press("ArrowRight");
+  await expect(review).toContainText("0.5%");
+  await review.getByText("Reset offset").click();
+  await expect(review.getByRole("slider")).toHaveValue("0");
+  await review.getByText("Done").click();
+  await expect(review).toHaveCount(0);
+});
+
 test("paired workspace shows automatic HD and SVG progress without a resume click", async ({ page }) => {
   await session(page);
   const resultUrl = "https://improvements.test/front.png";

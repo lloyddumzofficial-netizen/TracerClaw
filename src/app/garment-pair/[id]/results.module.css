@@ -37,6 +37,8 @@
 .sides button:is([data-status="refunded"], [data-status="refund_pending"]) svg { color: #D98484; }
 .sidebarActions { display: grid; flex-shrink: 0; gap: 6px; padding: 8px 14px; border-bottom: 1px solid #333333; }
 .sidebarActions .sides button { flex: 1; min-width: 0; }
+.seamButton { border: 2px solid #333333; background: #1A1C1E; color: #F4F4F1; border-radius: 7px; min-height: 34px; font: inherit; font-size: 12px; font-weight: 650; }
+.seamButton:hover { border-color: #929591; }
 .failureActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .failureAction {
   display: grid;

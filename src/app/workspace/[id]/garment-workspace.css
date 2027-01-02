@@ -1188,10 +1188,10 @@
 .garment-workspace-ui .studio-topbar .design-extract-entry:hover:not(:disabled) { background: #F4F4F1 !important; color: #111315 !important; opacity: .92; }
 .garment-workspace-ui .studio-topbar .design-extract-entry:disabled { opacity: .6; cursor: wait; }
 
-/* Keep Garment controls independent of the shared Logo and Pattern skins.
+/* Share the inspector and toolbar across Garment and Logo workspaces.
    Layered overrides take priority over older unlayered important rules. */
 @layer garmentControls {
-  .garment-extract {
+  :is(.garment-extract, .logo-workspace) {
     & .studio-topbar { position: relative; padding-inline: 16px !important; }
     & .studio-title-wrap h1 {
       font-size: 14px !important;

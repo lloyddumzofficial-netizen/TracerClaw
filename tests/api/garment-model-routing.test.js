@@ -102,6 +102,18 @@ describe("garment smart upscale", () => {
 });
 
 describe("workspace model dispatch", () => {
+  it.each([
+    { locks: [{ x: .95, y: 0, width: .1, height: .5 }] },
+    { locks: Array(6).fill({ x: 0, y: 0, width: .1, height: .1 }) },
+    { locks: [], reference: { source: "invalid", rect: {} } },
+  ])("rejects invalid accuracy options before a provider request", async accuracy => {
+    mocks.from.mockReturnValue(mockQuery({ data: { id: "project-1", user_id: "user-1", trace_type: "mockup" } }));
+    const { POST } = await import("@/app/api/trace/route.js");
+    const response = await POST(jsonRequest({ projectId: "project-1", step: 1, sideExtension: 10, accuracy }));
+    expect(response.status).toBe(400);
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
   it.each([-5, 25, "15", null, 0.2])("rejects invalid side extension %j before charging", async sideExtension => {
     mocks.from.mockReturnValue(mockQuery({ data: { id: "project-1", user_id: "user-1", trace_type: "mockup" } }));
     const { POST } = await import("@/app/api/trace/route.js");

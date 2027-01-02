@@ -4,6 +4,7 @@ import Image from "next/image";
 import { memo, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { computeNudgePlacement } from "@/lib/anchoredNudge";
+import { readAccuracy } from "@/lib/garmentAccuracy";
 import DesignExtractEntry from "@/components/marketing/DesignExtractEntry";
 import {
   CircleNotchIcon as Loader2,
@@ -12,7 +13,6 @@ import {
   CaretDownIcon as ChevronDown,
   CaretRightIcon,
   ArrowUpRightIcon,
-  CrownSimpleIcon,
   WarningCircleIcon as AlertCircle,
   DownloadIcon as Download,
   CheckIcon,
@@ -32,6 +32,7 @@ import CompareModal from "./CompareModal";
 import { exportGarmentPng } from "./exportGarmentPng";
 import { canCompareArtwork, pendingOutputLabel, savedRaster } from "./garmentResults";
 import PrintReadinessInspector from "./PrintReadinessInspector";
+import ReviewButton from "./ReviewButton";
 import { ArchiveMark, PaletteMark, CompareMark } from "./GarmentActionIcons";
 import { getGoogleDriveConnectUrl, getIntegrationStatus } from "@/lib/integrations/clientApi";
 import { GARMENT_CLAWS, getTraceResumePlan } from "@/lib/traceResume";
@@ -120,10 +121,12 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isLogoWorkspace = project?.trace_type === "logo";
   const garmentPanel = isGarmentProject(project) && !compact;
+  const studioPanel = garmentPanel || (isLogoWorkspace && !compact);
   const completeDesign = isCompleteDesignProject(project);
 
   const settings = tier && tier.projectId === project?.id ? tier : {};
   const { resolution = "1K", sideExtension = 0 } = settings;
+  const locked = garmentPanel ? readAccuracy(project.id, project.original_image_url)?.locks.length : 0;
   const standardPlan = getTraceResumePlan(project, "standard", resolution);
   const precisionPlan = getTraceResumePlan(project, "precision", resolution);
   const retrySvgOnly = standardPlan.resumeVectorization;
@@ -137,6 +140,9 @@ const PropertiesPanel = memo(function PropertiesPanel({
   const isBusy = traceState !== "idle" || isSavingCrop || isEditingArtwork;
   const hasSvg = Boolean(project?.svg_url);          // ← permanent gate: SVG already exists
   const pendingOutput = !isBusy && !readOnly && !outputUnavailable && pendingOutputLabel(project);
+  const hdPngUrl = studioPanel && !readOnly && !outputUnavailable &&
+    project?.upscaled_image_url && project.upscaled_image_url !== "REFUNDED" &&
+    project.upscaled_image_url !== project.generated_image_url ? project.upscaled_image_url : null;
   const canUsePaletteStudio = hasSvg;
   const showResolution = garmentPanel && project?.trace_type === "mockup" && !project.garment_pair_role &&
     !readOnly && !outputUnavailable && !hasSvg && !resumeSavedOutput;
@@ -148,20 +154,20 @@ const PropertiesPanel = memo(function PropertiesPanel({
       : ["Keep the full repeat inside the crop.", "Line up the crop with the pattern edges."]
     : isLogoWorkspace
     ? showPrintingGuide
-      ? ["Check small lettering and fine lines at print size.", "Verify the logo’s proportions before exporting."]
-      : ["Keep the full logo inside the crop.", "Leave a small margin around the outer edges."]
+      ? ["Check lettering and thin strokes.", "Verify the logo’s proportions."]
+      : ["Keep the full logo inside the crop.", "Leave a small margin around the logo."]
     : showPrintingGuide
       ? ["Check details at print size.", "Check fit on your panel template."]
       : showResolution && sideExtension
       ? ["Keep logos inside the crop.", "Check extended edges before printing."]
-      : ["Keep the full design inside the crop.", completeDesign || garmentPanel ? "Leave room around fine details." : "Leave room around small text and thin lines."];
+      : ["Keep the full design inside the crop.", completeDesign || studioPanel ? "Leave room around fine details." : "Leave room around small text and thin lines."];
   const showPsdExport = Boolean(onDownloadPsd || outputUnavailable);
-  const brandedActions = isPatternWorkspace || showPsdExport;
+  const brandedActions = isPatternWorkspace || isLogoWorkspace || showPsdExport;
 
   const cropWarningCopy = isPatternWorkspace
     ? "Crop to the exact artwork boundary before retracing."
     : isLogoWorkspace
-    ? "Crop tightly around the mark and remove empty background."
+    ? "Exclude unrelated marks and text."
     : compact || project?.garment_pair_role
       ? null
       : showResolution && sideExtension
@@ -323,7 +329,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
         )}
       </h3>
       <ul role="list">
-        {garmentPanel && !showPrintingGuide && cropWarningCopy && (
+        {studioPanel && !showPrintingGuide && cropWarningCopy && (
           <li><AlertCircle size={13} color="var(--dc-warning, #D98484)" aria-hidden="true" /><span>{cropWarningCopy}</span></li>
         )}
         {checklistItems.map(item => (
@@ -343,7 +349,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
         title={!project?.generated_image_url || project.generated_image_url === "REFUNDED" ? "Available after flat extraction finishes" : !artworkEditingEnabled ? "Artwork editing is not enabled for this account yet" : isBusy ? "Wait for processing to finish" : "Select areas and edit your extracted artwork"}>
         <span className={`pp-edit-artwork-label ${aiOutlineStyles.label}`}><ImagePlus size={16} /> Edit artwork</span>
       </button>}
-      {!comparing && garmentPanel && <h3 className={panelStyles.exportHeading}>Export &amp; tools</h3>}
+      {!comparing && studioPanel && <h3 className={panelStyles.exportHeading}>Export &amp; tools</h3>}
       {/* Export as SVG */}
       <button className={comparing ? panelStyles.exportFormat : `pp-svg-btn${brandedActions ? ` ${panelStyles.exportFormat}` : ""}`}
         onClick={event => handleDownloadClick("svg", onDownloadSvg, event.currentTarget)}
@@ -370,7 +376,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
       </div>
 
       <div className={comparing ? panelStyles.comparisonRows : panelStyles.exportGrid}>
-        {!comparing && pendingOutput && (
+        {!comparing && pendingOutput && !hdPngUrl && (
           <button className="pp-sec" type="button" disabled={Boolean(downloading)}
             onClick={event => handleDownloadClick("png", () => exportGarmentPng(savedRaster(project), project), event.currentTarget)}>
             <ImagePlus size={15} aria-hidden="true" />
@@ -385,7 +391,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           {downloading === "all" ? <span className="pp-spin"><Loader2 size={15} /></span>
             : comparing || brandedActions ? <ArchiveMark /> : <FileZipIcon solarVariant="duotone" size={15} aria-hidden="true" />}
           <span>Download ZIP</span>
-          {(garmentPanel || comparing) && <Download className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+          {(studioPanel || comparing) && <Download className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
         </button>
         <button className={comparing ? undefined : "pp-sec"}
           aria-label={outputUnavailable ? "Save to Drive" : driveButtonLabel}
@@ -396,7 +402,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
             ? <span className="pp-spin"><Loader2 size={15} /></span>
             : <GoogleDriveMark className="pp-google-drive-icon" size={17} />}
           <span>{outputUnavailable ? "Save to Drive" : driveButtonText}</span>
-          {(garmentPanel || comparing) && <ArrowUpRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+          {(studioPanel || comparing) && <ArrowUpRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
         </button>
         {(comparing || !pendingOutput) && <button className={comparing ? undefined : "pp-sec"}
           // Anchor target for the "Palette Studio ready" nudge, which measures
@@ -410,7 +416,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           title={canUsePaletteStudio ? "Open Palette Studio" : "Generate SVG first"}>
           {brandedActions ? <PaletteMark /> : <Palette solarVariant="duotone" size={15} aria-hidden="true" />}
           <span>{comparing ? "Palette Studio" : "Palette preview"}</span>
-          {(garmentPanel || comparing) && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+          {(studioPanel || comparing) && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
         </button>}
         {!comparing && <button className="pp-sec"
           aria-label="Before / After Compare"
@@ -418,14 +424,14 @@ const PropertiesPanel = memo(function PropertiesPanel({
           disabled={outputUnavailable || isBusy || !canCompareArtwork(project)}>
           {brandedActions ? <CompareMark /> : <SplitSquareHorizontal solarVariant="duotone" size={15} aria-hidden="true" />}
           <span>Compare results</span>
-          {garmentPanel && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
+          {studioPanel && <CaretRightIcon className={panelStyles.rowEnd} size={15} aria-hidden="true" />}
         </button>}
       </div>
     </>
   );
 
   return (
-    <aside className={`${panelStyles.panel} workspace-properties-panel${completeDesign ? " has-artwork-editor" : ""}${compact ? ` ${panelStyles.compact}` : ""}${garmentPanel ? ` ${panelStyles.garment}` : ""}`} style={{
+    <aside className={`${panelStyles.panel} workspace-properties-panel${completeDesign ? " has-artwork-editor" : ""}${compact ? ` ${panelStyles.compact}` : ""}${studioPanel ? ` ${panelStyles.garment}` : ""}`} style={{
       width: "280px",
       background: "#161616",
       borderLeft: "1px solid #222",
@@ -595,7 +601,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           <span style={{
             fontSize: "11px", fontWeight: "600",
             color: "#fff", letterSpacing: "1px", textTransform: "uppercase",
-          }}>{isPatternWorkspace ? "AI Retrace Settings" : "AI Trace Settings"}</span>
+          }}>{isPatternWorkspace ? "AI Retrace Settings" : isLogoWorkspace ? "Logo Trace Settings" : "AI Trace Settings"}</span>
         </div>
         <button ref={closeButtonRef} type="button" style={{ background: "none", border: "none", cursor: "var(--dc-cursor-pointer, pointer)", padding: "5px", display: "flex", minWidth: 28, minHeight: 28 }}
           onClick={onClose} aria-label="Close panel" aria-expanded="true">
@@ -645,10 +651,14 @@ const PropertiesPanel = memo(function PropertiesPanel({
             </div>
           </div>}
           {showResolution && <div>
-            <label className={`pp-lbl ${panelStyles.resolutionLabel}`} htmlFor="trace-side-extension">
-              Extend sides
-              <span className={panelStyles.baseCost}>Per side</span>
-            </label>
+            <div className={`pp-lbl ${panelStyles.resolutionLabel}`}>
+              <label htmlFor="trace-side-extension">Extend sides</label>
+              <ReviewButton className={panelStyles.fitButton} disabled={isBusy}
+                projectId={project.id} sourceUrl={project.original_image_url} initial={sideExtension}
+                onApply={percent => setTier({ projectId: project.id, resolution, sideExtension: percent })}>
+                Pattern fit{locked ? " · " + locked + " locked" : ""} <ArrowUpRightIcon size={11} aria-hidden="true" />
+              </ReviewButton>
+            </div>
             <div className="pp-sel-wrap">
               <span className="pp-sel-ico"><SplitSquareHorizontal size={14} aria-hidden="true" /></span>
               <select id="trace-side-extension" className="pp-sel" value={sideExtension} disabled={isBusy}
@@ -662,7 +672,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
             </div>
           </div>}
         </div>
-        {!showResolution && <p className="pp-desc">{garmentPanel ? "Auto balances fine details and file size." : "Automatically balances detail and performance for the best vector output."}</p>}
+        {!showResolution && <p className="pp-desc">{studioPanel ? "Auto balances fine details and file size." : "Automatically balances detail and performance for the best vector output."}</p>}
       </div>
 
       {/* ── SVG MODE ─────────────────────────────────────── */}
@@ -681,7 +691,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
                 Standard SVG
               </div>
               <div className="pp-plan-meta">
-                {resumeSavedOutput ? (garmentPanel ? "Resume · No extra Claws" : "No extra Claws • Resume saved output") : garmentPanel ? `${standardCreditCost} Claw${standardCreditCost > 1 ? "s" : ""} · Palette Studio` : "1 Claw • Includes Palette Studio"}
+                {resumeSavedOutput ? (studioPanel ? "Resume · No extra Claws" : "No extra Claws • Resume saved output") : studioPanel ? `${standardCreditCost} Claw${standardCreditCost > 1 ? "s" : ""} · Palette Studio` : "1 Claw • Includes Palette Studio"}
               </div>
             </div>
             <div className="pp-plan-cost" style={{
@@ -694,6 +704,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
 
           {/* Precision */}
           <button type="button" className={`pp-card${svgEngine === "precision" ? " on" : ""}`}
+            title={hdPngUrl ? "Use Precision for fine lettering and curves." : undefined}
             aria-pressed={svgEngine === "precision"} onClick={() => setSvgEngine("precision")} disabled={outputUnavailable}>
             <div className="pp-plan-icon" style={{ color: svgEngine === "precision" ? "#FFD700" : "#a1a1aa", flexShrink: 0, display: "flex" }}>
               <Sparkles size={24} aria-hidden="true" />
@@ -703,7 +714,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
                 Precision SVG
               </div>
               <div className="pp-plan-meta">
-                {precisionCreditCost} Claw{precisionCreditCost > 1 ? "s" : ""}{garmentPanel ? " · Cleaner paths" : " • Cleaner paths + smoother Palette Studio"}
+                {precisionCreditCost} Claw{precisionCreditCost > 1 ? "s" : ""}{studioPanel ? " · Cleaner paths" : " • Cleaner paths + smoother Palette Studio"}
               </div>
             </div>
             <div className="pp-plan-cost" style={{
@@ -715,32 +726,40 @@ const PropertiesPanel = memo(function PropertiesPanel({
           </button>
         </div>
 
-        <p className="pp-desc">
+        {!hdPngUrl && <p className="pp-desc">
           {isPatternWorkspace
             ? "Precision is best for detailed patterns, small lettering, and tightly registered shapes."
             : isLogoWorkspace
-            ? "Precision is best for logos with small text, circles, and tight curves."
-            : garmentPanel ? "Use Precision for fine lettering and curves."
+            ? "Use Precision for small text and curves."
+            : studioPanel ? "Use Precision for fine lettering and curves."
             : "Precision is best for logos, marks, and clean artwork that needs tighter SVG paths."}
-        </p>
+        </p>}
       </div>
 
       {/* ── ACTIONS ──────────────────────────────────────── */}
       <div className="pp-section pp-actions-section" style={{ padding: "0 14px 8px", flexShrink: 0 }}>
-        {!garmentPanel && <span className="pp-lbl">Actions</span>}
+        {!studioPanel && <span className="pp-lbl">Actions</span>}
+
+        {hdPngUrl && (
+          <button type="button" className={`pp-trace-btn ${panelStyles.hdPngButton}`}
+            disabled={isBusy || Boolean(downloading)}
+            aria-busy={downloading === "png"}
+            title="Download the saved HD Upscale at its full resolution"
+            onClick={event => handleDownloadClick("png", () => exportGarmentPng(hdPngUrl, project), event.currentTarget)}>
+            <Download size={16} aria-hidden="true" />
+            {downloading === "png" ? "Preparing PNG…" : "Export HD PNG"}
+          </button>
+        )}
 
         {/* ── RUN AUTO-TRACE — always visible ── */}
-        {outputUnavailable ? (
+        {isLogoWorkspace && hasSvg && !outputUnavailable ? null : outputUnavailable ? (
           <button className="pp-trace-btn" type="button" disabled>
             <StackIcon solarVariant="duotone" size={15} aria-hidden="true" /> Extract design elements
           </button>
         ) : hasSvg && !isBusy && onDownloadPsd && project.generated_image_url && project.generated_image_url !== "REFUNDED" ? (
           <DesignExtractEntry sourceProjectId={project.id}
-            className={`pp-trace-btn ${panelStyles.extractHandoff}`}
-            badge={garmentPanel ? <span className={panelStyles.handoffBadge} aria-hidden="true">
-              <span title="Advanced feature · Included"><CrownSimpleIcon size={12} /></span>
-              <span className="ui-new-badge">New</span>
-            </span> : <span className="ui-new-badge ui-new-badge-overlay" aria-hidden="true">New</span>}
+            className={studioPanel ? "pp-trace-btn" : `pp-trace-btn ${panelStyles.extractHandoff}`}
+            badge={!studioPanel && <span className="ui-new-badge ui-new-badge-overlay" aria-hidden="true">New</span>}
             fallback={<button type="button" className="pp-trace-btn" disabled><CheckCircle2 size={15} />{traceButtonLabel}</button>}
             onRequestOpen={(anchor, confirm) => setActionMessage({ anchor, confirm })}
           />
@@ -770,7 +789,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
           Requires {creditCost} Claw{creditCost === 1 ? "" : "s"}. Your balance: {userCredits} Claw{userCredits === 1 ? "" : "s"}.
         </p>}
 
-        {!garmentPanel && cropWarningCopy && <div className="pp-warn" style={{ marginBottom: "6px" }}>
+        {!studioPanel && cropWarningCopy && <div className="pp-warn" style={{ marginBottom: "6px" }}>
           <AlertCircle size={14} color="#A3A3A3" style={{ flexShrink: 0, marginTop: "1px" }} /><span>{cropWarningCopy}</span>
         </div>}
 
@@ -809,7 +828,7 @@ const PropertiesPanel = memo(function PropertiesPanel({
 
         <div className={panelStyles.printChecklistSlot}>
           {printChecklist}
-          {!garmentPanel && !showPrintingGuide && <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>}
+          {!studioPanel && !showPrintingGuide && <p className={panelStyles.printNote}>Confirm the final dimensions with your print shop.</p>}
         </div>
       </div>
 

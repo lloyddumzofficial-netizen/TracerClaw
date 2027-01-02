@@ -51,7 +51,7 @@
 
 .artworkActions svg { flex-shrink: 0; }
 .artworkActions :global([data-ai-outline]) { grid-column: 1 / -1; }
-.artworkActions .exportFormat:only-child { grid-column: 1 / -1; }
+.artworkActions .exportFormat:only-of-type { grid-column: 1 / -1; }
 .panel.panel.panel.panel .artworkActions .exportFormat {
   flex-direction: column;
   gap: 4px;
@@ -181,6 +181,20 @@
   white-space: nowrap;
 }
 .extendGuide:hover { text-decoration: underline; }
+.fitButton {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  align-self: flex-start;
+  color: #929591;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  padding: 3px 0;
+}
+.fitButton:hover { color: #F4F4F1; text-decoration: underline; }
 .extendGuide:focus-visible { outline: 2px solid #929591; outline-offset: 2px; }
 
 .printChecklist ul {
@@ -599,20 +613,10 @@
   overflow: hidden;
 }
 .garment .rowEnd { margin-inline-start: auto; color: #929591; }
+.garment :global(.pp-actions-section):has(.hdPngButton) { justify-content: flex-start; }
 .garment .printChecklistSlot { padding: var(--section-pad) var(--panel-inset); }
 .garment .printChecklist { padding: 9px 10px; }
 .garment .printNote { font-size: 10.5px; }
-.handoffBadge { display: inline-flex; align-items: center; gap: 4px; }
-.handoffBadge > span:first-child {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  color: #FFD700;
-  background: #111315;
-}
-.handoffBadge :global(.ui-new-badge) { border-radius: 3px; font-size: 9px; padding: 3px 4px; }
 
 /* Layered important declarations take precedence over the legacy unlayered workspace skins. */
 @layer garmentInspector {
@@ -700,6 +704,14 @@
   .garment :global(.pp-card.on .pp-plan-icon) { color: #F4F4F1 !important; }
   .garment :global(.pp-card.on .pp-plan-cost) { color: #0B0B0B !important; }
   .garment :global(.pp-trace-btn) { font-size: 12px !important; padding-inline: 6px !important; gap: 6px !important; line-height: 1.3 !important; }
+  .garment :global(.pp-actions-section):has(.hdPngButton) > :global(.pp-trace-btn:has(> svg)) {
+    display: flex !important;
+    justify-content: center !important;
+    column-gap: 7px !important;
+  }
+  .garment :global(.pp-actions-section):has(.hdPngButton) > :global(.pp-trace-btn > svg) {
+    margin: 0 !important;
+  }
   .garment .exportGrid {
     flex-grow: 1 !important;
     grid-auto-rows: minmax(min-content, 1fr);
@@ -774,6 +786,13 @@
 }
 @container (705px <= height <= 770px) {
   .panel.garment :global(.pp-section .pp-desc) { display: block !important; }
+}
+/* Keep both primary actions together on shorter inspectors. */
+@container (631px <= height <= 770px) {
+  .garment :global(.pp-scroll-region):has(.hdPngButton) { --section-pad: 4px; }
+}
+@container (586px <= height <= 630px) {
+  .garment :global(.pp-scroll-region):has(.hdPngButton) { --section-pad: 2px; }
 }
 
 /* Reserve room for the third extraction control only on new garment projects. */

@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef } from "react";
 import { analytics } from "@/lib/analytics";
+import { readAccuracy } from "@/lib/garmentAccuracy";
 import { safeJson } from "@/lib/safeJson";
 import { clearGenerationRequestKey, getOrCreateGenerationRequestKey } from "@/lib/generationRequestKey";
 import { getTraceResumePlan } from "@/lib/traceResume";
@@ -131,7 +132,8 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
           ...(authToken ? { "Authorization": `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({ projectId: project.id, step: 1, requestKey,
-          ...(project.trace_type === "mockup" && { resolution, sideExtension }) }),
+          ...(project.trace_type === "mockup" && { resolution, sideExtension,
+            accuracy: readAccuracy(project.id, project.original_image_url) }) }),
       });
 
       if (!res1.ok) {
@@ -183,7 +185,7 @@ export function useTraceExecution({ project, setProject, userCredits, setUserCre
       }
       clearGenerationRequestKey("trace", project.id);
 
-      setProject(prev => ({ ...prev, generated_image_url: savedExtractUrl }));
+      setProject(prev => ({ ...prev, generated_image_url: savedExtractUrl, sourceSides: data1.sourceSides }));
       hasSavedExtract = true;
       logToConsole("[Success] Image Extracted by DesaynVision™!", "success");
       } else {

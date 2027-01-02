@@ -193,7 +193,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
         setProject(normalizedProject);
         // Crop uploads retain their timestamped filename in the persisted source URL.
         const savedCrop = isGarmentProject(normalizedProject) &&
-          /(?:^|[/_-])crop_\d+\.jpe?g$/i.test(normalizedProject.original_image_url?.split(/[?#]/, 1)[0] || "");
+          /(?:^|[/_-])crop_\d+\.(?:jpe?g|png|webp)$/i.test(normalizedProject.original_image_url?.split(/[?#]/, 1)[0] || "");
         setShowCropModal(!savedCrop && !normalizedProject.generated_image_url && !canCompareArtwork(normalizedProject) && !projData.garment_pair_role);
 
         if (session?.user) {
@@ -387,7 +387,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
     setComparison("closed");
     const result = await handleExecuteTrace(vectorColors, svgEngine, resolution, sideExtension);
     if (result?.success) {
-      setComparison(isGarmentProject(project) ? "waiting" : "open");
+      setComparison(isGarmentProject(project) || project.trace_type === "logo" ? "waiting" : "open");
       // Hold the Palette Studio nudge until the comparison is dismissed, so the
       // two don't fight for attention on top of each other.
       setPaletteNudgeQueued(true);
@@ -506,8 +506,9 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
     !showPalettePreview && !showCropModal && !showArtworkEditor && !showShortcuts;
   const settingsRetracted = displayedTraceState !== "idle";
   const garmentWorkspace = isGarmentProject(project);
+  const logoWorkspace = project?.trace_type === "logo";
   const workspaceTitle = pairedSide ? "Garment Extract · Front + Back"
-    : garmentWorkspace ? getWorkspaceLabel(project.trace_type) : getWorkspaceTitle(project?.trace_type);
+    : garmentWorkspace || logoWorkspace ? getWorkspaceLabel(project.trace_type) : getWorkspaceTitle(project?.trace_type);
   const workspaceCommandBar = project ? (
     <WorkspaceCommandBar
       activeTool={activeTool}
@@ -529,7 +530,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
   return (
     <>
       <StudioShell
-        className={`garment-workspace-ui${garmentWorkspace ? " garment-extract" : ""}${pairedSide ? " garment-pair-workspace" : ""}`}
+        className={`garment-workspace-ui${garmentWorkspace ? " garment-extract" : logoWorkspace ? " logo-workspace" : ""}${pairedSide ? " garment-pair-workspace" : ""}`}
         title={workspaceTitle}
         credits={userCredits}
         onHome={() => router.push("/")}
@@ -728,7 +729,7 @@ export default function Workspace({ pairedSide, renderPairActions } = {}) {
       <ShortcutsModal
         show={showShortcuts}
         reduceTraceMotion={reduceTraceMotion}
-        onTraceMotionChange={garmentWorkspace ? updateTraceMotion : undefined}
+        onTraceMotionChange={garmentWorkspace || logoWorkspace ? updateTraceMotion : undefined}
         onClose={() => setShowShortcuts(false)}
       />
 

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckCircleIcon, XIcon, CaretLeftIcon, CaretRightIcon, DownloadIcon, ArrowsOutSimpleIcon } from "@/components/icons";
 import SafeInlineSVG from "@/components/shared/SafeInlineSVG";
 import { CompareMark } from "./GarmentActionIcons";
+import ReviewButton from "./ReviewButton";
 import { pendingOutputLabel, savedRaster } from "./garmentResults";
 import { garmentWidthFactor } from "@/lib/garmentSides";
 import styles from "./CompareModal.module.css";
@@ -109,14 +110,22 @@ function ComparisonViewer({ project, ratio, raster, output, onOriginal, onResult
           </div>
         </div>
       </div>
-      <div className={styles.controls} role="group" aria-label="Comparison view">
-        {views.map(([position, label]) => (
-          <button key={position} type="button" onClick={() => setSplit(position)}
-            aria-pressed={position === 50 ? split > 0 && split < 100 : split === position}
-            title={position === 50 ? "Reset split to center" : undefined}>
-            {label}
-          </button>
-        ))}
+      <div className={styles.viewActions}>
+        <div className={styles.controls} role="group" aria-label="Comparison view">
+          {views.map(([position, label]) => (
+            <button key={position} type="button" onClick={() => setSplit(position)}
+              aria-pressed={position === 50 ? split > 0 && split < 100 : split === position}
+              title={position === 50 ? "Reset split to center" : undefined}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {project.trace_type === "mockup" && raster &&
+          <ReviewButton className={styles.reviewButton} sourceUrl={project.original_image_url} projectId={project.id} palette={!!palette}
+            sourceSides={project.sourceSides}
+            disabled={Boolean(palette && !palette.image)} resultUrl={palette?.url || raster}>
+            Check artwork <ArrowsOutSimpleIcon size={13} aria-hidden="true" />
+          </ReviewButton>}
       </div>
     </section>
   );
@@ -171,7 +180,6 @@ export default function CompareModal({ project, onClose, children, message, down
 
   return (
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="comparison-title"
-      data-portrait={ratio && ratio < .8 ? "true" : undefined}
       onKeyDown={event => event.stopPropagation()}
       onCancel={event => {
         if (event.target !== event.currentTarget) return;
@@ -193,6 +201,14 @@ export default function CompareModal({ project, onClose, children, message, down
         <ComparisonViewer project={project} ratio={ratio} raster={raster} output={paletteSelected ? "Palette" : output}
           palette={paletteSelected ? palette || {} : null} onPalette={setPalette}
           onOriginal={setOriginal} onResult={setResult} />
+      )}
+      {(message || (paletteSelected && !palette?.image)) && (
+        <div className={styles.notices}>
+          {paletteSelected && !palette?.image && (palette?.failed
+            ? <p role="alert" className={styles.feedback}>Palette unavailable. Switch to {output} or reselect Palette to retry.</p>
+            : <p role="status" className={styles.feedback}>Loading palette…</p>)}
+          {message && <p className={styles.feedback} role={message.error ? "alert" : "status"}>{message.text}</p>}
+        </div>
       )}
       <aside className={styles.sidebar} aria-label="Export and tools">
         <div className={styles.tools}>
@@ -222,10 +238,6 @@ export default function CompareModal({ project, onClose, children, message, down
               </button>
             </div>
           )}
-          {paletteSelected && !palette?.image && (palette?.failed
-            ? <p role="alert" className={styles.feedback}>Palette unavailable. Switch to {output} or reselect Palette to retry.</p>
-            : <p role="status" className={styles.feedback}>Loading palette…</p>)}
-          {message && <p className={styles.feedback} role={message.error ? "alert" : "status"}>{message.text}</p>}
         </div>
         {raster && <ArtworkDetails original={original} result={paletteSelected && palette?.image && result
           ? { ...result, url: palette.url } : result} output={paletteSelected && palette?.image ? "Palette PNG" : output} />}

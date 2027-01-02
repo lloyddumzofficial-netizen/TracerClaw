@@ -4,7 +4,7 @@ import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 const source = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><path fill="#404a52" d="M0 0h600v800H0z"/><path fill="#ddd" d="M0 500L600 200v160L0 660z"/><circle fill="#FFD700" cx="180" cy="160" r="85"/><circle fill="#FFD700" cx="410" cy="640" r="85"/></svg>';
 
-async function setupGarment(page) {
+async function setupGarment(page, traceType = "mockup") {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
@@ -24,7 +24,7 @@ async function setupGarment(page) {
   await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
   await page.route("**/api/design-extract?scope=access", route => route.fulfill({ json: { enabled: true, refinement: true } }));
   await page.route("**/rest/v1/**", route => route.fulfill({ json: route.request().url().includes("/projects")
-    ? { id: "progress-test", name: "Progress test", trace_type: "mockup", original_image_url: "https://progress.test/crop_source.svg", generated_image_url: null }
+    ? { id: "progress-test", name: "Progress test", trace_type: traceType, original_image_url: "https://progress.test/crop_source.svg", generated_image_url: null }
     : { credits: 10 } }));
   await page.route("**/api/proxy?*", route => route.fulfill({ contentType: "image/svg+xml", body: source }));
   await page.route("**/progress.test/**", route => route.fulfill({ contentType: "image/svg+xml", body: source }));
@@ -38,6 +38,86 @@ async function openGarment(page) {
   await page.getByRole("button", { name: "Close crop modal" }).click();
   await page.getByRole("dialog", { name: "Extend sides" }).getByRole("button", { name: "Got it" }).click();
 }
+
+test("Pattern fit previews a panel locally and only applies the chosen margin", async ({ page }) => {
+  await setupGarment(page);
+  await openGarment(page);
+  const trigger = page.getByRole("button", { name: "Pattern fit" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Pattern fit" });
+  await dialog.getByLabel("Crop width").fill("21");
+  await dialog.getByLabel("Panel width").fill("24");
+  await dialog.getByLabel("Bleed per edge").fill(".25");
+  await expect(dialog).toContainText("Short by 1.75 in");
+  await dialog.getByText("Use 10% per side").click();
+  await expect(dialog).toContainText("Width covered");
+  await dialog.locator("input[type=file]").setInputFiles({
+    name: "panel.svg", mimeType: "image/svg+xml",
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="300"><path d="M40 0h160l40 100v200H0V100Z"/></svg>'),
+  });
+  await expect(dialog.getByText("Remove silhouette")).toBeVisible();
+  await expect(dialog).toContainText("at top and bottom");
+  await dialog.getByLabel("Units").selectOption("cm");
+  await expect(dialog.getByLabel("Panel width")).toHaveValue("60.96");
+  await dialog.getByText("Set 10% per side").click();
+  const sides = page.getByRole("combobox", { name: /Extend sides/ });
+  await expect(sides).toHaveValue("10");
+  await trigger.click();
+  await dialog.getByRole("button", { name: "20%", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(sides).toHaveValue("10");
+});
+
+test("locked detail boxes follow this crop through resolution changes and reach only the extraction request", async ({ page }) => {
+  await setupGarment(page);
+  await page.route("**/api/trace", route => route.fulfill({ status: 400, json: { charged: false, error: "Test stop" } }));
+  await openGarment(page);
+  await page.getByRole("button", { name: "Pattern fit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pattern fit" });
+  await dialog.getByRole("button", { name: "15%", exact: true }).click();
+  await dialog.getByRole("button", { name: "Lock details" }).click();
+  const canvas = dialog.getByRole("img", { name: "Select details to preserve" });
+  const box = await canvas.boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await page.mouse.move(cx - 50, cy - 50);
+  await page.mouse.down();
+  await page.mouse.move(cx + 50, cy + 50);
+  await page.mouse.up();
+  await expect(dialog).toContainText("1 of 5 areas locked");
+  await dialog.getByText("Add area").click();
+  await dialog.getByText("Undo last area").click();
+  await dialog.getByText("Set 15% per side").click();
+  await page.getByRole("radio", { name: "2K, 2 Claws" }).check();
+  const request = page.waitForRequest("**/api/trace");
+  await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
+  const body = (await request).postDataJSON();
+  expect(body).toMatchObject({ step: 1, sideExtension: 15, resolution: "2K" });
+  expect(body.accuracy.locks).toHaveLength(1);
+  const selection = body.accuracy.locks[0];
+  expect(selection.x + selection.width / 2).toBeCloseTo(.5);
+  expect(selection.y + selection.height / 2).toBeCloseTo(.5);
+  expect(body.accuracy.reference).toBeUndefined();
+});
+
+test("source edges can be limited to the actual extra print on the narrower side", async ({ page }) => {
+  await setupGarment(page);
+  await openGarment(page);
+  const reference = { source: "https://progress.test/original.svg", rect: { x: .08, y: 0, width: .8, height: 1 } };
+  await page.evaluate(value => sessionStorage.setItem("garment:source:progress-test", JSON.stringify({
+    ...value, crop: "https://progress.test/crop_source.svg",
+  })), reference);
+  await page.route("**/api/trace", route => route.fulfill({ status: 400, json: { charged: false, error: "Test stop" } }));
+  await page.getByRole("button", { name: "Pattern fit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pattern fit" });
+  await dialog.getByRole("button", { name: "20%", exact: true }).click();
+  await dialog.getByLabel("Use source edges").check();
+  await expect(dialog).toContainText("Left 10% · Right 15%");
+  await dialog.getByText("Limit to available print").click();
+  await dialog.getByText("Set 10% per side").click();
+  const request = page.waitForRequest("**/api/trace");
+  await page.getByRole("button", { name: /Run Auto-Trace/ }).click();
+  expect((await request).postDataJSON()).toMatchObject({ step: 1, sideExtension: 10, accuracy: { locks: [], reference } });
+});
 
 test("Extend sides plays after crop on every open and replays on demand", async ({ page }) => {
   await setupGarment(page);
@@ -158,6 +238,63 @@ for (const reduced of [false, true]) {
     await expect(modal).toHaveCount(0);
   });
 }
+
+test("Logo Workspace keeps its logo tools and a continuous scanner through SVG completion", async ({ page }) => {
+  await setupGarment(page, "logo");
+  const stages = [1, 2, 3].map(() => Promise.withResolvers());
+  await page.route("**/api/trace", async route => {
+    const step = route.request().postDataJSON().step;
+    await stages[step - 1].promise;
+    await route.fulfill({ json: { persisted: true, fileUrl: `https://progress.test/step-${step}.svg`, mimeType: "image/png" } });
+  });
+  await page.route("**/api/trace-step3", async route => {
+    await stages[2].promise;
+    await route.fulfill({ json: { svg_url: "https://progress.test/final.svg" } });
+  });
+  await page.goto("/workspace/progress-test");
+  await page.getByRole("button", { name: "Continue to crop", exact: true }).click();
+  await page.getByRole("button", { name: "Close crop modal" }).click();
+  await expect(page.getByRole("heading", { name: "Logo Workspace" })).toBeVisible();
+  const dock = page.locator(".workspace-properties-panel .pp-scroll-region");
+  await expect(page.getByText("Logo Trace Settings")).toBeVisible();
+  await expect(dock.getByText("Export & tools")).toBeVisible();
+  await expect(dock.getByText("Extend sides")).toHaveCount(0);
+  const checkFit = async () => {
+    for (const height of [900, 768, 720, 600]) {
+      await page.setViewportSize({ width: 1366, height });
+      await expect.poll(() => dock.evaluate(el => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight)),
+        { message: `Logo tools fit at ${height}px` }).toBeLessThanOrEqual(1);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  };
+  await checkFit();
+  await dock.getByRole("button", { name: /Run Auto-Trace/ }).click();
+  const scanner = page.locator('[data-trace="source"]');
+  const checks = page.getByRole("group", { name: "Completed steps" });
+  await expect(page.getByRole("region", { name: "Logo Trace progress" })).toBeVisible();
+  await expect(scanner.locator("[data-pen][transform]")).toHaveCount(3);
+  await expect(page.locator("[data-trace-glow]")).toBeVisible();
+  await expect(page.locator('[class*="artworkSweep"]')).toHaveCSS("animation-name", /traceWipe/);
+  await expect(checks).toBeEmpty();
+  stages[0].resolve();
+  await expect(checks).toHaveText("Logo traced");
+  stages[1].resolve();
+  await expect(checks).toHaveText("Logo tracedUpscaled");
+  await expect(scanner.locator("[data-line][d]")).toHaveCount(3);
+  stages[2].resolve();
+  await expect(scanner).toHaveCount(0);
+  const modal = page.getByRole("dialog", { name: "Compare artwork" });
+  const glow = page.locator('.workspace-output-raster canvas[class*="layerGlow"]');
+  await expect(glow).toBeVisible();
+  await expect(modal).toHaveCount(0);
+  await expect(modal).toBeVisible();
+  await expect(glow).toHaveCount(0);
+  await modal.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "3. VECTOR SVG" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dock.getByRole("button", { name: "Export as SVG" })).toBeEnabled();
+  await expect(dock.getByRole("button", { name: "Export HD PNG" })).toBeEnabled();
+  await checkFit();
+});
 
 test("garment progress waits for actual stage results and shows elapsed time", async ({ page }) => {
   await setupGarment(page);

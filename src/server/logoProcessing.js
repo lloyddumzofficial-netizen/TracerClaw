@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { logoFillReference } from "./restoreFlatLogo";
 
 const LOGO_TARGET_EDGE = 6000;
 const LOGO_TARGET_PIXELS = 20e6;
@@ -24,7 +25,7 @@ export function calculateLogoUpscaleDimensions(width, height) {
 export async function prepareLogoSource(sourceBuffer) {
   const { data, info } = await sharp(sourceBuffer, { failOn: "none" })
     .rotate()
-    .png({ compressionLevel: 6, effort: 3 })
+    .png({ compressionLevel: 6 })
     .toBuffer({ resolveWithObject: true });
 
   return {
@@ -35,36 +36,38 @@ export async function prepareLogoSource(sourceBuffer) {
   };
 }
 
-export async function upscaleLogoDeterministically(sourceBuffer) {
+export async function upscaleLogoDeterministically(sourceBuffer, { pattern = false } = {}) {
   const metadata = await sharp(sourceBuffer, { failOn: "none" }).metadata();
   const target = calculateLogoUpscaleDimensions(metadata.width, metadata.height);
 
-  // Logo sources are commonly small JPEGs or screenshots. A plain Lanczos
-  // resize only magnifies their blur and block noise. Remove isolated source
-  // compression specks *before* enlargement, then restore edge acutance with
-  // a controlled unsharp mask. This is deterministic image restoration: it
-  // cannot redraw letters, mascots, colors, or composition.
-  const cleanedSource = target.scale > 1
+  // A 3×3 median removes one-pixel strokes and closes small letter counters.
+  // Preserve the existing texture cleanup only for the Pattern workspace.
+  const cleanedSource = pattern && target.scale > 1
     ? await sharp(sourceBuffer, { failOn: "none" })
       .median(3)
       .png({ compressionLevel: 3, effort: 1 })
       .toBuffer()
     : sourceBuffer;
 
-  const { data, info } = await sharp(cleanedSource, { failOn: "none" })
+  const resized = sharp(cleanedSource, { failOn: "none" })
     .resize(target.width, target.height, {
       fit: "fill",
       kernel: sharp.kernel.lanczos3,
-    })
-    .sharpen({
+    });
+  // Sharpening a crisp stroke against white can turn its center almost black.
+  // Keep the sharpening pass for soft artwork and the existing pattern flow.
+  if (pattern || !(await logoFillReference(sourceBuffer))) {
+    resized.sharpen({
       sigma: 1.15,
       m1: 1.15,
       m2: 2,
       x1: 2,
       y2: 10,
       y3: 20,
-    })
-    .png({ compressionLevel: 6, effort: 3 })
+    });
+  }
+  const { data, info } = await resized
+    .png(pattern ? { compressionLevel: 6, effort: 3 } : { compressionLevel: 6 })
     .toBuffer({ resolveWithObject: true });
 
   return {

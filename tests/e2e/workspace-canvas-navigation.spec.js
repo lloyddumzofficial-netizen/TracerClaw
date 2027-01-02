@@ -715,7 +715,8 @@ test("zoomed portrait artwork pans without resizing either canvas pane", async (
     }).toBeLessThanOrEqual(1);
   }
   const extract = page.getByRole("button", { name: "Extract design elements", exact: true });
-  await expect(extract.getByText("New", { exact: true })).toBeVisible();
+  await expect(extract).toHaveText("Extract design elements");
+  await expect(extract.locator("svg")).toHaveCount(1);
   await extract.click();
   const confirmation = page.getByRole("dialog", { name: "Open Design Extract?" });
   await expect(confirmation).toBeVisible();
@@ -816,7 +817,10 @@ test("stage switch keeps the shared animation visible until the preview is decod
 });
 
 test("Compare keeps the artwork fitted and shares export, Drive, resolution gain and Palette Studio tools", async ({ page }) => {
+  test.setTimeout(90_000);
   await mockExportSession(page);
+  await page.route("**/api/design-extract?scope=access", route => route.fulfill({ json: { enabled: true } }));
+  await page.route("**/api/design-extract?scope=garment&*", route => route.fulfill({ json: { projectId: null } }));
   const hd = await sharp({ create: { width: 1200, height: 2400, channels: 4, background: "#12345688" } }).png().toBuffer();
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 0 });
@@ -842,6 +846,50 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   const modal = page.getByRole("dialog", { name: "Compare artwork" });
   await expect(open).toBeEnabled();
   await expect(modal).toHaveCount(0);
+  const dock = page.locator(".workspace-properties-panel .pp-scroll-region");
+  const hdExport = dock.getByRole("button", { name: "Export HD PNG" });
+  const extract = dock.getByRole("button", { name: "Extract design elements" });
+  await expect(extract).toBeEnabled();
+  for (const button of [hdExport, extract]) {
+    await expect(button).toHaveCSS("background-color", "rgb(244, 244, 241)");
+  }
+  for (const height of [1080, 1000, 900, 850, 820, 800, 786, 760, 720, 680, 661, 600]) {
+    await page.setViewportSize({ width: 1440, height });
+    await expect(hdExport).toBeInViewport({ ratio: 1 });
+    const [top, bottom] = await Promise.all([hdExport.boundingBox(), extract.boundingBox()]);
+    expect(bottom).toMatchObject({ x: top.x, width: top.width, height: top.height });
+    const [downloadIcon, layersIcon] = await Promise.all([hdExport, extract].map(button =>
+      button.locator(":scope > svg").boundingBox()
+    ));
+    expect(layersIcon).toMatchObject({ width: downloadIcon.width, height: downloadIcon.height });
+    for (const button of [hdExport, extract]) {
+      const layout = await button.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents([...el.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()));
+        const label = range.getBoundingClientRect();
+        const icon = el.querySelector("svg").getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return {
+          iconGap: label.left - icon.right,
+          offset: Math.abs((icon.left + label.right - box.left - box.right) / 2),
+        };
+      });
+      expect(layout.offset).toBeLessThan(1);
+      expect(layout.iconGap).toBeCloseTo(7, 0);
+    }
+    const gap = bottom.y - top.y - top.height;
+    expect(gap).toBeGreaterThanOrEqual(4);
+    expect(gap).toBeLessThanOrEqual(8);
+    await expect(dock.getByRole("complementary", { name: "Before printing" })).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => dock.evaluate(el => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight)), {
+      message: `HD export and all settings fit at ${height}px`,
+    }).toBeLessThanOrEqual(1);
+  }
+  const hdDownload = page.waitForEvent("download");
+  await hdExport.click();
+  const hdFile = await hdDownload;
+  expect(hdFile.suggestedFilename()).toBe("DesaynClaw_Comparison_Upscaled.png");
+  expect((await readFile(await hdFile.path())).equals(hd)).toBe(true);
   await open.click();
   const slider = modal.getByRole("slider");
   await expect(slider).toBeVisible();
@@ -850,6 +898,14 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   const gain = modal.getByRole("region", { name: "Resolution gain" });
   await expect(gain.locator("dd")).toHaveText(["2×", "2.9 MP"]);
   await expect(gain).toContainText("Original: 0.72 MP");
+  await modal.getByRole("button", { name: "Check artwork" }).click();
+  const check = page.getByRole("dialog", { name: "Pattern fit" });
+  await check.getByText("Review changes").click();
+  await check.getByRole("button", { name: /Zoom 3/ }).first().click();
+  await expect(check.getByRole("button", { name: /Zoom 3/ }).first()).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(check).toHaveCount(0);
+  await expect(slider).toBeVisible();
   await expect(modal.getByRole("complementary", { name: "Before printing" })).toHaveCount(0);
   await expect(modal.getByRole("button", { name: "Inspect print readiness" })).toHaveCount(0);
   for (const [width, height] of [[1440, 900], [1366, 840], [1280, 786], [1024, 580], [1024, 600], [1280, 661], [1280, 720]]) {
@@ -877,6 +933,40 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   };
   expect((await savePng()).equals(hd)).toBe(true);
   const colors = modal.getByRole("combobox", { name: "PNG color source" });
+  const sidebar = modal.getByRole("complementary", { name: "Export and tools" });
+  async function layout() {
+    return modal.evaluate(el => {
+      const box = node => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x, y, width, height];
+      };
+      const sidebar = el.querySelector("aside");
+      return [box(el), box(sidebar), ...Array.from(sidebar.children, box),
+        ...Array.from(sidebar.querySelectorAll("button,select"), box)];
+    });
+  }
+  for (const [width, height] of [[1440, 900], [1366, 840], [1024, 580]]) {
+    await page.setViewportSize({ width, height });
+    const baseline = await layout();
+    let releasePalette;
+    const pendingPalette = new Promise(resolve => { releasePalette = resolve; });
+    await page.route("**/api/proxy?*output.svg", async route => {
+      await pendingPalette;
+      await route.fulfill({ contentType: "image/svg+xml", body: portraitSvg });
+    }, { times: 1 });
+    await colors.selectOption("palette");
+    try {
+      await expect(modal.getByRole("status")).toContainText("Loading palette");
+      expect(await layout()).toEqual(baseline);
+    } finally {
+      releasePalette();
+    }
+    await expect(details).toContainText("Palette PNG");
+    expect(await layout()).toEqual(baseline);
+    expect(await sidebar.evaluate(el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+    await colors.selectOption("raster");
+    expect(await layout()).toEqual(baseline);
+  }
   await colors.selectOption("palette");
   await expect(modal.getByRole("img", { name: "Palette colors" })).toBeVisible();
   await expect(details).toContainText("Palette PNG");
@@ -889,11 +979,14 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   const pixel = await png.extract({ left: 15, top: 15, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
   expect([...pixel]).toEqual([181, 0, 24]);
   await colors.selectOption("raster");
+  const errorBaseline = await layout();
   await page.route("**/api/proxy?*output.svg", route => route.fulfill({ status: 503, body: "" }), { times: 1 });
   await colors.selectOption("palette");
   await expect(modal.getByRole("alert")).toContainText("Palette unavailable");
   await expect(pngButton).toBeDisabled();
+  expect(await layout()).toEqual(errorBaseline);
   await colors.selectOption("raster");
+  expect(await layout()).toEqual(errorBaseline);
   await expect(pngButton).toBeEnabled();
   const jpeg = await sharp(hd).jpeg().toBuffer();
   await page.route("**/api/proxy?*hd.png", route => route.fulfill({ contentType: "image/jpeg", body: jpeg }));
@@ -902,6 +995,7 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   await pngButton.click();
   await expect(modal.getByRole("alert")).toContainText("Could not download the artwork");
   await expect(pngButton).toBeEnabled();
+  expect(await layout()).toEqual(errorBaseline);
   await modal.getByRole("button", { name: "Split" }).click();
   await expect(slider).toHaveValue("50");
   await slider.press("Home");
@@ -915,6 +1009,7 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   await expect(modal.getByRole("alert")).toContainText("ZIP unavailable");
   await modal.getByRole("button", { name: "Save to Google Drive" }).click();
   await expect(modal.getByRole("button", { name: "Open Drive folder" })).toBeEnabled();
+  const expectedSize = await modal.evaluate(el => [el.offsetWidth, el.offsetHeight]);
   await modal.getByRole("button", { name: "Done" }).click();
   await expect(open).toBeFocused();
   await page.getByRole("button", { name: "Close panel", exact: true }).click();
@@ -935,10 +1030,12 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   await open.click();
   try {
     await expect(gain.locator("dd")).toHaveText(["—", "—"]);
+    expect(await modal.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual(expectedSize);
   } finally {
     releaseRaster();
   }
   await expect(gain.locator("dd")).toHaveText([/W 3×\s*H 2×/, "4.3 MP"]);
+  expect(await modal.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual(expectedSize);
   await page.route("**/rest/v1/projects*", route => route.fulfill({ json: {
     id: "compare-export", name: "Comparison", trace_type: "mockup",
     original_image_url: "https://assets.test/crop.svg", upscaled_image_url: "https://assets.test/hd.png",
@@ -950,6 +1047,24 @@ test("Compare keeps the artwork fitted and shares export, Drive, resolution gain
   await open.click();
   await expect(colors).toHaveValue("palette");
   await expect(details).toContainText("Palette PNG");
+  expect(await modal.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual(expectedSize);
+
+  // A tiny landscape crop with a much larger saved HD file uses the same
+  // dialog dimensions as the earlier portrait project.
+  const large = await sharp({ create: { width: 5548, height: 4923, channels: 3, background: "#204080" } }).png().toBuffer();
+  const small = await sharp({ create: { width: 271, height: 240, channels: 3, background: "#204080" } }).png().toBuffer();
+  await page.route("https://assets.test/crop.svg", route => route.fulfill({ contentType: "image/png", body: small }));
+  await page.route("https://assets.test/hd.png", route => route.fulfill({ contentType: "image/png", body: large }));
+  await page.reload();
+  await page.getByRole("dialog", { name: "Extend sides" }).getByRole("button", { name: "Got it" }).click();
+  await open.click();
+  await expect(gain.locator("dd").last()).toHaveText("27.3 MP");
+  expect(await modal.evaluate(el => [el.offsetWidth, el.offsetHeight])).toEqual(expectedSize);
+  expect(await sidebar.evaluate(el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await modal.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await modal.getByRole("button", { name: "Done" }).scrollIntoViewIfNeeded();
+  await expect(modal.getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
 });
 
 test("an extended garment stays registered with its crop when reopened, inspected and downloaded", async ({ page }) => {
@@ -990,6 +1105,30 @@ test("an extended garment stays registered with its crop when reopened, inspecte
   await expect(modal).toContainText("780 × 1200 px");
   const bounds = await modal.getByRole("slider").boundingBox();
   expect(bounds.width / bounds.height).toBeCloseTo(.65);
+  await modal.getByRole("button", { name: "Check artwork" }).click();
+  const review = page.getByRole("dialog", { name: "Pattern fit" });
+  await review.getByLabel("Crop width").fill("20");
+  await review.getByLabel("Panel width").fill("26");
+  await expect(review).toContainText("26 in wide · 15% per side");
+  await review.getByRole("button", { name: "Middle" }).click();
+  await expect(review.getByRole("img", { name: "Left edge · Right edge" })).toBeVisible();
+  await review.getByText("Edit sides", { exact: true }).click();
+  async function editedPng() {
+    const file = page.waitForEvent("download");
+    await review.getByText("Download edited PNG").click();
+    return sharp(await (await file).path());
+  }
+  await review.getByRole("button", { name: "Left", exact: true }).click();
+  await review.getByRole("button", { name: "10%", exact: true }).click();
+  const left = await editedPng();
+  expect(await left.metadata()).toMatchObject({ width: 750, height: 1200 });
+  const kept = await left.extract({ left: 60, top: 0, width: 690, height: 1200 }).ensureAlpha().raw().toBuffer();
+  const original = await sharp(wide).extract({ left: 90, top: 0, width: 690, height: 1200 }).ensureAlpha().raw().toBuffer();
+  expect(kept.equals(original)).toBe(true);
+  await review.getByText("Restore center only").click();
+  const restored = await (await editedPng()).ensureAlpha().raw().toBuffer();
+  expect(restored.equals(await sharp(crop).ensureAlpha().raw().toBuffer())).toBe(true);
+  await review.getByText("Done").click();
   const download = page.waitForEvent("download");
   await modal.getByRole("button", { name: "Download as PNG" }).click();
   expect((await readFile(await (await download).path())).equals(wide)).toBe(true);
@@ -1037,7 +1176,7 @@ for (const hd of [true, false]) {
       await expect(lenses.last()).toBeHidden();
     }
     const ready = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download as PNG" }).click();
+    await page.getByRole("button", { name: hd ? "Export HD PNG" : "Download as PNG" }).click();
     const file = await ready;
     expect(file.suggestedFilename()).toBe(`DesaynClaw_Partial_${hd ? "Upscaled" : "Flat"}.png`);
     expect((await readFile(await file.path())).equals(artwork)).toBe(true);

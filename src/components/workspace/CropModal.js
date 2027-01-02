@@ -8,6 +8,7 @@ import {
   ArrowCounterClockwiseIcon as RotateCcw, XIcon as X, XCircleIcon as XCircle,
 } from "@/components/icons";
 import { flushSync } from "react-dom";
+import { cropBox, savedCrop } from "@/lib/garmentAccuracy";
 import { convertToPixelCrop } from "react-image-crop";
 import CropSelectionCanvas from "./CropSelectionCanvas";
 import LogoCropGuide from "./LogoCropGuide";
@@ -29,20 +30,50 @@ const MIN_CROP_ZOOM = 0.1;
 const MAX_CROP_ZOOM = 4;
 const CROP_ZOOM_FACTOR = 1.2;
 const CROP_STAGE_PADDING = 24;
-const MAX_CROP_EDGE = 1536;
+// Paired uploads have a separate server limit. Single garments are cropped
+// before the user chooses 1K/2K/4K, so retain enough detail for any tier.
+const GARMENT_CROP_EDGE = 4096;
+const DEFAULT_CROP_EDGE = 1536;
 
-// Use source pixels for both the quality hint and the JPEG, independent of canvas zoom.
-function measureCrop(crop, image) {
+function measureCrop(crop, image, maxEdge) {
   if (!image || !crop?.width || !crop.height) return null;
   const source = convertToPixelCrop(crop, image.width, image.height);
   const longEdge = Math.max(source.width, source.height);
-  const scale = Math.min(1, MAX_CROP_EDGE / longEdge);
+  const scale = Math.min(1, maxEdge / longEdge);
   return {
     source,
     width: Math.max(1, Math.round(source.width * scale)),
     height: Math.max(1, Math.round(source.height * scale)),
     reduced: scale < 1,
   };
+}
+
+async function encodeCrop(canvas, garment, limit) {
+  const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+  try {
+    if (!garment) return await encode("image/jpeg", 0.90);
+    // Prefer lossless edges. For photos, preserve alpha with WebP rather than
+    // flattening transparent regions or silently reducing the dimensions.
+    const png = await encode("image/png");
+    if (png && png.size <= limit) return png;
+    for (const quality of [0.96, 0.88]) {
+      const webp = await encode("image/webp", quality);
+      if (webp && webp.size <= limit) return webp;
+    }
+    return null;
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+// A session-only reference, scoped to the exact saved crop. Never save pixels
+// or reuse the previous upload after a replacement or another tab's edit.
+function rememberSource(id, crop, source, rect) {
+  try {
+    const key = "garment:source:" + id;
+    if (source) sessionStorage.setItem(key, JSON.stringify({ crop, source, rect }));
+    else sessionStorage.removeItem(key);
+  } catch { /* Storage is optional. The saved crop is still usable. */ }
 }
 
 
@@ -66,13 +97,13 @@ async function uploadCropThroughServer({ token, blob, fileName }) {
 }
 
 async function uploadCropToStorage({ token, blob }) {
-  const fileName = `crop_${Date.now()}.jpg`;
+  const fileName = `crop_${Date.now()}.${blob.type === "image/jpeg" ? "jpg" : blob.type.slice(6)}`;
   const urlRes = await fetch("/api/upload-url", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
     body: JSON.stringify({
       fileName,
-      contentType: "image/jpeg",
+      contentType: blob.type,
       fileSize: blob.size,
       purpose: "standard",
     }),
@@ -83,7 +114,7 @@ async function uploadCropToStorage({ token, blob }) {
   try {
     const putRes = await fetch(urlData.uploadUrl, {
       method: "PUT",
-      headers: { "Content-Type": "image/jpeg" },
+      headers: { "Content-Type": blob.type },
       body: blob,
     });
     if (!putRes.ok) throw new Error("Failed to upload crop to storage");
@@ -151,6 +182,20 @@ const CropModal = memo(function CropModal({
   const [cropError, setCropError] = useState("");
   const filePicker = useRef(null);
   const [replacementUrl, setReplacementUrl] = useState(null);
+  const garment = !localSource && !garmentSide && isGarmentProject(project);
+  const maxEdge = garment ? GARMENT_CROP_EDGE : DEFAULT_CROP_EDGE;
+  const [original, setOriginal] = useState(null);
+  const [useOriginal, setUseOriginal] = useState(false);
+  const cropSource = useOriginal && original || project?.original_image_url;
+  useLayoutEffect(() => {
+    setUseOriginal(false);
+    setOriginal(null);
+    if (!show || !garment) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("garment:source:" + project.id));
+      if (saved?.crop === project.original_image_url && typeof saved?.source === "string") setOriginal(saved.source);
+    } catch { /* Fall back to the current crop. */ }
+  }, [show, garment, project?.id, project?.original_image_url]);
   const [checkingImage, setCheckingImage] = useState(false);
   const [saving, setIsSaving] = useState(false);
   const [cropConfirmation, setCropConfirmation] = useState(null);
@@ -255,9 +300,9 @@ const CropModal = memo(function CropModal({
       versionRequest.current = null;
       setCropError("");
       setImageSize(null);
-      setShowCropGuideIntro(!cropRecovery);
+      if (!original) setShowCropGuideIntro(!cropRecovery);
     }
-  }, [show, cropRecovery, replacementUrl, localSource, project?.original_image_url, stopZoom]);
+  }, [show, cropRecovery, replacementUrl, localSource, cropSource, original, stopZoom]);
 
   const handleResetSelection = useCallback(() => {
     setCropResetVersion(version => version + 1);
@@ -484,7 +529,7 @@ const CropModal = memo(function CropModal({
     if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
   };
 
-  const selection = measureCrop(completedCrop, imageSize);
+  const selection = measureCrop(completedCrop, imageSize, maxEdge);
   const handleApply = async (choice) => {
     if (isSaving) return;
     if (!selection || !imgRef.current) {
@@ -506,9 +551,11 @@ const CropModal = memo(function CropModal({
       const { source, width, height } = selection;
       canvas.width = width;
       canvas.height = height;
-      canvas.getContext("2d").drawImage(imgRef.current, source.x, source.y, source.width, source.height, 0, 0, width, height);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.90));
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(imgRef.current, source.x, source.y, source.width, source.height, 0, 0, width, height);
       const maxUploadBytes = resolveImageUploadLimit();
+      const blob = await encodeCrop(canvas, garment, maxUploadBytes);
       if (!blob || blob.size > maxUploadBytes) {
         throw new Error(`Cropped image is too large. Maximum allowed size is ${formatUploadLimit(maxUploadBytes)}.`);
       }
@@ -562,6 +609,12 @@ const CropModal = memo(function CropModal({
       const data = await safeJson(res, "Failed to save crop");
       if (!res.ok) throw new Error(data.error);
 
+      if (garment && (!createVersion || data.projectId)) {
+        const parent = original && !useOriginal ? savedCrop(project.id, project.original_image_url) : null;
+        rememberSource(createVersion ? data.projectId : project.id, croppedImageUrl,
+          replacementUrl ? null : original || project.original_image_url,
+          original && !useOriginal && !parent ? null : cropBox(source, imageSize, parent?.rect));
+      }
       if (createVersion) {
         if (!data.projectId) throw new Error("Could not open the new version. Try saving again.");
         onVersionCreated(data.projectId);
@@ -607,6 +660,11 @@ const CropModal = memo(function CropModal({
             <h3>{cropTitle}</h3>
             <span>{cropSubtitle}</span>
           </div>
+          {original && !replacementUrl && (
+            <button type="button" disabled={isSaving} onClick={() => setUseOriginal(value => !value)}>
+              {useOriginal ? "Use saved crop" : "Use full image"}
+            </button>
+          )}
           <div className={`crop-source-meta ${viewportStyles.source}`}>
             <ImageIcon size={16} aria-hidden="true" />
             <span>{sourceMetaLabel}</span>
@@ -661,10 +719,11 @@ const CropModal = memo(function CropModal({
                 style={{ width: displayWidth || 1, height: displayHeight || 1 }}
               >
                 <CropSelectionCanvas
-                  key={replacementUrl || "original"}
+                  key={replacementUrl || cropSource || "original"}
                   imageRef={imgRef}
-                  sourceUrl={replacementUrl || localSource || `/api/proxy?url=${encodeURIComponent(project.original_image_url)}`}
-                  onImageError={cropRecovery ? () => setCropError("Could not load this image. Choose another image to continue.")
+                  sourceUrl={replacementUrl || localSource || `/api/proxy?url=${encodeURIComponent(cropSource)}`}
+                  onImageError={useOriginal && !replacementUrl ? () => setCropError("Full image unavailable. Use the saved crop to continue.")
+                    : cropRecovery ? () => setCropError("Could not load this image. Choose another image to continue.")
                     : localSource ? () => setCropError("This image could not be read. Close the crop modal and choose another file.") : undefined}
                   displayWidth={displayWidth}
                   displayHeight={displayHeight}
@@ -748,7 +807,7 @@ const CropModal = memo(function CropModal({
             <div className={viewportStyles.quality} role="status">
               <strong>Crop input · {selection.width} × {selection.height} px</strong>
               <span>{smallCrop ? "Below 1K · Fine details may soften. Try a larger source if available."
-                : selection.reduced ? "Resized to fit the 1,536 px input limit." : "Full crop resolution retained."}</span>
+                : selection.reduced ? `Resized to fit the ${maxEdge.toLocaleString("en-US")} px input limit.` : "Full crop resolution retained."}</span>
             </div>
           ) : <div className={viewportStyles.shortcuts}>
             <span>Scroll to zoom</span>

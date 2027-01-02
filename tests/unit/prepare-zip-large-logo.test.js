@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import JSZip from "jszip";
+import sharp from "sharp";
 
 vi.mock("@/lib/supabase", () => ({
   adminSupabase: { auth: { getUser: vi.fn() }, from: vi.fn() },
@@ -57,6 +59,26 @@ function request() {
     body: JSON.stringify({ projectId }),
   });
 }
+
+it("keeps the true reference type, native raster once and palette PNG at output size", async () => {
+  const garment = { ...project, trace_type: "mockup", original_image_url: "https://storage.example/ref.png",
+    upscaled_image_url: project.generated_image_url, svg_url: "https://storage.example/palette/vector_123.svg" };
+  adminSupabase.from.mockReturnValueOnce({
+    select: () => ({ eq: () => ({ eq: () => ({ single: async () => ({ data: garment }) }) }) }),
+  });
+  const create = { width: 80, height: 120, channels: 3, background: "#111315" };
+  const jpeg = await sharp({ create }).jpeg().toBuffer();
+  const flat = await sharp({ create }).png().toBuffer();
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="#FFD700"/></svg>');
+  for (const buffer of [jpeg, flat, svg]) fetchWithSSRFProtection.mockResolvedValueOnce({ response: { ok: true }, buffer });
+  expect((await POST(request())).status).toBe(200);
+  expect(fetchWithSSRFProtection).toHaveBeenCalledTimes(3);
+  const zip = await JSZip.loadAsync(uploadToR2.mock.calls[0][0]);
+  expect(Object.keys(zip.files).map(name => name.split("_").pop())).toEqual(["Reference.jpg", "DesaynVision.png", "Palette.svg", "Palette.png"]);
+  const png = await zip.file("DesaynClaw_Festival_Palette.png").async("nodebuffer");
+  expect(await sharp(png).metadata()).toMatchObject({ width: 80, height: 120, format: "png" });
+  expect([...(await sharp(png).raw().toBuffer()).subarray(0, 3)]).toEqual([255, 215, 0]);
+});
 
 describe("ZIP export of saved logo extraction", () => {
   it("reads a large Flat Extract with the accepted logo limit", async () => {

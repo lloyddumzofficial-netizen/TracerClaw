@@ -12,6 +12,7 @@ import {
 } from "@/server/billing";
 import { upscaleLogoDeterministically } from "@/server/logoProcessing";
 import { prepareFlatTraceOutput } from "@/server/flatTraceOutput";
+import { validAccuracy } from "@/lib/garmentAccuracy";
 import { getFlatExtractMaxBytes } from "@/lib/traceAssetLimits";
 import { GARMENT_CLAWS, vectorInputLimit } from "@/lib/traceResume";
 import { SIDE_EXTENSIONS } from "@/lib/garmentSides";
@@ -251,7 +252,12 @@ export async function runTrace(request, trustedOwnerId) {
     }
 
     const { resolution = "1K", sideExtension = 0 } = body;
+    let accuracy;
     if (step === 1 && project.trace_type === "mockup") {
+      if (body.accuracy != null && !validAccuracy(body.accuracy)) {
+        return NextResponse.json({ error: "Check your locked details and crop.", charged: false }, { status: 400 });
+      }
+      if (body.accuracy) accuracy = { locks: body.accuracy.locks };
       if (!SIDE_EXTENSIONS.includes(sideExtension)) {
         return NextResponse.json({ error: "Choose a valid extension up to 20% per side.", charged: false }, { status: 400 });
       }
@@ -292,6 +298,23 @@ export async function runTrace(request, trustedOwnerId) {
       if (!sourceFetch.response.ok) throw new Error("Failed to fetch source image");
       rawSourceBuffer = sourceFetch.buffer;
       sourceUrl = sourceFetch.finalUrl;
+      if (sideExtension && accuracy && body.accuracy.reference) {
+        const { source, rect } = body.accuracy.reference;
+        const url = normalizeUserImageUrl(source, new URL(request.url).origin);
+        const allowedHosts = getAllowedStorageHosts();
+        if (!isOwnedStorageUrl(url, { userId: user.id, projectId }) || !(await validateUrlForSSRF(url, { allowedHosts }))) {
+          return NextResponse.json({ error: "Invalid source for side extensions.", charged: false }, { status: 400 });
+        }
+        try {
+          const full = await fetchWithSSRFProtection(url, {
+            allowedHosts, maxBytes: DEFAULT_MAX_IMAGE_BYTES, allowedContentTypes: ["image/"],
+          });
+          if (!full.response.ok) throw new Error();
+          accuracy.reference = { buffer: full.buffer, rect };
+        } catch {
+          return NextResponse.json({ error: "Reopen your full image or turn off source edges in Pattern fit.", charged: false }, { status: 400 });
+        }
+      }
       // Reject unreadable images before claiming credits or calling the model.
       try {
         const sharp = (await import('sharp')).default;
@@ -438,6 +461,7 @@ export async function runTrace(request, trustedOwnerId) {
       const { model: flatExtractionModel, input: providerInput } = extraction;
 
       let generatedImageBuffer;
+      let sourceSides;
       let generatedMimeType = "image/png";
       let geminiThinking = "Generated via fal.ai";
 
@@ -484,8 +508,8 @@ export async function runTrace(request, trustedOwnerId) {
           throw new Error("fal.ai did not return a valid image URL.");
         }
 
-        ({ generatedImageBuffer, generatedMimeType } = await prepareFlatTraceOutput(
-          result.data.images[0], metadata, project.trace_type, providerInput.resolution, rawSourceBuffer, sideExtension,
+        ({ generatedImageBuffer, generatedMimeType, sourceSides } = await prepareFlatTraceOutput(
+          result.data.images[0], metadata, project.trace_type, providerInput.resolution, rawSourceBuffer, sideExtension, accuracy,
         ));
         geminiThinking = `Generated via fal.ai ${flatExtractionModel}`;
 
@@ -545,6 +569,7 @@ export async function runTrace(request, trustedOwnerId) {
         fileUrl: extractedUrl,
         persisted: true,
         mimeType: generatedMimeType,
+        sourceSides,
         thinking: geminiThinking,
       });
     }
@@ -637,7 +662,7 @@ export async function runTrace(request, trustedOwnerId) {
       // Lanczos resampling adds vectorizer resolution without reinterpreting
       // text, colors, shapes, or composition.
       if (project.trace_type === "logo" || project.trace_type === "pattern") {
-        const upscaledArtwork = await upscaleLogoDeterministically(stepOneBuffer);
+        const upscaledArtwork = await upscaleLogoDeterministically(stepOneBuffer, { pattern: project.trace_type === "pattern" });
         const { uploadToR2 } = await import("@/lib/cloudflare");
         const persistedUpscaledUrl = await uploadToR2(
           upscaledArtwork.buffer,

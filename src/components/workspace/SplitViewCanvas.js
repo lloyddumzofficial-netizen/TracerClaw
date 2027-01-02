@@ -189,7 +189,9 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 }) {
   const isPatternWorkspace = project?.trace_type === "pattern";
   const isGarmentWorkspace = isGarmentProject(project);
-  const firstStage = isPatternWorkspace ? "Pattern Retrace" : project?.trace_type === "logo" ? "Logo Trace" : flatExtractLabel;
+  const isLogo = project?.trace_type === "logo";
+  const artworkScanner = isGarmentWorkspace || isLogo;
+  const firstStage = isPatternWorkspace ? "Pattern Retrace" : isLogo ? "Logo Trace" : flatExtractLabel;
   const retained = Boolean(project?.upscaled_image_url && project.upscaled_image_url === project.generated_image_url);
   const rasterStage = retained ? "Native size" : "HD Upscale";
   const stageLabels = [firstStage, rasterStage, "Vector SVG"];
@@ -200,7 +202,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     project?.generated_image_url,
     !retained && project?.upscaled_image_url,
     project?.svg_url,
-  ].map((url, i) => isGarmentWorkspace && i < stageIndex && Boolean(url && url !== "REFUNDED"));
+  ].map((url, i) => artworkScanner && i < stageIndex && Boolean(url && url !== "REFUNDED"));
   const [activeTab, setActiveTab] = useState("generated");
   const [zoomLevel, setZoomLevel] = useState(1);
   const [canvasViewport, setCanvasViewport] = useState({ width: 0, height: 0 });
@@ -672,18 +674,19 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     ? { onPointerMove: inspectDetail, onPointerDown: hideLenses, onWheel: hideLenses, onPointerLeave: hideLenses }
     : undefined;
 
-  // Follow the running stage, then prefer the finished HD artwork for garments.
+  // Show a new logo's HD reveal before Compare, but open saved logos on the vector.
   useLayoutEffect(() => {
     if (traceState === "step1") setActiveTab("generated");
     else if (traceState === "step2") setActiveTab("upscaled");
     else if (traceState === "step3") setActiveTab("svg");
     else if (traceState === "idle") {
-      if (isGarmentWorkspace && project?.upscaled_image_url) setActiveTab("upscaled");
+      if (isLogo && previousRastersRef.current && finishedRaster) setActiveTab(finishedRaster === proxyUpscaled ? "upscaled" : "generated");
+      else if (isGarmentWorkspace && project?.upscaled_image_url) setActiveTab("upscaled");
       else if (project?.svg_url) setActiveTab("svg");
       else if (project?.upscaled_image_url) setActiveTab("upscaled");
       else if (project?.generated_image_url) setActiveTab("generated");
     }
-  }, [traceState, isGarmentWorkspace, project?.svg_url, project?.upscaled_image_url, project?.generated_image_url]);
+  }, [traceState, isGarmentWorkspace, isLogo, finishedRaster, proxyUpscaled, project?.svg_url, project?.upscaled_image_url, project?.generated_image_url]);
 
   useLayoutEffect(() => {
     if (traceState !== "idle") {
@@ -710,14 +713,14 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
     if (!shouldReveal) return;
 
     const transitionKey = `${activeTab}:${activeUrl}`;
-    setPreviewBackdropUrl(isGarmentWorkspace ? decodedPreviewUrlRef.current || proxyOriginal : null);
+    setPreviewBackdropUrl(artworkScanner ? decodedPreviewUrlRef.current || proxyOriginal : null);
     clearTimeout(previewTransitionTimerRef.current);
     clearTimeout(previewTransitionEndTimerRef.current);
     previewTransitionKeyRef.current = transitionKey;
     previewTransitionStartedRef.current = performance.now();
     setCompletionRevealKey(transitionKey);
     setPreviewTransitionPhase("loading");
-  }, [activeUrl, activeTab, finishedRaster, isGarmentWorkspace, proxyGenerated, proxyOriginal, proxyUpscaled, reduceTraceMotion, traceState]);
+  }, [activeUrl, activeTab, finishedRaster, artworkScanner, proxyGenerated, proxyOriginal, proxyUpscaled, reduceTraceMotion, traceState]);
 
   useEffect(() => () => {
     clearTimeout(previewTransitionTimerRef.current);
@@ -727,11 +730,18 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
   // A layout effect starts the transition before the phase state commits.
   // Wait for both the decoded preview and the final frame of the actual glow.
   useEffect(() => {
-    if (!onResultRevealed || traceState !== "idle" || !finishedRaster || activeUrl !== finishedRaster) return;
+    if (!onResultRevealed || traceState !== "idle") return;
+    if (isLogo && (!finishedRaster || failedPreviewUrl === finishedRaster)) {
+      setActiveTab("svg");
+      onResultRevealed();
+      return;
+    }
+    if (!finishedRaster || activeUrl !== finishedRaster) return;
     if (previewTransitionKeyRef.current || previewTransitionPhase !== "idle") return;
     if (failedPreviewUrl || decodedPreviewUrlRef.current !== activeUrl || (resultLightUrl && !reduceTraceMotion)) return;
     onResultRevealed();
-  }, [activeUrl, failedPreviewUrl, finishedRaster, onResultRevealed, previewTransitionPhase, reduceTraceMotion, resultLightUrl, traceState]);
+    if (isLogo) setActiveTab("svg");
+  }, [activeUrl, failedPreviewUrl, finishedRaster, isLogo, onResultRevealed, previewTransitionPhase, reduceTraceMotion, resultLightUrl, traceState]);
 
   const handlePreviewReady = useCallback(() => {
     const transitionKey = previewTransitionKeyRef.current;
@@ -775,7 +785,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
   // Right-side label
   const rightLabel = activeTab === "generated"
-    ? isPatternWorkspace ? "PATTERN RETRACE" : "FLAT EXTRACT"
+    ? firstStage.toUpperCase()
     : activeTab === "upscaled" ? "HD UPSCALE" : "VECTOR PREVIEW";
 
   const renderStatus = () => {
@@ -783,24 +793,24 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       const stepMeta = traceState === "step1"
         ? isPatternWorkspace
           ? { label: "Pattern Retrace", detail: "Rebuilding the cropped flat artwork at maximum fidelity" }
-          : { label: firstStage, detail: "Separating the artwork from the source" }
+          : { label: firstStage, detail: isLogo ? "Isolating the logo and preserving its lettering" : "Separating the artwork from the source" }
         : traceState === "step2"
           ? { label: "HD Upscale", detail: "Preparing artwork for vectorization" }
           : { label: "Vector SVG", detail: "Building clean, production-ready paths" };
       const completedSteps = [];
       if (stageIndex === 0 && extractedSide) completedSteps.push(extractedSide === "front" ? "Front" : "Back");
-      if (completed[0]) completedSteps.push("Extracted");
+      if (completed[0]) completedSteps.push(isLogo ? "Logo traced" : "Extracted");
       if (completed[1]) completedSteps.push("Upscaled");
       return (
         <WorkspaceProcessingLoader
-          key={isGarmentWorkspace ? proxyOriginal : traceState}
+          key={artworkScanner ? proxyOriginal : traceState}
           previewUrl={proxyOriginal}
           label={stepMeta.label}
           detail={stepMeta.detail}
           stageIndex={stageIndex}
           completedSteps={completedSteps}
           stageLabels={stageLabels}
-          scannerSize={isGarmentWorkspace ? scannerSize : undefined}
+          scannerSize={artworkScanner ? scannerSize : undefined}
           reducedMotion={reduceTraceMotion}
         />
       );
@@ -877,7 +887,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
 
   // Tab config
   const tabs = [
-    { id: "generated", label: isPatternWorkspace ? "Pattern Retrace" : "Flat Extract", hasContent: !!project?.generated_image_url },
+    { id: "generated", label: firstStage, hasContent: !!project?.generated_image_url },
     { id: "upscaled",  label: rasterStage, hasContent: !!project?.upscaled_image_url },
     { id: "svg",       label: "Vector SVG",    hasContent: !!project?.svg_url },
   ];
@@ -947,7 +957,7 @@ const SplitViewCanvas = memo(function SplitViewCanvas({
       </div>
 
       {/* ── Main canvas area ── */}
-      <div ref={canvasPairRef} className={`garment-canvas-pair${isGarmentWorkspace ? " garment-canvas-grid" : ""}`}
+      <div ref={canvasPairRef} className={`garment-canvas-pair${artworkScanner ? " garment-canvas-grid" : ""}`}
         style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", flex: 1, minWidth: 0, overflow: "hidden", cursor: isGrabbing ? "grabbing" : (zoomLevel > 1 ? "grab" : "var(--dc-cursor-default, default)"), userSelect: "none", touchAction: "none" }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

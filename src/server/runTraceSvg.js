@@ -11,6 +11,8 @@ import { notifyProjectCompleted } from "@/lib/integrations/webhook";
 import { claimGenerationAttempt, completeGenerationAttempt, refundGenerationAttempt, isGenerationAttemptStale, isValidGenerationRequestKey } from "@/server/billing/generationAttempts";
 import { getRecoverableAttemptOutput } from "@/server/billing/recoverAttemptOutput";
 import { isPairedFinishPending } from "@/server/pairedTraceGuard";
+import { optimizeLogoSvg } from "./logoSvg";
+import { logoFillReference } from "./restoreFlatLogo";
 
 
 function cleanSvgText(svgText) {
@@ -232,9 +234,12 @@ export async function runTraceSvg(request, trustedOwnerId) {
     let compressedBuffer;
     if (colors && colors !== "auto") {
       const colorLimit = parseInt(colors, 10);
-      compressedBuffer = await sharpInstance.png({ palette: true, colors: colorLimit, effort: 1 }).toBuffer();
+      compressedBuffer = await sharpInstance.png({ palette: true, colors: colorLimit, effort: 1,
+        ...(project.trace_type === "logo" && { dither: 0 }),
+      }).toBuffer();
     } else {
-      compressedBuffer = await sharpInstance.png({ effort: 1 }).toBuffer();
+      // Sharp's PNG effort option implicitly enables palette quantization.
+      compressedBuffer = await sharpInstance.png(project.trace_type === "logo" ? { compressionLevel: 3 } : { effort: 1 }).toBuffer();
     }
 
     const blob = new Blob([compressedBuffer], { type: 'image/png' });
@@ -360,10 +365,13 @@ export async function runTraceSvg(request, trustedOwnerId) {
     //   * it added up to 25s to a route that only has a 120s budget, making
     //     step-3 timeouts (and the refunds they trigger) more likely.
     //
-    // The vectorizer output is now saved exactly as returned — valid SVG with
-    // unnamed groups, which is what shipped anyway whenever this step failed.
+    // Preserve the provider's groups and document structure.
     // ─────────────────────────────────────────────────────────────────────────
 
+    if (project.trace_type === "logo") {
+      const palette = colors === "auto" ? await logoFillReference(rawBuffer).catch(() => null) : null;
+      svgText = optimizeLogoSvg(svgText, palette);
+    }
     const svgBuffer = Buffer.from(svgText, 'utf8');
     const cfSvgFileName = `projects/${projectId}/vector_${Date.now()}.svg`;
     const finalSvgUrl = await uploadToR2(svgBuffer, cfSvgFileName, "image/svg+xml");
